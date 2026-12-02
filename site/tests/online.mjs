@@ -1,0 +1,278 @@
+// Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
+// `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
+//   node tests/online.mjs [duel] [team4] [team8] [--net=delay:20] [--seconds=40] [--headed]
+// - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
+// - team4: 2 v 2 of four people; team8: 4 v 4 of eight people (lobby, places taken by link, muster, battle, one team
+//          concedes, rematch for everyone).
+// During each battle (TT4) it reads the host's page and friends' pages at the same moment and measures T4.1 (how far a
+// friend draws a moving unit from where it is), T4.2 (largest move between two frames against the unit's top speed,
+// and moves backwards), T4.3 (snapshot age), T4.4 (a friend's order: until the host has it, until the friend's unit
+// turns), T4.6 (end screen and battle report on every page) and T4.7 (bytes a second into a friend's page).
+// --net sets the bad-connection settings (TT3) on every page; the default is the plan's "good" connection, 20 ms.
+// Builds a test build first and the normal build again at the end. Writes tests/out/online.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { build } from '../build.mjs';
+import { startRelay } from './lib/relay.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const opt = (k, d) => { const a = args.find(x => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : d; };
+const NET = opt('net', 'delay:20');
+const SECONDS = Number(opt('seconds', 40));
+const which = args.filter(a => !a.startsWith('--'));
+const want = s => !which.length || which.includes(s);
+const out = { net: NET, seconds: SECONDS, scenarios: {} };
+let failed = 0;
+const check = (scn, ok, text, data) => {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${scn}  ${text}`);
+  if (!ok) failed++;
+  (out.scenarios[scn] ||= []).push({ ok, text, ...(data !== undefined ? { data } : {}) });
+};
+const note = (scn, text, data) => { console.log(`      ${scn}  ${text}`); (out.scenarios[scn] ||= []).push({ note: text, ...(data !== undefined ? { data } : {}) }); };
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const pct = (a, q) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
+const r1 = x => x == null ? null : Math.round(x * 10) / 10;
+
+let relay, browser;
+const pages = [];
+
+// ---------- pages ----------
+async function open(hash = '') {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(String(e)));
+  page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
+  await page.goto(relay.url + '/?net=' + NET + (hash ? '#' + hash : ''));
+  await page.waitForFunction(() => typeof net === 'object' && !!net.room, null, { timeout: 15000 });
+  pages.push(page);
+  return page;
+}
+const E = (page, fn, arg) => page.evaluate(fn, arg);
+const roomOf = link => link.slice(link.indexOf('#') + 1);
+
+// muster and deploy with the defaults, until the battle runs
+async function toBattle(page, round = 1) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000) {
+    const st = await E(page, () => {
+      const vis = id => !document.getElementById(id).classList.contains('hidden');
+      if (vis('setup')) document.getElementById('nextBtn').click();
+      else if (vis('deploy') && !document.getElementById('readyBtn').disabled) document.getElementById('readyBtn').click();
+      return { s: net.state, started, round: net.round };
+    });
+    if (st.s === 'playing' && st.started && st.round >= round) return true;
+    await sleep(250);
+  }
+  return false;
+}
+const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+
+// ---------- what a friend sees (TT4) ----------
+// a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
+const RECORDER = () => {
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, prev: new Map(), t: performance.now(), bytesIn: [] };
+  let lastB = 0;
+  (function loop() {
+    const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
+    if (started && !over && countdown === 0) {
+      R.frames++;
+      if (window.__stats.snapAge != null) R.ages.push(window.__stats.snapAge);
+      if (now - lastB > 1000) { lastB = now; R.bytesIn.push(window.__stats.bytesIn); }
+      for (const r of regs) {
+        if (!r.alive || r.wait) { R.prev.delete(r.id); continue; }
+        const p = R.prev.get(r.id);
+        let proj = 0;
+        if (p && dt > 0 && dt < 0.25) {
+          const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
+          const ratio = d / Math.max(r.t.speed * 1.6 * 1.25 * dt, 1e-6);   // a charge with a King's boost is the fastest a unit goes
+          if (ratio > R.worst) R.worst = ratio;
+          if (ratio > 3 && d > 1) R.jumps++;
+          proj = (dx * Math.cos(r.a) + dy * Math.sin(r.a)) / Math.max(dt, 1e-6);
+          if (!r.flee && !r.engFlag && p.proj > 5 && proj < -5) R.back++;
+        }
+        R.prev.set(r.id, { x: r.x, y: r.y, proj });
+      }
+    }
+    requestAnimationFrame(loop);
+  })();
+};
+const TRUTH = () => regs.filter(r => r.alive && !r.wait).map(r => [r.id, r.x, r.y, r.spd || 0]);
+const DRAWN = () => regs.map(r => [r.id, r.x, r.y]);
+
+async function watch(scn, host, friends, seconds) {
+  for (const f of friends) await E(f, RECORDER);
+  const lag = [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < seconds * 1000) {
+    const [truth, ...drawn] = await Promise.all([E(host, TRUTH), ...friends.map(f => E(f, DRAWN))]);
+    for (const d of drawn) {
+      const m = new Map(d.map(e => [e[0], e]));
+      for (const [id, x, y, spd] of truth) if (spd > 5 && m.has(id)) { const e = m.get(id); lag.push(Math.hypot(e[1] - x, e[2] - y)); }
+    }
+    await sleep(500);
+  }
+  const recs = await Promise.all(friends.map(f => E(f, () => { const R = window.__rec; return { frames: R.frames, ages: R.ages, worst: R.worst, jumps: R.jumps, back: R.back, bytesIn: R.bytesIn }; })));
+  const ages = recs.flatMap(r => r.ages), bytes = recs.flatMap(r => r.bytesIn.slice(2));
+  const R = {
+    t41: { samples: lag.length, median: r1(pct(lag, 0.5)), p95: r1(pct(lag, 0.95)), max: r1(Math.max(0, ...lag)) },
+    t42: { frames: recs.reduce((s, r) => s + r.frames, 0), worstRatio: r1(Math.max(...recs.map(r => r.worst))), over3: recs.reduce((s, r) => s + r.jumps, 0), backwards: recs.reduce((s, r) => s + r.back, 0) },
+    t43: { samples: ages.length, median: pct(ages, 0.5), p95: pct(ages, 0.95), max: Math.max(0, ...ages) },
+    t47: { medianBytesPerSecond: pct(bytes, 0.5), maxBytesPerSecond: Math.max(0, ...bytes) },
+  };
+  check(scn, R.t41.median != null && R.t41.median <= 15, `T4.1 a moving unit drawn ${R.t41.median} map units from its place (median; 1 in 20 ${R.t41.p95}, worst ${R.t41.max}; target median 15 or less)`, R.t41);
+  check(scn, R.t42.over3 === 0 && R.t42.backwards === 0, `T4.2 largest move between frames ${R.t42.worstRatio} times top speed; ${R.t42.over3} moves over 3 times, ${R.t42.backwards} backwards, in ${R.t42.frames} frames (target none)`, R.t42);
+  check(scn, R.t43.p95 != null && R.t43.p95 < 250, `T4.3 snapshot age ${R.t43.median} ms median, ${R.t43.p95} ms for 95 in 100, ${R.t43.max} worst (target 95 in 100 under 250)`, R.t43);
+  check(scn, R.t47.maxBytesPerSecond <= 40000, `T4.7 into a friend's page ${R.t47.medianBytesPerSecond} bytes a second (median), ${R.t47.maxBytesPerSecond} at most (target 40,000)`, R.t47);
+  return R;
+}
+
+// T4.4: a friend orders one of their units to a point off to its side
+async function orderTest(scn, host, friend) {
+  const o = await E(friend, () => {
+    const u = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.engFlag && !(r.t && r.t.bodyguard));
+    if (!u) return null;
+    const side = u.a + Math.PI / 2, tx = Math.round(u.x + 160 * Math.cos(side)), ty = Math.round(u.y + 160 * Math.sin(side));
+    const a0 = u.a;
+    window.__ord = { id: u.id, tx, ty, a0, t0: Date.now(), turned: 0 };
+    (function poll() {
+      const O = window.__ord, r = byId.get(O.id);
+      if (!O.turned && r && Math.abs(angDiff(r.a, O.a0)) > 0.05) O.turned = Date.now();
+      if (!O.turned) requestAnimationFrame(poll);
+    })();
+    u.tx = tx; u.ty = ty; u.target = null; u.tfacing = null; u.hold = false;
+    sendOrder(u);
+    return { id: u.id, tx, ty, t0: window.__ord.t0 };
+  });
+  if (!o) { note(scn, 'T4.4 no free unit to order'); return; }
+  const hostAt = await host.waitForFunction(o => { const r = byId.get(o.id); return r && Math.abs(r.tx - o.tx) < 2 && Math.abs(r.ty - o.ty) < 2 ? Date.now() : 0; }, o, { timeout: 5000, polling: 'raf' })
+    .then(h => h.jsonValue(), () => 0);
+  await sleep(2000);
+  const turned = await E(friend, () => window.__ord.turned);
+  const hostMs = hostAt ? hostAt - o.t0 : null, turnMs = turned ? turned - o.t0 : null;
+  const delay = Number((/delay:(\d+)/.exec(NET) || [])[1] || 0);
+  check(scn, hostMs != null && turnMs != null && turnMs <= 2 * delay + 200,
+    `T4.4 a friend's order reached the host in ${hostMs} ms; the unit turned on the friend's page after ${turnMs} ms (target ${2 * delay + 200})`, { hostMs, turnMs });
+}
+
+// T4.6: the end on every page
+async function endTest(scn, host, friends) {
+  const ok = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 30000)));
+  check(scn, ok.every(Boolean), `every page shows the end screen (${ok.filter(Boolean).length} of ${ok.length})`);
+  await sleep(3000);   // the last snapshots and the report's final samples
+  const ends = await Promise.all([host, ...friends].map(p => E(p, () => ({ w: winner, lost: JSON.stringify(stats.lost), t: Math.round(time),
+    report: ((document.getElementById('endReport') || {}).innerText || '').replace(/ \((you|your team)\)/g, '') }))));   // each page marks its own army "(you)" and team "(your team)"
+  const h = ends[0];
+  const same = ends.every(e => e.w === h.w && e.lost === h.lost);
+  const sameReport = ends.every(e => e.report === h.report);
+  check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`);
+  check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
+    sameReport ? undefined : ends.map(e => e.report.slice(0, 300)));
+}
+
+async function noErrors(scn, list) {
+  const errs = list.flatMap((p, i) => p.errors.map(e => `page ${i}: ${e}`));
+  check(scn, errs.length === 0, `no script errors on any page (${errs.length})`, errs.length ? errs.slice(0, 5) : undefined);
+}
+
+// ---------- the Classic duel ----------
+async function duel() {
+  const S = 'duel';
+  console.log(`\n${S}: Classic duel, connection ${NET}`);
+  const host = await open();
+  const note0 = await E(host, () => document.getElementById('mpNote').textContent);
+  check(S, note0 === 'Online play: host a game and send your friends the link.', `the note under the buttons: "${note0}"`);
+  await host.click('#modeSeg button[data-kind="classic"]');
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const hostUrl = await E(host, () => location.href);
+  check(S, /#[A-Z2-9]{6}$/.test(link) && hostUrl.endsWith(link.slice(link.indexOf('#'))), `hosting shows the invite link ${link.replace(relay.url, '')}, and the host's address has it too`);
+  await host.click('#mpCopy');
+  check(S, await host.textContent('#mpCopy') === 'Copied', 'the Copy button copies it');
+
+  const friend = await open(roomOf(link));
+  const listed = await waitFor(friend, () => net.state === 'browsing' && !!document.querySelector('#mp [data-code]'), null, 10000);
+  check(S, listed, 'a page opened from the link goes straight to the room\'s games and lists the host\'s');
+  await friend.click('#mp [data-code]');
+  const both = await Promise.all([toBattle(host), toBattle(friend)]);
+  check(S, both.every(Boolean), 'both pages muster, deploy and start the battle');
+  if (!both.every(Boolean)) return;
+  await Promise.all([host, friend].map(p => waitFor(p, () => countdown === 0)));
+  await orderTest(S, host, friend);
+  await watch(S, host, [friend], SECONDS);
+  await friend.click('#concedeBtn'); await friend.click('#concedeBtn');
+  await endTest(S, host, [friend]);
+  await Promise.all([host.click('#rematchBtn'), friend.click('#rematchBtn')]);
+  const re = await Promise.all([toBattle(host, 2), toBattle(friend, 2)]);
+  check(S, re.every(Boolean), 'the rematch starts on both pages (round 2)');
+  await noErrors(S, [host, friend]);
+  for (const p of [host, friend]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
+// ---------- team battles of people only ----------
+async function team(S, perSide) {
+  const n = perSide * 2;
+  console.log(`\n${S}: ${perSide} v ${perSide}, all people, connection ${NET}`);
+  const host = await open();
+  await host.click('#modeSeg button[data-kind="team"]');
+  await E(host, k => setLobbySize(k), perSide);
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const friends = [];
+  for (let i = 1; i < n; i++) {
+    const f = await open(roomOf(link));
+    const listed = await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000);
+    if (!listed) { check(S, false, `friend ${i} sees an open place`); return; }
+    await f.click('#mp [data-slot]');
+    const joined = await waitFor(f, () => net.state === 'lobby', null, 10000);
+    if (!joined) { check(S, false, `friend ${i} is seated`); return; }
+    friends.push(f);
+  }
+  const seated = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
+  check(S, seated === n - 1, `${n - 1} friends took places through the link (${seated} seated)`);
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  const all = await Promise.all([host, ...friends].map(p => toBattle(p)));
+  check(S, all.every(Boolean), `all ${n} pages muster, deploy and start the battle (${all.filter(Boolean).length})`);
+  if (!all.every(Boolean)) return;
+  await Promise.all([host, ...friends].map(p => waitFor(p, () => countdown === 0)));
+  const teams = await Promise.all(friends.map(f => E(f, () => myTeam())));
+  const hostTeam = await E(host, () => myTeam());
+  const ally = friends.find((f, i) => teams[i] === hostTeam), foe = friends.find((f, i) => teams[i] !== hostTeam);
+  await orderTest(S, host, foe);
+  await watch(S, host, [ally, foe].filter(Boolean), SECONDS);
+  const largest = await E(host, () => window.__stats.bytesOut);
+  note(S, `the host sent ${largest} bytes a second at the end of the watch`);
+  // the other team concedes; the host's team wins
+  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
+  await endTest(S, host, friends);
+  await Promise.all([host, ...friends].map(p => p.click('#rematchBtn')));
+  const re = await Promise.all([host, ...friends].map(p => toBattle(p, 2)));
+  check(S, re.every(Boolean), `the rematch starts on all ${n} pages (round 2)`);
+  await noErrors(S, [host, ...friends]);
+  for (const p of [host, ...friends]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
+async function main() {
+  build({ test: true });
+  relay = await startRelay(8795);
+  browser = await chromium.launch({ headless: !args.includes('--headed') });
+  try {
+    if (want('duel')) await duel();
+    if (want('team4')) await team('team4', 2);
+    if (want('team8')) await team('team8', 4);
+  } finally {
+    for (const p of pages) await p.context().close().catch(() => {});
+    await browser.close();
+    await relay.stop();
+    build();
+  }
+  fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });
+  fs.writeFileSync(path.join(HERE, 'out', 'online.json'), JSON.stringify(out, null, 1));
+  console.log(failed ? `${failed} check(s) failed` : 'all online checks passed');
+  process.exit(failed ? 1 : 0);
+}
+await main();

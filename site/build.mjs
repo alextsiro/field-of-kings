@@ -1,5 +1,6 @@
 // Builds the website's page from the game (step 1.4). Node only, no dependencies.
 //   node build.mjs            (or: npm run build)
+//   node build.mjs --test     the same, keeping the room stand-in's bad-connection settings (TT3) for tests on this computer
 // Reads ../gaugamela-poc/index.html and writes dist/: index.html, _headers, and everything in static/ (icon, preview, fonts).
 // The game's script goes into the page byte for byte; tests/build-check.mjs checks that.
 // SITE_URL (for example https://field-of-kings.example.workers.dev) makes the link-preview image address absolute;
@@ -31,7 +32,7 @@ function version() {
   try {
     const root = path.join(here, '..');
     const hash = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'gaugamela-poc/index.html', 'site/build.mjs', 'site/wrapper', 'site/static'],
+    const dirty = execFileSync('git', ['status', '--porcelain', '--', 'gaugamela-poc/index.html', 'site/build.mjs', 'site/wrapper', 'site/static', 'site/room-shim.js'],
       { cwd: root, encoding: 'utf8' }).trim();
     v += '+' + hash + (dirty ? '-changed' : '');
   } catch { /* no git: the package version alone */ }
@@ -62,7 +63,18 @@ export function splitSource(src) {
   return { tags, style: head.slice(styleStart), body: src.slice(headEnd, scriptStart), game: src.slice(scriptStart), title, description };
 }
 
-export function build() {
+// The room stand-in (step 2.2). Its test settings for a bad connection sit between /*TT3*/ and /*/TT3*/ and are cut
+// out unless the build is for tests.
+export const TT3 = /\/\*TT3\*\/[\s\S]*?\/\*\/TT3\*\/\n?/g;
+export function shimSource(test) {
+  const src = fs.readFileSync(path.join(here, 'room-shim.js'), 'utf8');
+  const out = test ? src : src.replace(TT3, '');
+  if (!test && /TT3|__net|\bNET\b|slowIn|slowOut/.test(out)) fail('room-shim.js: test settings left in the production build');
+  if (HARNESS.test(out)) fail('room-shim.js contains test words (' + out.match(HARNESS)[0] + ')');
+  return out;
+}
+
+export function build({ test = false } = {}) {
   const src = fs.readFileSync(SRC, 'utf8');
   const s = splitSource(src);
   const v = version();
@@ -75,6 +87,7 @@ export function build() {
   const fontStyle = ownFonts ? '<style>\n' + fs.readFileSync(fontsCss, 'utf8').trim() + '\n</style>\n' : '';
   const headJs = `window.__BUILD = ${JSON.stringify(v)};\n` + W('head.js');
   const pageJs = W('page.js');
+  const shimJs = shimSource(test);
   const fontLine = ownFonts
     ? 'The lettering is Cinzel and Inter, both under the SIL Open Font License, served by this site.'
     : 'The lettering is Cinzel and Inter, both under the SIL Open Font License, loaded from Google Fonts.';
@@ -100,6 +113,7 @@ export function build() {
     s.body +
     W('body.html').replace('{{FONT_LINE}}', fontLine) +
     '<script>\n' + pageJs + '</script>\n' +
+    '<script>\n' + shimJs + '</script>\n' +
     s.game +
     '</body>\n</html>\n';
 
@@ -124,11 +138,11 @@ export function build() {
   fs.writeFileSync(path.join(DIST, 'index.html'), html);
   fs.writeFileSync(path.join(DIST, '_headers'), headers);
   for (const need of ['favicon.svg', 'preview.jpg']) if (!fs.existsSync(path.join(DIST, need))) console.warn(`note: static/${need} is missing`);
-  return { version: v, bytes: Buffer.byteLength(html), hashes: hashes.length, ownFonts };
+  return { version: v, bytes: Buffer.byteLength(html), hashes: hashes.length, ownFonts, test };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let r;
-  try { r = build(); } catch (e) { console.error(e.message); process.exit(1); }
-  console.log(`built dist/index.html: ${r.bytes} bytes, version ${r.version}, ${r.hashes} inline scripts, ${r.ownFonts ? 'own fonts' : 'Google Fonts'}`);
+  try { r = build({ test: process.argv.includes('--test') }); } catch (e) { console.error(e.message); process.exit(1); }
+  console.log(`built dist/index.html: ${r.bytes} bytes, version ${r.version}, ${r.hashes} inline scripts, ${r.ownFonts ? 'own fonts' : 'Google Fonts'}${r.test ? ', TEST build (bad-connection settings kept)' : ''}`);
 }

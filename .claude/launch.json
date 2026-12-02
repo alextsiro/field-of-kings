@@ -12,6 +12,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["site/tests/serve.mjs", "8788", "site/dist"],
       "port": 8788
+    },
+    {
+      "name": "site-relay",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["site/node_modules/wrangler/bin/wrangler.js", "dev", "--cwd", "site", "--ip", "127.0.0.1", "--port", "8789", "--show-interactive-dev-session=false"],
+      "port": 8789
     }
   ]
 }

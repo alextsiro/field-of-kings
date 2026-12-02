@@ -1,0 +1,16 @@
+// Cloudflare configuration for the website (step 2.1). Checked against developers.cloudflare.com on 3 Dec 2026.
+// `npx wrangler dev` runs it on this computer with no account; `npx wrangler deploy` only with the owner's go-ahead.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "field-of-kings",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  // The built page (npm run build). Files are served before the Worker runs; dist/_headers sets their headers.
+  "assets": { "directory": "./dist" },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it).
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+}

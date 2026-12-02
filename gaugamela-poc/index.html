@@ -3793,7 +3793,7 @@ function renderMp(msg) {
   if (net.v2 && net.state !== 'browsing') { renderMpN(box, msg); return; }
   if (net.state === 'hosting') {
     box.innerHTML = `<div>Game code</div><div class="code">${esc(net.code)}</div>
-      <p class="note">Waiting for your friend. They open this same page and click <b>Join a friend's game</b>. You lead the ${esc(FACTIONS[prefFaction].name)} on the ${esc(MAP.name)}${esc(rulesText(rules, net.side))}.</p>
+      <p class="note">Waiting for your friend.${net.room.link ? ' Send them the link below.' : ` They open this same page and click <b>Join a friend's game</b>.`} You lead the ${esc(FACTIONS[prefFaction].name)} on the ${esc(MAP.name)}${esc(rulesText(rules, net.side))}.</p>${linkBox()}
       <div class="row"><button class="ghost" id="mpCancel">Cancel</button></div>`;
   } else if (net.state === 'joining') {
     box.innerHTML = `<div>Joining game <b>${esc(net.code)}</b>…</div><div class="row" style="margin-top:10px"><button class="ghost" id="mpCancel">Cancel</button></div>`;
@@ -3806,7 +3806,7 @@ function renderMp(msg) {
     };
     const list = games.map(p => p.presence.g.v === 2 ? lobbyB(p) : classicB(p)).join('');
     box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}Open games</div>
-      <div class="games">${list || '<span class="note">No open games yet. Ask your friend to click <b>Host a game</b> on this page.</span>'}</div>
+      <div class="games">${list || `<span class="note">${net.room.link ? 'No open games in this room yet. Ask your friend to host a game and send you the link.' : 'No open games yet. Ask your friend to click <b>Host a game</b> on this page.'}</span>`}</div>
       <p class="note">You lead the ${esc(FACTIONS[prefFaction].name)} (change it under Your army).</p>
       <div class="row"><button class="ghost" id="mpCancel">Cancel</button></div>`;
     box.querySelectorAll('[data-code]').forEach(b => b.onclick = () => b.dataset.slot != null ? joinLobby(b.dataset.code, b.dataset.peer, Number(b.dataset.slot)) : joinGame(b.dataset.code, b.dataset.peer, b.dataset.side));
@@ -4145,7 +4145,7 @@ function renderMpN(box, msg) {
   if (net.role === 'host') {
     const prob = lobbyProblem(LINEUP);
     box.innerHTML = `<div>Game code</div><div class="code">${esc(net.code)}</div>
-      <p class="note">Friends open this page, click <b>Join a friend's game</b> and pick an open place. ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP.map].name)}. You can change the places until you begin.</p>
+      <p class="note">${net.room.link ? 'Friends open the link below and pick an open place.' : `Friends open this page, click <b>Join a friend's game</b> and pick an open place.`} ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP.map].name)}. You can change the places until you begin.</p>${linkBox()}
       ${prob ? `<p class="note">${esc(prob)}</p>` : ''}
       <div class="row"><button id="mpBegin"${prob ? ' disabled' : ''}>Begin: everyone musters</button><button class="ghost" id="mpCancel">Cancel</button></div>`;
     document.getElementById('mpBegin').onclick = hostBegin;
@@ -4206,13 +4206,22 @@ function toast(text, col) {
 
 document.getElementById('hostBtn').onclick = () => KIND !== 'classic' ? hostLobby() : hostGame();
 document.getElementById('joinBtn').onclick = showJoinList;
+// the website's invite link (net.room.link exists only there; the published page has none)
+function linkBox() { const l = net.room && net.room.link; return l ? `<div style="margin:10px 0">Send this link to your friends</div><div class="row"><input id="mpLinkTxt" readonly value="${esc(l)}" aria-label="Invite link" style="flex:1;min-width:0;font:inherit;padding:6px 8px;background:#0005;color:inherit;border:1px solid #4a3d2a;border-radius:4px"><button class="ghost" id="mpCopy">Copy</button></div>` : ''; }
+document.getElementById('mp').addEventListener('click', e => {
+  if (e.target.id !== 'mpCopy') return;
+  const i = document.getElementById('mpLinkTxt'), done = () => { e.target.textContent = 'Copied'; };
+  i.select();
+  const old = () => { try { if (document.execCommand('copy')) done(); } catch (x) { /* the link stays selected to copy by hand */ } };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(done, old); else old();
+});
 (async () => {
   const note = document.getElementById('mpNote');
   let room = null;
   try { room = window.claude && window.claude.use ? await window.claude.use('room') : null; } catch (e) { room = null; }
   if (!room) { note.textContent = 'Online play with a friend works on the published page, when you are both signed in.'; return; }
   net.room = room;
-  note.textContent = 'Online play: one of you hosts, the other joins. You both need this page open.';
+  note.textContent = room.link ? 'Online play: host a game and send your friends the link.' : 'Online play: one of you hosts, the other joins. You both need this page open.';
   document.getElementById('hostBtn').classList.remove('hidden');
   document.getElementById('joinBtn').classList.remove('hidden');
   room.onPeers(onPeersChange, () => {
@@ -4222,6 +4231,7 @@ document.getElementById('joinBtn').onclick = showJoinList;
     note.textContent = 'Online play is not available right now.';
     if (net.state === 'playing') { if (!net.v2) foeLeft(); else if (net.role === 'guest') hostGoneN(); else { for (const A of ARMIES) if (A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; } net.state = 'idle'; mode = 'solo'; } }
   });
+  if (room.link && room.link.includes('#')) showJoinList();   // opened from an invite link: straight to that room's games
 })();
 
 // ---------- minimap (bottom right): the field, every unit you can see, objectives and your view; click or drag to move the view ----------

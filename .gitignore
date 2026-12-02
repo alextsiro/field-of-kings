@@ -7,6 +7,7 @@ tools/
 # Build output and dependencies
 node_modules/
 site/dist/
+site/.wrangler/
 
 # Local settings and throwaway test pages
 .claude/settings.local.json

@@ -45,14 +45,6 @@
     var v = about.querySelector('.version');
     if (v) v.textContent = 'Version ' + (window.__BUILD || 'dev');
   }
-
-  // ---- The note under the menu buttons, until online play comes to the site (Phase 2) ----
-  // Without a room the game says online play works on the published page when signed in: wrong here.
-  var note = document.getElementById('mpNote');
-  var ARTIFACT_NOTE = 'Online play with a friend works on the published page, when you are both signed in.';
-  if (note) {
-    var fix = function () { if (note.textContent === ARTIFACT_NOTE) note.textContent = 'Online play is not on this site yet.'; };
-    new MutationObserver(fix).observe(note, { childList: true, characterData: true, subtree: true });
-    fix();
-  }
+  // (The Phase 1 fix of the note under the menu buttons is gone: the room stand-in gives the game a room, so the game
+  // writes the website's own note.)
 })();
