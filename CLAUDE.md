@@ -1,4 +1,6 @@
-# Gaugamela 331 BC: browser battle game
+# Field of Kings: browser battle game
+
+The game is called **Field of Kings** (named 2 Dec 2026; it was "Gaugamela 331 BC" before, and the folder `gaugamela-poc/` and the storage key `gaugamela.prefs` keep the old name on purpose). The name was checked by web search only, not against trademark registers or domains; the nearest existing title is *Field of Glory: Kingdoms*. The menu shows the title, the line "Eight nations · one field" and a one-sentence description (`#about`) above the nation's briefing.
 
 An original real-time battle game about Alexander the Great, inspired by (but not copying) the 2004 GSC/Ubisoft game *Alexander*. The whole game is one self-contained file: `gaugamela-poc/index.html` (HTML, CSS and JS, no build step, no dependencies besides Google Fonts).
 
