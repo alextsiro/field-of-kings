@@ -15,7 +15,7 @@ The site will be played over the internet by people on different computers and c
 - The game is one 304 KB file with no build step. Solo play needs nothing from a server, so any static host can serve it today.
 - Online play is the only part tied to the artifact host. The game asks for `window.claude.use('room')` once at load ([index.html:4162](gaugamela-poc/index.html:4162)) and then uses three calls: `room.peers()`, `room.presence(patch)` and `room.onPeers(onChange, onClose)`. A peer is `{peer, sameTab, presence}`. Without `window.claude` the Host and Join buttons stay hidden. A website therefore needs its own small relay that offers the same three calls.
 - Controls are mouse and keyboard only (`mousedown`, right-click, wheel, keys). There are no touch handlers, so the game does not work on phones or tablets.
-- The file has no `<!doctype>`, `<html>`, `<head>` or `<body>` tags, because the artifact host adds them. A website needs them added.
+- The file has no `<!doctype>`, `<html>`, `<head>` or `<body>` tags. The shared artifact page gets them from a wrapper added at publish time (see "Published page" in `CLAUDE.md`). A website needs them added too.
 - Fonts (Cinzel, Inter) load from Google Fonts.
 - Node 24, npm 11 and git 2.45 are installed. The GitHub command-line tool `gh` is not.
 - The project is on GitHub as a private repository, `alextsiro/field-of-kings` (remote `origin`, branch `main`, first pushed 2 Dec 2026). Push only when the owner says so.

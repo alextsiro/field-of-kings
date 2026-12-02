@@ -14,9 +14,11 @@ An original real-time battle game about Alexander the Great, inspired by (but no
 ## Published page
 
 - Shared page: https://claude.ai/artifact/THNwd7jf6UMNgQDVC2itBq. The owner has shared it with a friend outside their organization.
-- To update it, publish `gaugamela-poc/index.html` with that `url` (a new conversation must pass the URL, or a separate artifact is created). The page's `room` capability is stored on the artifact and carries forward, so don't pass `capabilities`.
+- To update it, publish the copy described below as `index.html` with `publish_files`, passing the artifact's `slug` (`d4d7070f-3cfc-49c0-a666-97b3082ec9f8`) and `base_version` from `get_artifact` (which also accepts the link above). Without the slug a separate artifact is created. Leave `title` out to keep "Field of Kings". The page's `room` capability is stored on the artifact and carries forward; nothing has to be passed for it.
 - Because the page is shared, the Auto permission mode refuses publishes. The session must be in a mode that asks the user (Manual/default); ask before publishing.
-- Before publishing, strip the file of any test harness; there must be no `<!doctype>`, `<html>`, `<head>` or `<body>` tags (the artifact host adds them).
+- The page is open to outside guests, so the publish tool may refuse the first call and say what it needs (for example a `shared_live` value). Do what the refusal says, and only with the owner's approval for that publish.
+- **The copy to publish.** The artifact host needs one complete HTML document and no longer adds `<!doctype>`, `<html>`, `<head>` and `<body>` itself. `gaugamela-poc/index.html` still has none of these tags and must stay that way. Build the copy outside the project and never commit it: the wrapper line, a newline (`\n`), `index.html` byte for byte with any test harness stripped, then `\n</body></html>` with nothing after it. The wrapper line is line 1 of the live page (`read_artifact` with `limit` 1): the `<!doctype html><html><head>…</head><body>` the host used to add.
+- Check after publishing: the `sha256` from `list_files` equals the copy's, and `read_declaration` shows the `room` capability. Checked on 2 Dec 2026: live version `1796248571-ca20` (305,384 bytes) is exactly this copy of `index.html` at commit `ae2f1fb`, the rename to Field of Kings, without the `window.__stats` code added later. Online play on the live page was not test-played after that publish.
 
 ## Ground rules
 
