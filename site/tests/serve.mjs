@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2]) || 8787;
-const root = path.resolve(process.argv[3] || path.join(here, '..', '..'));
+const root = path.resolve(process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : path.join(here, '..', '..'));
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -35,9 +35,28 @@ function headerRules(r) {
 }
 const matches = (pattern, url) => pattern.endsWith('*') ? url.startsWith(pattern.slice(0, -1)) : url === pattern;
 
+// --save <folder>: also accept `PUT /__save/<name>.png` or `.jpg` and write the body there (for making the preview
+// image from the running game). Off unless asked for; PNG and JPEG only, checked by their first bytes; 5 MB at most.
+const saveAt = process.argv.indexOf('--save');
+const saveDir = saveAt > 0 ? path.resolve(process.argv[saveAt + 1]) : null;
+
 export function startServer(p = port, r = root) {
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url, 'http://x').pathname;
+    const save = saveDir && req.method === 'PUT' && pathname.match(/^\/__save\/([a-z0-9-]+\.(png|jpg))$/);
+    if (save) {
+      const chunks = []; let size = 0;
+      req.on('data', c => { size += c.length; if (size > 5e6) req.destroy(); else chunks.push(c); });
+      req.on('end', () => {
+        const buf = Buffer.concat(chunks);
+        const magic = save[2] === 'png' ? '89504e470d0a1a0a' : 'ffd8ff';
+        if (!buf.toString('hex', 0, magic.length / 2).startsWith(magic)) { res.writeHead(400).end('not a ' + save[2]); return; }
+        fs.mkdirSync(saveDir, { recursive: true });
+        fs.writeFileSync(path.join(saveDir, save[1]), buf);
+        res.writeHead(200).end('saved ' + buf.length + ' bytes');
+      });
+      return;
+    }
     for (const rule of headerRules(r)) if (matches(rule.pattern, pathname)) for (const [k, v] of Object.entries(rule.headers)) res.setHeader(k, v);
     if (pathname === '/_headers') { res.writeHead(404).end('Not found'); return; }
     let rel;

@@ -4,7 +4,7 @@
     {
       "name": "site-serve",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["site/tests/serve.mjs", "8787"],
+      "runtimeArgs": ["site/tests/serve.mjs", "8787", "--save", "site/static"],
       "port": 8787
     },
     {

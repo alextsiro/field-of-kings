@@ -50,6 +50,28 @@ The plan asked for each battle, with the same seed, to come out within 10% in le
 
 Opened with `?debug=1` through `tests/serve.mjs` in the built-in browser (1024 × 768), Classic solo battle: the overlay showed 31-34 frames a second (the built-in browser's pane draws at about 30), battle 0.5-1.0 ms and drawing 0.7-1.2 ms a frame, 37 units, zoom 0.39, 0 errors, version `dev`. It sits at the left edge from 38% of the height down and covers neither the help, the minimap, the Concede button nor the unit panel (bottom left, above the order bar). `window.__stats` filled with the same numbers. A forced error was counted (`errors 1` and the message).
 
+## Fonts (step 1.5), 2 Dec 2026
+
+Downloaded with the owner's yes into an empty folder, checked, then copied to `site/static/fonts/`. Microsoft Defender: no threats. Both font files start with `wOF2` and match the sizes Google's server gave; one variable file per family covers all the weights the game asks for. Latin subset; the game's other characters (Greek letters on the field, drawn in Georgia; → ★ ✓) are not in these fonts' Google files either.
+
+| File | From | Bytes | SHA-256 |
+|---|---|---|---|
+| `cinzel-latin.woff2` (600-700) | fonts.gstatic.com/s/cinzel/v26/8vIJ7ww63mVu7gt79mT7.woff2 | 25,904 | 09941fb1c169c38fd414536b37690057fc01b3117a5c63dd6571186540c8f370 |
+| `inter-latin.woff2` (400-700) | fonts.gstatic.com/s/inter/v20/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2 | 48,256 | 3100e775e8616cd2611beecfa23a4263d7037586789b43f035236a2e6fbd4c62 |
+| `OFL-Cinzel.txt` | raw.githubusercontent.com/google/fonts/main/ofl/cinzel/OFL.txt | 4,383 | f2b3029aba64c378bf0963b62945eee15e564fe4330b934c8f2eb058282b5e83 |
+| `OFL-Inter.txt` | raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt | 4,377 | 5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57 |
+
+In the built page the fonts come from the site (`/fonts/...`), with no request to Google, under the content policy. The browser fetches each font only when text on screen first needs it: the main menu uses neither, the muster screen and some panels do.
+
+## Sizes (for T3.6), 2 Dec 2026
+
+`dist/index.html` 318,058 bytes, 78,437 with brotli (Cloudflare compresses text); fonts 25,904 + 48,256 (already compressed); favicon 235. First visit to the menu: about 79 KB; with both fonts, 153 KB, just over T3.6's 150 KB. Measured properly in 1.10. The preview image (`preview.jpg`, 84,927 bytes, 1200 × 630) loads only for link previews and on the phone notice (lazy), not on a computer.
+
+## Site art (step 1.6), 2 Dec 2026
+
+- `favicon.svg`: the game's own crown emblem (`EMBLEM.guard`) in the menu's gold on its card colour.
+- `preview.jpg`: a frame of a real Classic battle (Macedonians against Persians on the plain, 30 s in, zoom 1.05), drawn by the game's own renderer at 1200 × 630, with the title in Cinzel and the tagline in Inter. Made with `tests/serve.mjs --save` in the built-in browser.
+
 ## Built page (steps 1.4, 1.7 to 1.9), 2 Dec 2026, version 0.1.0+e7d50e1-changed
 
 - `node tests/build-check.mjs`: 17 of 17 checks passed (the game's script byte for byte and last in the body, no test code, three scripts, every script allowed by its hash and nothing else, no framing, doctype and charset first, one description, the build refuses a doctype, a `<head>`, a second script and test code).

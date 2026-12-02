@@ -196,11 +196,12 @@ Result: anyone with the link can play against the computer. The game file change
   - swaps the Google Fonts link for fonts served by the site;
   - writes a version number into the page;
   - fails if the source contains a test harness or a doctype, so the same checks protect the artifact publish.
-- **1.5 Fonts on the site.** Cinzel and Inter are under the SIL Open Font License, so the site can serve its own `.woff2` copies. This avoids sending every visitor's IP address to Google, which matters under EU privacy law. Downloading the font files needs the owner's yes, and they get checked before use.
-- **1.6 Site art, made for this game:** `favicon.svg` and a 1200 × 630 preview image taken from the game's own menu or a battle.
-- **1.7 Phones and small screens.** A notice in the wrapper, not in the game: on a touch-only device or a window below about 800 × 500, show "This game needs a mouse and keyboard" with the preview image.
-- **1.8 About line.** A small link on the menu, added by the wrapper: what the game is, that it is an independent original work, that it stores only your menu choices in your browser and uses no cookies or tracking.
-- **1.9 Leaving and errors (W5), solo part.** A caught script error shows a message with a Reload button.
+  - *Done 2 Dec 2026: `site/build.mjs`, wrapper parts in `site/wrapper/`, files copied from `site/static/`; also writes `dist/_headers` (content policy with the inline scripts' hashes, no framing). `node tests/build-check.mjs`: 17 checks.*
+- **1.5 Fonts on the site.** Cinzel and Inter are under the SIL Open Font License, so the site can serve its own `.woff2` copies. This avoids sending every visitor's IP address to Google, which matters under EU privacy law. Downloading the font files needs the owner's yes, and they get checked before use. *Done 2 Dec 2026 (owner's yes): `site/static/fonts/`, checksums in `site/tests/RESULTS.md`.*
+- **1.6 Site art, made for this game:** `favicon.svg` and a 1200 × 630 preview image taken from the game's own menu or a battle. *Done 2 Dec 2026: the game's crown emblem; `preview.jpg` (85 KB) from a real battle.*
+- **1.7 Phones and small screens.** A notice in the wrapper, not in the game: on a touch-only device or a window below about 800 × 500, show "This game needs a mouse and keyboard" with the preview image. *Done 2 Dec 2026; the page behind it is inert.*
+- **1.8 About line.** A small link on the menu, added by the wrapper: what the game is, that it is an independent original work, that it stores only your menu choices in your browser and uses no cookies or tracking. *Done 2 Dec 2026: "About this game" opens a dialog. Also done: on the site, the note under the menu buttons reads "Online play is not on this site yet." in place of the published page's text.*
+- **1.9 Leaving and errors (W5), solo part.** A caught script error shows a message with a Reload button. *Done 2 Dec 2026.*
 - **1.10 Tests** T3 and the solo parts of T6 and T7 against the built page on localhost.
 - **1.11 Deploy** with `npx wrangler deploy` after the owner's go-ahead. Headers: no framing by other sites, and a content policy that allows only the page's own script (by hash) and its own fonts. Then T8.1 (solo part), and a check that the Host and Join buttons stay hidden and the note under them does not mention signing in.
 
