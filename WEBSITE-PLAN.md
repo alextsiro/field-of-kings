@@ -18,6 +18,7 @@ The site will be played over the internet by people on different computers and c
 - The file has no `<!doctype>`, `<html>`, `<head>` or `<body>` tags, because the artifact host adds them. A website needs them added.
 - Fonts (Cinzel, Inter) load from Google Fonts.
 - Node 24, npm 11 and git 2.45 are installed. The GitHub command-line tool `gh` is not.
+- The project is on GitHub as a private repository, `alextsiro/field-of-kings` (remote `origin`, branch `main`, first pushed 2 Dec 2026). Push only when the owner says so.
 
 ### Weak points for online play, found by reading the code
 
@@ -53,7 +54,7 @@ The relay keeps the game's network protocol exactly as it is, so everything test
 
 1. **Online play on the site, or solo only at first?** Recommended: both, in the order below.
 2. **Address.** Free: `<something>.workers.dev`. Own domain: about 10-15 € a year, bought by the owner (Cloudflare sells them at cost). Recommended: start free, buy a domain once the site works.
-3. **Site name.** Recommended: "Gaugamela 331 BC", as on the page now. The site must not use the 2004 game's title, logo or box art, and should say it is an independent, original game.
+3. **Site name: decided, "Field of Kings"** (2 Dec 2026; it was "Gaugamela 331 BC"). The name was checked by web search only. Trademark registers and domain names were not checked: do both before the site goes public. The site must not use the 2004 game's title, logo or box art, and should say it is an independent, original game.
 4. **Keep the artifact page?** Recommended: yes. It costs nothing, and both pages come from the same file.
 5. **Test browsers.** The browser tests need Playwright, which downloads its own copies of Chromium, Firefox and WebKit (about 400 MB, from Microsoft's servers). Recommended: yes; it is the only way to test Firefox and a Safari-like browser on this computer.
 
