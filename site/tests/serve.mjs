@@ -5,6 +5,7 @@
 // It listens on 127.0.0.1 only, serves files under the root and nothing else, and never lists folders.
 import http from 'node:http';
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -69,8 +70,14 @@ export function startServer(p = port, r = root) {
     }
     fs.stat(file, (err, st) => {
       if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
-      res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
-        'content-length': st.size, 'cache-control': 'no-store' });
+      const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
+      // Text is sent brotli-compressed when the browser accepts it, as Cloudflare does, so sizes measured here match the site's.
+      if (/^(text\/|image\/svg|application\/json)/.test(type) && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
+        const body = zlib.brotliCompressSync(fs.readFileSync(file));
+        res.writeHead(200, { 'content-type': type, 'content-encoding': 'br', 'content-length': body.length, 'cache-control': 'no-store', vary: 'accept-encoding' });
+        res.end(body); return;
+      }
+      res.writeHead(200, { 'content-type': type, 'content-length': st.size, 'cache-control': 'no-store' });
       fs.createReadStream(file).pipe(res);
     });
   });
