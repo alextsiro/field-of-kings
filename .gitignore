@@ -1,0 +1,13 @@
+# The original 2004 game and everything taken from it. Never commit or upload these.
+Alexander_Win_ISO_EN/
+Alexander_Win_ISO_EN.zip
+Extracted Assets/
+tools/
+
+# Build output and dependencies
+node_modules/
+site/dist/
+
+# Local settings and throwaway test pages
+.claude/settings.local.json
+gaugamela-poc/_mp-test.html

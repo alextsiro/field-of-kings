@@ -1,0 +1,256 @@
+# The game on its own website: build brief
+
+This brief is for a session that puts `gaugamela-poc/index.html` on a public website. **Read `CLAUDE.md` first.** Its ground rules all apply:
+- The game stays one self-contained file, and the shared artifact page keeps working from that same file.
+- Use only art made for this game, never the original game's assets.
+- Never edit `classic.html`. Classic must keep matching it.
+- Ask the owner before anything goes public: the first deploy, every later deploy, and every publish to the shared page.
+
+Written 2 Dec 2026. **This is a plan only. Nothing here is built, and nothing is to be built until the owner says so.**
+
+The site will be played over the internet by people on different computers and connections, so the tests in "Tests for smooth play" are part of the work, not an extra. No phase is done, and nothing is deployed, until its tests pass.
+
+## Where things stand
+
+- The game is one 304 KB file with no build step. Solo play needs nothing from a server, so any static host can serve it today.
+- Online play is the only part tied to the artifact host. The game asks for `window.claude.use('room')` once at load ([index.html:4162](gaugamela-poc/index.html:4162)) and then uses three calls: `room.peers()`, `room.presence(patch)` and `room.onPeers(onChange, onClose)`. A peer is `{peer, sameTab, presence}`. Without `window.claude` the Host and Join buttons stay hidden. A website therefore needs its own small relay that offers the same three calls.
+- Controls are mouse and keyboard only (`mousedown`, right-click, wheel, keys). There are no touch handlers, so the game does not work on phones or tablets.
+- The file has no `<!doctype>`, `<html>`, `<head>` or `<body>` tags, because the artifact host adds them. A website needs them added.
+- Fonts (Cinzel, Inter) load from Google Fonts.
+- Node 24, npm 11 and git 2.45 are installed. The GitHub command-line tool `gh` is not.
+
+### Weak points for online play, found by reading the code
+
+None of these has been measured yet. The tests below measure each one, and each has a fix planned in Phase 3.
+
+| | Weak point | Where | What a player would see |
+|---|---|---|---|
+| W1 | The host's page runs the battle inside `requestAnimationFrame`, which browsers stop when the tab is hidden or the window is minimised. | [index.html:2884](gaugamela-poc/index.html:2884) | The host looks at another tab and the battle freezes for everyone. |
+| W2 | A frame's time step is capped at 0.05 s. | [index.html:2851](gaugamela-poc/index.html:2851) | If the host's computer drops below 20 frames a second, the battle runs in slow motion for everyone. |
+| W3 | A friend's page slides each unit toward its latest snapshot position. There is no buffer and no prediction. | [index.html:3725](gaugamela-poc/index.html:3725) | Units trail the real battle, and uneven delivery shows as stutter. With two snapshot parts a unit gets news only every 0.2 s. |
+| W4 | The host sends a snapshot part every 0.1 s whatever the connection can carry. | [index.html:2874](gaugamela-poc/index.html:2874) | On a slow line the snapshots queue up and the friend falls further and further behind. |
+| W5 | Nothing warns before the page is closed, and script errors are not caught. | whole file | A host who closes the tab by accident ends the battle for everyone; an error leaves a frozen page with no message. |
+| W6 | The battle's speed may depend on the screen's refresh rate, since `update` runs once a frame with that frame's time. | [index.html:2872](gaugamela-poc/index.html:2872) | Battles could play out differently on a 144 Hz screen than on a 60 Hz one. Unknown until tested. |
+
+## Recommendation
+
+Host the page and the relay together on **Cloudflare Workers** (free plan): static files for the page, and one Durable Object per game room for online play. One account, one deploy command, a free `<name>.workers.dev` address at once, and a custom domain can be added later.
+
+Why this and not the others:
+- **GitHub Pages or Netlify**: fine for solo play, but they cannot run the relay, so online play would need a second service.
+- **Peer-to-peer (WebRTC, PeerJS)**: no server of our own, but roughly one connection in ten fails without a paid relay, and signalling would depend on someone else's free server.
+- **Supabase or Firebase realtime**: work, but add an SDK and keys to the page, and Supabase pauses idle free projects.
+
+The relay keeps the game's network protocol exactly as it is, so everything tested in Dec 2026 (eight players, snapshot parts, pings, rematch) carries over.
+
+### Free-plan numbers (confirm on the live pricing pages in step 1.1)
+
+- Static files: free and unlimited.
+- Durable Objects on the free plan: 100,000 requests a day, reset at 00:00 UTC; past that, online play fails until the reset (solo play is unaffected).
+- From memory, not confirmed by the search: incoming WebSocket messages count 20 to 1 request, and active time is capped at about 13,000 GB-seconds a day. If both hold, a battle costs about 1,800 requests an hour and the active-time cap allows about 28 battle-hours a day. That is plenty for friends and far too little for a popular public site; the paid plan is 5 USD a month.
+
+## Decisions for the owner
+
+1. **Online play on the site, or solo only at first?** Recommended: both, in the order below.
+2. **Address.** Free: `<something>.workers.dev`. Own domain: about 10-15 € a year, bought by the owner (Cloudflare sells them at cost). Recommended: start free, buy a domain once the site works.
+3. **Site name.** Recommended: "Gaugamela 331 BC", as on the page now. The site must not use the 2004 game's title, logo or box art, and should say it is an independent, original game.
+4. **Keep the artifact page?** Recommended: yes. It costs nothing, and both pages come from the same file.
+5. **Test browsers.** The browser tests need Playwright, which downloads its own copies of Chromium, Firefox and WebKit (about 400 MB, from Microsoft's servers). Recommended: yes; it is the only way to test Firefox and a Safari-like browser on this computer.
+
+Only the owner can do these: create the Cloudflare account, approve `wrangler login` in the browser, and buy a domain.
+
+## Tests for smooth play
+
+All tests live in `site/tests/`, never in `gaugamela-poc/`, and the build never puts them in the page. They are kept and run again before every deploy (the earlier throwaway test pages were deleted after use; these are not).
+
+- `npm test`: groups T1 and T2, a few minutes.
+- `npm run test:e2e`: groups T3 to T6, about 20 minutes.
+- `npm run test:soak`: group T7, about an hour.
+- `npm run test:live`: group T8, against the deployed address.
+
+Results go into `site/tests/RESULTS.md` with the date, the build's version number and every measured number.
+
+The targets below are first proposals. After the first run, a target may be changed only with the measured numbers and the reason written next to it.
+
+### Test tools to build first
+
+- **TT1 Numbers from the running game.** A read-only object `window.__stats`, filled every frame: frames a second, time spent in `update` and in `render`, snapshots received a second, age of the newest snapshot, round-trip time to the relay, bytes sent and received a second, script errors caught. It costs nothing when unused.
+- **TT2 Overlay.** `?debug=1` shows those numbers in a corner of the screen. Players can turn it on to report a problem.
+- **TT3 A bad connection on demand.** The website stand-in for the artifact host (step 2.2) takes test settings on localhost only: delay, jitter, a stall of N seconds every M seconds (what a lost packet looks like on a WebSocket), and a bandwidth cap. Messages stay in order, as on a real connection. The production build leaves this code out, and a test checks that.
+- **TT4 Truth to compare with.** In browser tests the script can read both the host's page and a friend's page, so it can compare where the friend's page draws a unit with where the unit really is at that moment.
+- **TT5 Battles without a screen.** The Node loader described in `CLAUDE.md` (the game's script run with stand-in `document` and `window`), rebuilt inside `site/tests/` with seeded random numbers.
+- **TT6 Scripted players.** Node WebSocket clients that behave like a host (a 3.4 KB message every 0.1 s) and like friends (an order now and then), for testing the relay without browsers.
+
+### T1 The battle itself (Node, no browser)
+
+| | Test | Target |
+|---|---|---|
+| T1.1 | Classic still matches `classic.html`: 6 seeded battles, as in `CLAUDE.md`. | Identical length, winner, losses and position hash. |
+| T1.2 | The same 20 seeded battles (2 v 2 and 8-army all against all) run with time steps of 1/20, 1/30, 1/60 and 1/144 s (W6). | Battle length within 10% and losses within 10% across the four step sizes, and the same winner in at least 17 of 20. |
+| T1.3 | Cost of one `update` with 72 units on the large field, 8 armies, all in contact. | Average 4 ms or less, worst 10 ms or less on this computer. |
+| T1.4 | Every snapshot of a 72-unit battle, start to end. | No part over 4096 bytes; a full round of parts within 0.3 s. |
+| T1.5 | A friend's page fed the host's snapshots with nothing lost. | At the end, every unit's men, state and position equal the host's. |
+
+### T2 The relay (local `wrangler dev`, scripted players)
+
+| | Test | Target |
+|---|---|---|
+| T2.1 | Join, leave, presence merge, `null` clears a key, a late joiner gets everyone's presence. | Exactly what the artifact's room does, checked call by call against the mock used in Dec 2026. |
+| T2.2 | Eight scripted players, the host at 10 messages a second, for 20 minutes. | Nothing lost, nothing out of order; delay added by the relay 30 ms or less for 95 of 100 messages. |
+| T2.3 | Ten rooms at once, eight players each, 5 minutes. | Same targets; no message reaches the wrong room. |
+| T2.4 | A message over 4096 bytes, 100 messages in a second, a 13th connection, a connection from another website. | Each refused; the other players notice nothing. |
+| T2.5 | One friend who reads slowly (bandwidth cap 20 KB a second) (W4). | The other players' delay stays within target; the slow friend gets the newest snapshot, not a growing queue of old ones. |
+| T2.6 | The relay is restarted during a battle, as happens on every deploy. | All pages are back in the room within 10 s with the same peer ids, and the battle goes on. |
+| T2.7 | A room left empty. | Gone within a minute; nothing stored. |
+
+### T3 Speed of drawing (browser)
+
+Measured in an 8-army, 72-unit battle on the large field, at the starting zoom and zoomed fully in on the melee.
+
+| | Test | Target |
+|---|---|---|
+| T3.1 | Window 1920 × 1080. | 55 frames a second or more on average; the slowest 1% of frames no slower than 30 a second; `update` plus `render` 8 ms or less, so a computer half as fast still reaches 60. |
+| T3.2 | Processor slowed 4 times and 6 times (Chromium's built-in throttle). | 4 times: 30 frames a second or more, and soldiers switch to dots by themselves (`dotZoom`). 6 times: the battle still runs at true speed for everyone (W2). |
+| T3.3 | A high-density screen: 2560 × 1440 at pixel ratio 2. | 45 frames a second or more. |
+| T3.4 | Window 1366 × 768 and 1024 × 768. | 55 or more; no overlapping panels (as measured in Dec 2026). |
+| T3.5 | Fog of war and the minimap on and off. | Neither costs more than 2 ms a frame. |
+| T3.6 | Loading the page on a fast line and on a 1.6 Mbit/s line. | Menu usable within 2 s and 5 s; 150 KB or less sent, fonts included. |
+
+### T4 What a friend sees over a real connection (browser, two to eight pages, TT3 and TT4)
+
+Each test runs a 2 v 2 and a 4 v 4 on these connections: **good** (20 ms delay), **average** (80 ms, jitter 20), **poor** (200 ms, jitter 60, a 1 s stall every 30 s), **bad** (400 ms, jitter 100, a 2 s stall every 20 s).
+
+| | Test | Target |
+|---|---|---|
+| T4.1 | Distance between where the friend's page draws a moving unit and where it really is (W3). | Half of all samples within 15 map units on good and average, 40 on poor. On bad: the battle stays playable and the connection sign (3.6) shows red. |
+| T4.2 | Smoothness: the largest move of any unit between two frames. | Never more than 3 times what its top speed allows, except a flank march arriving. No unit moves backwards while marching forwards. |
+| T4.3 | Age of the newest snapshot. | 95 of 100 under 250 ms on good, 350 on average, 600 on poor. It must not grow over a 10-minute battle. |
+| T4.4 | Time from a friend's order to the unit visibly obeying. | The order marker shows in the same frame. The unit turns within twice the delay plus 200 ms. |
+| T4.5 | Orders given during a stall. | All arrive, once, in the order given; none lost. |
+| T4.6 | Men lost, morale, routs, volleys, the clock, objectives, the countdown, the end screen and the battle report on every page. | Equal to the host's within one snapshot round; the report identical once the battle is over. |
+| T4.7 | Bandwidth per friend, 72 units. | 40 KB a second or less. |
+| T4.8 | A friend on a 1 Mbit/s line (W4). | Snapshot age steady over 5 minutes. |
+
+### T5 Things that go wrong in real play (browser)
+
+| | Test | Target |
+|---|---|---|
+| T5.1 | The host hides the tab for 60 s, then minimises the window for 60 s (W1). | The battle goes on at true speed for the friends the whole time. |
+| T5.2 | A friend hides the tab for 30 s and comes back. | The right picture within 1 s; no pile of old messages and banners. |
+| T5.3 | A friend's connection drops for 5 s. | Reconnected; the army is still theirs; units settle within 2 s. |
+| T5.4 | A friend's connection drops for 15 s. | The army goes to the computer at Major and the others see a message; the friend's page says what happened and offers the main menu. |
+| T5.5 | The host's connection drops for 5 s, and for 15 s. | 5 s: the battle carries on for everyone. 15 s: every friend gets "The host has left" within 20 s. |
+| T5.6 | The host reloads or closes the page during a battle (W5). | The browser asks for confirmation first. If confirmed, friends get the message as in T5.5. |
+| T5.7 | A friend joins by invite link while a battle is running, and a ninth person opens the link. | Both get a clear message, and the battle is not disturbed. |
+| T5.8 | Pages of two different versions meet (step 3.7). | "Reload the page to play together", not a broken battle. |
+| T5.9 | A script error is forced on a friend's page and on the host's page (W5). | A visible message with a Reload button, and the error is counted in `__stats`. |
+| T5.10 | The computer sleeps for a minute and wakes. | Same results as a dropped connection of that length. |
+| T5.11 | The daily free limit is reached (the relay is told to pretend). | The menu says online play is full for today; solo play works. |
+
+### T6 Browsers and input (Playwright: Chromium, Firefox, WebKit)
+
+| | Test | Target |
+|---|---|---|
+| T6.1 | Menu, muster, deploy, a solo battle and an online 2 v 2 in each of the three browsers, and mixed (a Chromium host with Firefox and WebKit friends). | All complete with no script errors; T4.1 to T4.4 on the average connection hold in every mix. |
+| T6.2 | Right-click and right-drag, wheel zoom, Ctrl + wheel, Space, Alt-click, Shift + 1-9, double-click. | Each does its job in the game, and the browser does not open a menu, zoom the page or scroll. |
+| T6.3 | Screen refresh of 30, 60 and 144 a second. | Same battle speed (with T1.2), same camera speed. |
+| T6.4 | Saved menu choices with storage allowed, blocked and full. | Kept across a reload when allowed; today's defaults and no errors otherwise. |
+| T6.5 | A touch-only device, 375 × 812. | The "needs a mouse and keyboard" notice, not a menu that cannot be used. |
+
+WebKit on Windows is close to Safari but not the same. A real Mac, or an iPad with a keyboard and mouse, can only be covered in T8.
+
+### T7 Long play (soak)
+
+| | Test | Target |
+|---|---|---|
+| T7.1 | Ten online rematches in a row, 4 v 4, computer orders standing in for people. | Memory growth under 20% from the second battle to the tenth; frames a second unchanged; no errors. |
+| T7.2 | One solo battle left running on the end screen for 30 minutes. | Memory steady; processor use low. |
+| T7.3 | An online lobby left open for 30 minutes before the start. | Everyone still connected; the battle starts normally. |
+
+### T8 On the live site, after each deploy
+
+| | Test | Target |
+|---|---|---|
+| T8.1 | An automatic smoke run: the page loads, a solo battle starts, two scripted players meet in a room and exchange 1,000 messages. | Everything passes; round trip to the relay recorded. |
+| T8.2 | A real battle between two computers on different networks, overlay on, one of them on Wi-Fi. | T4.3 and T4.4 for the average connection hold; both players call it smooth. |
+| T8.3 | A real battle with as many friends as can be gathered, at least one far away or on a phone hotspot. | Numbers from every overlay written into `RESULTS.md`. This is the only test of real distance, and the only one with people instead of scripts. |
+| T8.4 | The day after: requests used, as shown on Cloudflare's dashboard. | Matches the estimate in "Free-plan numbers" within a factor of two; if not, correct the estimate and the daily-limit message. |
+
+## Phase 1: the solo game on a public address
+
+Result: anyone with the link can play against the computer. The game file changes only by the test numbers (TT1, TT2).
+
+- **1.1 Account and limits.** Owner creates a free Cloudflare account. Read the live Workers and Durable Objects pricing pages and correct the numbers above.
+- **1.2 Version history (done 2 Dec 2026).** The project folder is a git repository. Its `.gitignore` excludes `Alexander_Win_ISO_EN/`, `Alexander_Win_ISO_EN.zip`, `Extracted Assets/` and `tools/` (the original game's material must never be committed or uploaded), plus `node_modules/` and `site/dist/`. Commit after each finished step. No remote is needed to deploy.
+- **1.3 Test tools** TT1, TT2 and TT5, then test group T1. T1.2 comes first: if battles depend on the frame rate, that has to be known before anything else is built.
+- **1.4 Build script** `site/build.mjs` (Node, no dependencies). It reads `gaugamela-poc/index.html` and writes `site/dist/index.html`:
+  - wraps it in `<!doctype html>`, `<html lang="en">`, `<head>` and `<body>`;
+  - adds a viewport tag, a description, a favicon and link-preview tags (title, description, image);
+  - swaps the Google Fonts link for fonts served by the site;
+  - writes a version number into the page;
+  - fails if the source contains a test harness or a doctype, so the same checks protect the artifact publish.
+- **1.5 Fonts on the site.** Cinzel and Inter are under the SIL Open Font License, so the site can serve its own `.woff2` copies. This avoids sending every visitor's IP address to Google, which matters under EU privacy law. Downloading the font files needs the owner's yes, and they get checked before use.
+- **1.6 Site art, made for this game:** `favicon.svg` and a 1200 × 630 preview image taken from the game's own menu or a battle.
+- **1.7 Phones and small screens.** A notice in the wrapper, not in the game: on a touch-only device or a window below about 800 × 500, show "This game needs a mouse and keyboard" with the preview image.
+- **1.8 About line.** A small link on the menu, added by the wrapper: what the game is, that it is an independent original work, that it stores only your menu choices in your browser and uses no cookies or tracking.
+- **1.9 Leaving and errors (W5), solo part.** A caught script error shows a message with a Reload button.
+- **1.10 Tests** T3 and the solo parts of T6 and T7 against the built page on localhost.
+- **1.11 Deploy** with `npx wrangler deploy` after the owner's go-ahead. Headers: no framing by other sites, and a content policy that allows only the page's own script (by hash) and its own fonts. Then T8.1 (solo part), and a check that the Host and Join buttons stay hidden and the note under them does not mention signing in.
+
+## Phase 2: online play on the site, working
+
+Result: friends play together through an invite link, with no accounts. Tested only on a good connection at this point; not yet announced to anyone.
+
+- **2.1 Relay** `site/worker.js`: a Worker that upgrades `/room/<id>` to a WebSocket and hands it to a Durable Object `Room`, one per room id.
+  - On connect the room gives the page a peer id and sends everyone's current presence.
+  - A message is a presence patch. The room merges it into that peer's presence (top-level keys, `null` clears a key, as `setPresence({g, snap: null})` expects) and passes the patch to the others.
+  - On close it tells the others the peer left. An empty room keeps nothing; nothing is ever written to storage.
+  - Limits: 12 connections a room, 4096 bytes a message (the limit the game already respects), 30 messages a second per connection, connections accepted only from the site's own address. A page that breaks a limit is disconnected.
+- **2.2 Stand-in for the artifact host** `site/room-shim.js`, put in front of the game's script by the build. It defines `window.claude.use('room')` and returns an object with the same `peers()`, `presence()` and `onPeers()`, plus `link` (the invite address) so the game can tell it is on the website.
+  - The room id lives in the address: `https://<site>/#K7QD2M`. A page opened with one connects at once. A page without one connects when the player clicks Host, and the id is then put in the address bar.
+  - `onPeers` changes are passed on once a frame at most.
+  - It measures the round trip to the relay every few seconds for `__stats`.
+  - It holds the test settings of TT3, on localhost only.
+- **2.3 Small changes in `index.html`**, all behind `net.room.link` (absent on the artifact page, so nothing changes there or in Classic's rules):
+  - the hosting panels (`renderMp`, `renderMpN`) show "Send this link to your friends" with a Copy button;
+  - a page opened from an invite link goes straight to the list of games in that room (`showJoinList`);
+  - the note under the buttons reads "Online play: host a game and send your friends the link."
+- **2.4 Test tools** TT3, TT4 and TT6.
+- **2.5 Tests.** The Dec 2026 mock (`_mp-test.html` in `CLAUDE.md`, rebuilt under `site/tests/`) must pass unchanged: Classic duel, and eight players 4 v 4 with a rematch. Then T2 in full, T1.4 and T1.5, and T4 on the good connection only.
+
+## Phase 3: online play, smooth
+
+Result: every test in this brief passes. Each step starts by running the test that measures its weak point, so the fix is judged against numbers, and a weak point that already meets its target is left alone.
+
+All changes are in the online paths (`mode` 'host' or 'guest') or behind `net.room.link`, so solo Classic keeps matching `classic.html` (T1.1 after every step). The host and friend fixes also reach the artifact page, which shares the file; the network messages do not change, so an old artifact page and a new one can still play each other.
+
+- **3.1 The host keeps running when hidden (W1; T5.1).** While the host's tab is hidden, a timer in a Web Worker (which browsers do not slow down) drives `update` and `sendSnap` at 30 steps a second, and drawing is skipped.
+- **3.2 The host keeps true speed when slow (W2; T3.2).** In host mode, a frame longer than 0.05 s is made up with extra `update` steps, up to 4 a frame, with drawing switched to dots first.
+- **3.3 Frame-rate independence (W6; T1.2, T6.3).** Only if T1.2 fails: online battles run on a fixed step of 1/30 s with the drawing in between. Solo Classic keeps today's loop.
+- **3.4 Smooth units on a friend's page (W3; T4.1, T4.2).** Keep the last two snapshots of each unit with their battle times and draw the unit between them, about 150 ms behind the newest. When news is late, carry the unit on toward its target (`tx`, `ty`, already in the snapshot) at its own speed for up to half a second, then hold. A unit more than a set distance out is moved at once, not slid across the field.
+- **3.5 No backlog on a slow line (W4; T2.5, T4.8).** The relay keeps only the newest snapshot waiting for each friend. The host skips a snapshot when its own line is backed up (`bufferedAmount`).
+- **3.6 Connection sign.** A small dot by the clock on a friend's page: green, yellow or red by snapshot age, with "Connection is slow" after 3 s of red. Online only.
+- **3.7 Short drop-outs and restarts (T2.6, T5.3 to T5.5, T5.10).** The shim reconnects for 10 seconds with the same peer id (a token kept in `sessionStorage`) and sends its whole presence again, since a restarted relay has forgotten it. The room keeps a silent peer's presence for 10 seconds before announcing that it left.
+- **3.8 Leaving, errors and versions (W5; T5.6 to T5.9).** The browser asks before an online battle's page is closed. A host of a newer version tells an older page to reload (the build's version number, carried in the host's `g`).
+- **3.9 Daily limit (T5.11).** The relay answers with a clear refusal, and the menu says "Online play is full for today. It is back after midnight UTC."
+- **3.10 Full test run:** `npm test`, `test:e2e` and `test:soak`, all green, results written down. Then deploy after the owner's go-ahead, and T8 in full. Only after T8.2 is the link given to other people.
+- **3.11 Notes.** Add a "Website" section to `CLAUDE.md`: address, how to build, test and deploy, what the relay does, the measured numbers, and that both the site and the artifact come from `gaugamela-poc/index.html`.
+
+## Later, only if wanted
+
+- A custom domain (owner buys it; pointing it at the Worker takes a few minutes).
+- A list of open games anyone can join, for players without friends at hand. This needs a second, site-wide room and some thought about strangers.
+- Touch controls for tablets. A larger piece of work: selecting, dragging lines and the order bar all assume a mouse.
+- Visitor counts without cookies (Cloudflare Web Analytics).
+- Install as an app and play offline (solo only).
+
+## What the tests cannot show
+
+- Real distance. The bad-connection settings imitate delay and stalls, but a relay on another continent, a crowded home Wi-Fi or a mobile network can behave in ways they do not. Only T8.2 and T8.3 cover this, and only for the connections the owner's friends happen to have.
+- Real Safari and real Macs, unless someone in T8 has one.
+- Many rooms at once on the live service. T2.3 runs ten rooms locally; the free plan's limits make a large live test pointless.
+- How it feels. The numbers stand in for "smooth"; T8.2 asks two people.
+
+## Cost
+
+Free on the free plan with a `workers.dev` address. A domain is about 10-15 € a year. The paid plan (5 USD a month) is only needed if online play regularly hits the daily limit.
