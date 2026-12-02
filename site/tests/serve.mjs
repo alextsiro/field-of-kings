@@ -1,0 +1,63 @@
+// A small static file server for testing on this computer only (Node, no dependencies).
+//   node tests/serve.mjs [port] [root]
+// Defaults: port 8787 (the port `wrangler dev` also uses: stop one before starting the other), root = the project folder,
+// so http://localhost:8787/gaugamela-poc/index.html?debug=1 opens the game's source and /site/dist/ the built page.
+// It listens on 127.0.0.1 only, serves files under the root and nothing else, and never lists folders.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const port = Number(process.argv[2]) || 8787;
+const root = path.resolve(process.argv[3] || path.join(here, '..', '..'));
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+};
+// Never serve the original game's material, even on this computer.
+const BLOCKED = ['Alexander_Win_ISO_EN', 'Extracted Assets', 'tools', '.git', 'node_modules'];
+
+// A `_headers` file in the root (as build.mjs writes into dist/) is applied as Cloudflare does: a line with a path
+// pattern (`/*` or an exact path), then indented `Name: value` lines. Read on every request, so a rebuild needs no restart.
+function headerRules(r) {
+  let text;
+  try { text = fs.readFileSync(path.join(r, '_headers'), 'utf8'); } catch { return []; }
+  const rules = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    if (!/^\s/.test(line)) rules.push({ pattern: line.trim(), headers: {} });
+    else if (rules.length) { const i = line.indexOf(':'); rules[rules.length - 1].headers[line.slice(0, i).trim()] = line.slice(i + 1).trim(); }
+  }
+  return rules;
+}
+const matches = (pattern, url) => pattern.endsWith('*') ? url.startsWith(pattern.slice(0, -1)) : url === pattern;
+
+export function startServer(p = port, r = root) {
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url, 'http://x').pathname;
+    for (const rule of headerRules(r)) if (matches(rule.pattern, pathname)) for (const [k, v] of Object.entries(rule.headers)) res.setHeader(k, v);
+    if (pathname === '/_headers') { res.writeHead(404).end('Not found'); return; }
+    let rel;
+    try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
+    if (rel.endsWith('/')) rel += 'index.html';
+    const file = path.resolve(r, '.' + rel);
+    const inside = path.relative(r, file);
+    if (inside.startsWith('..') || path.isAbsolute(inside) || BLOCKED.some(b => inside.split(path.sep)[0] === b)) {
+      res.writeHead(403).end('Forbidden'); return;
+    }
+    fs.stat(file, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
+      res.writeHead(200, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
+        'content-length': st.size, 'cache-control': 'no-store' });
+      fs.createReadStream(file).pipe(res);
+    });
+  });
+  return new Promise(resolve => server.listen(p, '127.0.0.1', () => resolve(server)));
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  startServer().then(() => console.log(`Serving ${root} at http://localhost:${port}/`));
+}

@@ -6,7 +6,7 @@ This brief is for a session that puts `gaugamela-poc/index.html` on a public web
 - Never edit `classic.html`. Classic must keep matching it.
 - Ask the owner before anything goes public: the first deploy, every later deploy, and every publish to the shared page.
 
-Written 2 Dec 2026. **This is a plan only. Nothing here is built, and nothing is to be built until the owner says so.**
+Written 2 Dec 2026. The owner gave the go-ahead to build on 2 Dec 2026; `site/BUILD-INSTRUCTIONS.md` says how, phase by phase. Steps marked *Done* below are built.
 
 The site will be played over the internet by people on different computers and connections, so the tests in "Tests for smooth play" are part of the work, not an extra. No phase is done, and nothing is deployed, until its tests pass.
 
@@ -22,7 +22,7 @@ The site will be played over the internet by people on different computers and c
 
 ### Weak points for online play, found by reading the code
 
-None of these has been measured yet. The tests below measure each one, and each has a fix planned in Phase 3.
+The tests below measure each one, and each has a fix planned in Phase 3. Measured so far (2 Dec 2026, `site/tests/RESULTS.md`): W3 on a perfect connection, 5.5 map units behind (median), 16.6 for 1 in 20, 33.4 at worst. W4: the host sends 7.5 snapshot parts a second at 30 frames a second, not 10, because its timer (`net.snapT -= real; if (net.snapT <= 0)`) is still a hair above zero after three frames; fix it in 3.5. W6: **not a weak point**: across 540 battles the step size changes battles no more than chance does (T1.2). One real dependence, too small to show: overlapping units are pushed apart by `Math.min(-g, 30) * 0.25` per step, not per second.
 
 | | Weak point | Where | What a player would see |
 |---|---|---|---|
@@ -44,11 +44,17 @@ Why this and not the others:
 
 The relay keeps the game's network protocol exactly as it is, so everything tested in Dec 2026 (eight players, snapshot parts, pings, rematch) carries over.
 
-### Free-plan numbers (confirm on the live pricing pages in step 1.1)
+### Free-plan numbers (read from Cloudflare's live pages, dated 12 to 25 Nov 2026, in step 1.1)
 
-- Static files: free and unlimited.
-- Durable Objects on the free plan: 100,000 requests a day, reset at 00:00 UTC; past that, online play fails until the reset (solo play is unaffected).
-- From memory, not confirmed by the search: incoming WebSocket messages count 20 to 1 request, and active time is capped at about 13,000 GB-seconds a day. If both hold, a battle costs about 1,800 requests an hour and the active-time cap allows about 28 battle-hours a day. That is plenty for friends and far too little for a popular public site; the paid plan is 5 USD a month.
+- Static files: free and unlimited; up to 20,000 files, 25 MiB each.
+- Workers Free: 100,000 requests a day, 10 ms of processor time a request, reset at midnight UTC.
+- Durable Objects are on the free plan **with the SQLite storage backend only**: 100,000 requests and 13,000 GB-s of active time a day. Past a limit, operations of that kind fail with an error until 00:00 UTC (solo play is unaffected).
+- Incoming WebSocket messages are billed 20 to 1; outgoing messages and protocol pings are free; opening a connection is one request.
+- Active time is billed at 128 MB whatever the object uses, for as long as it is awake. An object that is idle and can hibernate (the WebSocket Hibernation API) is not billed. One room in battle: 0.128 × 3,600 = 461 GB-s an hour, so about 28 room-hours a day; about 1,800 requests an hour at 10 host messages a second.
+- A received WebSocket message may be up to 32 MiB. No limit on connections per object is stated.
+- Paid plan: 5 USD a month, with 1 million Durable Object requests and 400,000 GB-s a month.
+
+That is plenty for friends and far too little for a popular public site.
 
 ## Decisions for the owner
 
@@ -87,7 +93,7 @@ The targets below are first proposals. After the first run, a target may be chan
 | | Test | Target |
 |---|---|---|
 | T1.1 | Classic still matches `classic.html`: 6 seeded battles, as in `CLAUDE.md`. | Identical length, winner, losses and position hash. |
-| T1.2 | The same 20 seeded battles (2 v 2 and 8-army all against all) run with time steps of 1/20, 1/30, 1/60 and 1/144 s (W6). | Battle length within 10% and losses within 10% across the four step sizes, and the same winner in at least 17 of 20. |
+| T1.2 | The same 20 seeded battles (2 v 2 and 8-army all against all) run with time steps of 1/20, 1/30, 1/60 and 1/144 s (W6). | **Changed 2 Dec 2026:** averages of battle length within 15% and of men lost within 10% between the four step sizes, for both kinds of battle; battle by battle no worse than chance (median length spread at most 1.5 times that of the same battles at one step size with other seeds; same winner in at most 4 battles fewer); every battle finishes. *Was:* each battle within 10% in length and losses, and the same winner in 17 of 20. *Why:* no step size can meet that, because the same battle at one step size with another seed differs just as much: 0 of 20 within 10% in length, same winner in 7 of 20 (540 battles; numbers in `site/tests/RESULTS.md`). |
 | T1.3 | Cost of one `update` with 72 units on the large field, 8 armies, all in contact. | Average 4 ms or less, worst 10 ms or less on this computer. |
 | T1.4 | Every snapshot of a 72-unit battle, start to end. | No part over 4096 bytes; a full round of parts within 0.3 s. |
 | T1.5 | A friend's page fed the host's snapshots with nothing lost. | At the end, every unit's men, state and position equal the host's. |
@@ -181,9 +187,9 @@ WebKit on Windows is close to Safari but not the same. A real Mac, or an iPad wi
 
 Result: anyone with the link can play against the computer. The game file changes only by the test numbers (TT1, TT2).
 
-- **1.1 Account and limits.** Owner creates a free Cloudflare account. Read the live Workers and Durable Objects pricing pages and correct the numbers above.
+- **1.1 Account and limits.** Owner creates a free Cloudflare account. Read the live Workers and Durable Objects pricing pages and correct the numbers above. *Pricing check done 2 Dec 2026 (numbers above); the account is still to be created.*
 - **1.2 Version history (done 2 Dec 2026).** The project folder is a git repository. Its `.gitignore` excludes `Alexander_Win_ISO_EN/`, `Alexander_Win_ISO_EN.zip`, `Extracted Assets/` and `tools/` (the original game's material must never be committed or uploaded), plus `node_modules/` and `site/dist/`. Commit after each finished step. No remote is needed to deploy.
-- **1.3 Test tools** TT1, TT2 and TT5, then test group T1. T1.2 comes first: if battles depend on the frame rate, that has to be known before anything else is built.
+- **1.3 Test tools** TT1, TT2 and TT5, then test group T1. T1.2 comes first: if battles depend on the frame rate, that has to be known before anything else is built. *Done 2 Dec 2026: `window.__stats`, the `?debug=1` overlay, the Node loader in `site/tests/lib/`, `site/tests/serve.mjs`; `npm test` passed (T1.1 to T1.5), numbers in `site/tests/RESULTS.md`.*
 - **1.4 Build script** `site/build.mjs` (Node, no dependencies). It reads `gaugamela-poc/index.html` and writes `site/dist/index.html`:
   - wraps it in `<!doctype html>`, `<html lang="en">`, `<head>` and `<body>`;
   - adds a viewport tag, a description, a favicon and link-preview tags (title, description, image);

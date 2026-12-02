@@ -1,0 +1,12 @@
+{
+  "name": "field-of-kings-site",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Website wrapper and tests for Field of Kings. The game itself is ../gaugamela-poc/index.html.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node tests/serve.mjs",
+    "test": "node tests/t1.mjs"
+  }
+}

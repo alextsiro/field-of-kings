@@ -11,3 +11,6 @@ site/dist/
 # Local settings and throwaway test pages
 .claude/settings.local.json
 gaugamela-poc/_mp-test.html
+
+# Test output of the last run (the numbers that matter are written into site/tests/RESULTS.md)
+site/tests/out/

@@ -2846,11 +2846,54 @@ function orders(e) {
   if (sel.some(mine)) tutEvent('move');
 }
 
+// ---------- numbers for tests and problem reports: window.__stats, and an overlay with ?debug=1 in the address ----------
+// The battle never reads these, so they cannot change how it plays. Over the last second: fps, frameMs (average frame),
+// worstMs (longest frame), updateMs and renderMs (average work a frame), snaps (battle snapshots received, on a friend's page),
+// bytesOut and bytesIn (this page's presence messages and the snapshots it took). snapAge: ms since the newest snapshot.
+// rtt: ms to the relay and back, written by the website's room code (null on the published page). errors: script errors caught.
+// gaps and work: the last 600 frames' intervals and update + draw times in ms, for percentiles.
+const STAT = { fps: 0, frameMs: 0, worstMs: 0, updateMs: 0, renderMs: 0, snaps: 0, snapAge: null, rtt: null, bytesOut: 0, bytesIn: 0,
+  errors: 0, lastError: '', frames: 0, gaps: new Float32Array(600), work: new Float32Array(600), units: 0, zoom: 0, dotZoom: 0, mode: '', version: window.__BUILD || 'dev' };
+const statAcc = { t0: 0, n: 0, up: 0, re: 0, worst: 0, snaps: 0, out: 0, in: 0, snapAt: 0 };
+try { Object.defineProperty(window, '__stats', { value: STAT, configurable: true }); } catch (e) { /* the numbers are not essential */ }
+addEventListener('error', e => { STAT.errors++; STAT.lastError = String(e && e.message || 'error').slice(0, 200); });
+addEventListener('unhandledrejection', e => { STAT.errors++; STAT.lastError = String(e && e.reason && e.reason.message || e && e.reason || 'promise').slice(0, 200); });
+let debugEl = null;
+if (/[?&]debug=1(&|$)/.test(location.search || '')) {
+  debugEl = document.createElement('pre'); debugEl.id = 'debug';
+  debugEl.style.cssText = 'position:fixed;left:8px;top:38%;margin:0;padding:6px 9px;background:#000b;color:#cfe8c0;font:11px/1.5 ui-monospace,Consolas,monospace;border-radius:3px;pointer-events:none;z-index:20;white-space:pre';
+  document.body.appendChild(debugEl);
+}
+function statFrame(now, gap, upMs, reMs) {
+  const a = statAcc, i = STAT.frames % 600;
+  STAT.gaps[i] = gap; STAT.work[i] = upMs + reMs; STAT.frames++;
+  a.n++; a.up += upMs; a.re += reMs; if (gap > a.worst) a.worst = gap;
+  STAT.snapAge = mode === 'guest' && a.snapAt ? Math.round(now - a.snapAt) : null;
+  if (!a.t0) { a.t0 = now; a.n = 0; a.up = a.re = a.worst = 0; return; }
+  if (now - a.t0 < 1000) return;
+  const sec = (now - a.t0) / 1000, r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
+  STAT.fps = r1(a.n / sec); STAT.frameMs = r2(sec * 1000 / a.n); STAT.worstMs = r1(a.worst);
+  STAT.updateMs = r2(a.up / a.n); STAT.renderMs = r2(a.re / a.n);
+  STAT.snaps = r1(a.snaps / sec); STAT.bytesOut = Math.round(a.out / sec); STAT.bytesIn = Math.round(a.in / sec);
+  STAT.units = regs.length; STAT.zoom = r2(cam.z); STAT.dotZoom = dotZoom; STAT.mode = mode;
+  a.t0 = now; a.n = 0; a.up = a.re = a.worst = a.snaps = a.out = a.in = 0;
+  if (debugEl) {
+    const kb = v => (v / 1024).toFixed(1) + ' KB/s';
+    debugEl.textContent = `${STAT.fps} frames/s · frame ${STAT.frameMs} ms (worst ${STAT.worstMs})\n` +
+      `battle ${STAT.updateMs} ms · drawing ${STAT.renderMs} ms\n` +
+      `${STAT.units} units · zoom ${STAT.zoom} · dots below ${STAT.dotZoom}\n` +
+      (net.room ? `online (${STAT.mode}): ${STAT.snaps} snapshots/s · age ${STAT.snapAge == null ? '–' : STAT.snapAge + ' ms'} · ping ${STAT.rtt == null ? '–' : STAT.rtt + ' ms'}\n` +
+        `sent ${kb(STAT.bytesOut)} · received ${kb(STAT.bytesIn)}\n` : '') +
+      `errors ${STAT.errors}${STAT.lastError ? ': ' + STAT.lastError : ''} · version ${STAT.version}`;
+  }
+}
+
 // ---------- loop ----------
 let started = false, last = performance.now(), hudT = 0, animClock = 0, countdown = 0, fightT = 0;
 // zoom below which soldiers are drawn as dots; raised automatically if drawing figures makes frames slow
 let dotZoom = 0.8, renderAvg = 0, slowT = 0, fogT = 0, pings = [];
 function frame(now) {
+  const gap = now - last;
   const real = Math.min(0.05, (now - last) / 1000); last = now;
   fogT -= real; if (fogT <= 0 && (started || deploying)) { fogT = 0.25; updateFog(); }
   for (const p of pings) p.t += real;
@@ -2870,6 +2913,7 @@ function frame(now) {
   const cd = started && !over ? (countdown > 0 ? String(Math.ceil(countdown)) : fightT > 0 ? 'Fight!' : '') : '';
   const cel = document.getElementById('count');
   if (cel.textContent !== cd) { cel.textContent = cd; cel.classList.toggle('hidden', !cd); }
+  const u0 = performance.now();
   if (deploying) animate(real);
   else if (started && mode === 'guest') replicaUpdate(over ? real * 0.5 : real);
   else if (started && !paused && !over && !countdown) for (let i = 0; i < speed; i++) update(real);
@@ -2879,7 +2923,9 @@ function frame(now) {
   render();
   drawMini();
   if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { histFinal = true; sampleHist(true); } }
-  renderAvg = renderAvg * 0.9 + (performance.now() - r0) * 0.1;
+  const r1 = performance.now();
+  renderAvg = renderAvg * 0.9 + (r1 - r0) * 0.1;
+  statFrame(now, gap, r0 - u0, r1 - r0);
   slowT = renderAvg > 16 ? slowT + real : 0;
   if (slowT > 1.5 && dotZoom < 2.4) { dotZoom += 0.4; slowT = 0; renderAvg = 0; }
   hudT -= real;
@@ -3485,7 +3531,7 @@ const net = { room: null, state: 'idle', role: null, side: 'mac', code: null, fo
 
 function myPeer() { const me = net.room && net.room.peers().find(p => p.sameTab); return me ? me.peer : null; }
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
-function setPresence(patch) { if ('g' in patch) net.gNow = patch.g; if (net.room) net.room.presence(patch).catch(() => {}); }
+function setPresence(patch) { if ('g' in patch) net.gNow = patch.g; if (net.room) { statAcc.out += JSON.stringify(patch).length; net.room.presence(patch).catch(() => {}); } }
 
 function hostGame() {
   if (!net.room) return;
@@ -3664,6 +3710,7 @@ function sendOrder(r) {
 function applySnap(sn) {
   if (!sn || typeof sn.s !== 'number' || sn.s <= net.lastSnap || !Array.isArray(sn.r)) return;
   net.lastSnap = sn.s;
+  statAcc.snaps++; statAcc.snapAt = performance.now(); statAcc.in += JSON.stringify(sn).length;
   time = (Number(sn.t) || 0) / 10;
   if (Array.isArray(sn.l)) stats.lost = ARMIES.map((A, i) => Number(sn.l[i]) || 0);
   if (obj && sn.b) unpackObj(sn.b);

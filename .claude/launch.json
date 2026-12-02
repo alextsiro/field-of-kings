@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "site-serve",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["site/tests/serve.mjs", "8787"],
+      "port": 8787
+    },
+    {
+      "name": "site-dist",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["site/tests/serve.mjs", "8788", "site/dist"],
+      "port": 8788
+    }
+  ]
+}
