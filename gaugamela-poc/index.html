@@ -4851,12 +4851,36 @@ function sNeigh(at, k = 1) {   // a horse's whinny, then a snort
   vg.gain.setValueAtTime(f * 0.02, t); vg.gain.linearRampToValueAtTime(f * 0.12, t + d); v.connect(vg); vg.connect(o.frequency);
   const sn = sndGain(out); sndEnv(sn, t + d + 0.05, 0.01, 0.8, 0.18); sndNoise(t + d + 0.05, 0.25, sndFilter('bandpass', 700, 1, sn));
 }
-function sTrumpet(at, k = 1) {   // an elephant
-  const c = SND.ctx, t = c.currentTime, out = sndOut(at, 0.13 * k, 1.3); if (!out) return;
-  const e = sndGain(out); sndEnv(e, t, 0.08, 1, 1);
-  const o = sndOsc('sawtooth', 380, t, 1.2, sndFilter('bandpass', 1200, 2, e));
-  o.frequency.linearRampToValueAtTime(820, t + 0.25); o.frequency.linearRampToValueAtTime(620, t + 1.1);
-  const v = sndOsc('sine', 18, t, 1.2, null), vg = c.createGain(); vg.gain.value = 25; v.connect(vg); vg.connect(o.frequency);
+// elephants: a trumpet (a rising blare with a rough flutter and breath, through broad filters, not a buzz), heavy
+// footsteps, and a deep rumble while they fight; panic makes two short, high blasts. One trumpet at a time on the field.
+function sTrumpet(at, k = 1, panic = false) {
+  const c = SND.ctx; if (c.currentTime < (SND.trumpT || 0)) return;
+  SND.trumpT = c.currentTime + 1 + sndR() * 0.5;
+  const blasts = panic ? 2 : 1, d = panic ? 0.45 : 0.9 + sndR() * 0.4, out = sndOut(at, 0.1 * k, blasts * (d + 0.15) + 0.2); if (!out) return;
+  for (let b = 0; b < blasts; b++) {
+    const t = c.currentTime + 0.02 + b * (d + 0.12), f = (panic ? 420 : 300) + sndR() * 80;
+    const e = sndGain(out);
+    e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(1, t + 0.07);
+    e.gain.setValueAtTime(0.9, t + d * 0.6); e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    const body = sndFilter('bandpass', 1000, 0.9, sndFilter('lowpass', 2400, 0.5, e));
+    const o = sndOsc('sawtooth', f, t, d, body);
+    o.frequency.linearRampToValueAtTime(f * 2.6, t + 0.12); o.frequency.linearRampToValueAtTime(f * 2.2, t + d * 0.7); o.frequency.linearRampToValueAtTime(f * 1.6, t + d);
+    const fv = sndOsc('sine', 24 + sndR() * 8, t, d, null), fg = c.createGain(); fg.gain.value = f * 0.12; fv.connect(fg); fg.connect(o.frequency);
+    const br = sndGain(e); br.gain.value = 0.5; sndNoise(t, d, sndFilter('bandpass', 1600, 1, br));
+  }
+}
+function sStomp(at, k = 1) {   // one great foot coming down
+  const c = SND.ctx, t = c.currentTime + sndR() * 0.05, out = sndOut(at, 0.5 * k, 0.45); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.01, 1, 0.3);
+  const o = sndOsc('sine', 75, t, 0.4, e); o.frequency.exponentialRampToValueAtTime(42, t + 0.25);
+  sndNoise(t, 0.3, sndFilter('lowpass', 160, 0.8, e), 0.4);
+}
+function sRumble(at, k = 1) {   // the low growl of an angry elephant
+  const c = SND.ctx, t = c.currentTime, d = 1 + sndR() * 0.6, out = sndOut(at, 0.3 * k, d + 0.2); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.2, 1, d);
+  const lp = sndFilter('lowpass', 320, 0.7, e), o = sndOsc('triangle', 70 + sndR() * 15, t, d, lp);
+  o.frequency.linearRampToValueAtTime(58, t + d);
+  const am = sndOsc('sine', 7, t, d, null), ag = c.createGain(); ag.gain.value = 0.5; am.connect(ag); ag.connect(e.gain);
 }
 function sHorn(notes, k = 1) {   // a horn call: [frequency, start, length] per note
   const c = SND.ctx, t0 = c.currentTime + 0.02, end = Math.max(...notes.map(n => n[1] + n[2]));
@@ -4932,7 +4956,12 @@ function sndFrame(real) {
       if (horse && r.alive && mv > 8) hooves.push({ at, w: Math.min(r.n, 30) * at.vol, fast: mv > r.t.speed * 1.2 });
       if (horse && ch && !p.ch && sndR() < 0.4 && t - p.nT > 6) { p.nT = t; sNeigh(at, 0.8); }
       if (horse && fl && !p.fl && t - p.nT > 3) { p.nT = t; sNeigh(at, 0.9); }
-      if (ch && !p.ch) { p.eT = t; sThud(at, 1.2, r.t.cav ? 120 : 170); sClang(at, 1.4); sClang(at, 1); if (r.t.terror) sTrumpet(at); }   // a charge strikes home
+      if (r.t.terror && r.alive) {   // elephants: footsteps on the move, now and then a trumpet or a rumble in the fight, panic when they flee
+        if (mv > 5) { p.st = (p.st || 0) + real * (1.1 + mv / 40); if (p.st >= 1) { p.st = 0; sStomp(at, Math.min(1.2, 0.5 + r.n / 6)); } }
+        if (eng && t > (p.tT || 0)) { p.tT = t + 5 + sndR() * 6; if (sndR() < 0.5) sTrumpet(at, 0.9); else sRumble(at); }
+        if (fl && !p.fl) sTrumpet(at, 1.1, true);
+      }
+      if (ch && !p.ch) { p.eT = t; sThud(at, 1.2, r.t.cav ? 120 : 170); sClang(at, 1.4); sClang(at, 1); if (r.t.terror) { sTrumpet(at); p.tT = t + 6; } }   // a charge strikes home
       else if (eng && !p.eng && t - p.eT > 3) { p.eT = t; sThud(at, 0.6); }   // lines meet (contact comes and goes, so once in 3 s)
       if (co && !p.co && r.alive && !fl && t - p.cT > 4) {
         p.cT = t;
