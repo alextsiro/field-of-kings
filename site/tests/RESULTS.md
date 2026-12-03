@@ -207,7 +207,7 @@ Same tools as Phase 2 (wrangler 4.170.0 `wrangler dev`, Node 24.14, window-less 
 | T4.7 into a friend's page | 18.2 KB a second | 25.5 KB | 18.2 KB | 40 KB or less |
 | Rematch, script errors | starts on all; none | | | |
 
-- The Classic duel on the average line passes too. The good line was last run before steps 3.4 and 3.5; it is in the full run (3.10).
+- The Classic duel on the average line passes too. The good line: see the full run below.
 - Problems found and fixed on the way: units slid backwards on the poor line when a late snapshot pulled them back (now they turn before moving, and a step against the unit's own heading is held back); units ran on past the host after its battle stopped (the host's clock is now watched: no carrying on while it stands still); the report's time read 0:41 on one page and 0:42 on another (the host's end time now travels in the snapshot).
 - On the bad line one earlier run had one move of 3.8× top speed and one rematch that did not start; the last run had neither. With news up to 2 s late, an occasional catch-up jump is to be expected; the rematch is worth watching in T8.
 - T4.8 (friends on a 1 Mbit/s line, 5 minutes): passes. 2 v 2, the battle ran 301 s: news 100 ms behind the host's battle (median), 134 for 95 in 100, 488 worst; 96 ms on average in the first quarter of the watch, 92 in the last (steady); 18.6 KB a second into a friend's page (26.0 at most); units 0.4 map units from their place (median, worst 5.5); a friend's unit turned 104 ms after the order; end, report and rematch the same on every page. (Its "largest move 11.2 times top speed" was 0.8 map units in a 1 ms frame; T4.2 counts only moves over 1 map unit.)
@@ -229,9 +229,25 @@ Same tools as Phase 2 (wrangler 4.170.0 `wrangler dev`, Node 24.14, window-less 
 - **T5.1 and T5.2 changed how they judge:** Edge under Playwright slows a covered or minimised window's frames without ever reporting the page hidden (`document.hidden` stayed false), so the tests judge the speed and record what the browser said. The game was changed to match: the host's timer steps the battle whenever frames stop, hidden or not. The first try at that also stepped a frame backwards when the timer had just passed it (the "negative radius" error and 93% speed); fixed.
 - **T5.10 is simulated** with the debugger pausing the page's scripts, since telling window-less Chromium the page is frozen left its timers running.
 - The 20× processor run also found the room stand-in sending on a socket it was closing (an error message, nothing lost); fixed.
-- These were short runs (15 s hidden, 60 s asleep). The full-length runs (60 s hidden) are part of 3.10.
+- These were short runs (15 s hidden); the full-length runs are in the full run below.
 
 ### Notes
 
 - **Line endings.** Commits 3981955 and f10c253 saved `gaugamela-poc/index.html` with LF line endings by accident (a shell edit); fbb3cb1 put CRLF back, so its diff shows the whole file. The real change against a57e297 is about 100 lines. The file is now checked for one CR per line after every edit.
 - What the tests cannot show: a real distant relay, home Wi-Fi and phones (T8); Cloudflare's real refusal when the allowance is used up; how Safari and Firefox treat hidden tabs.
+
+### Full run (step 3.10), 3 Dec 2026, 15:28 to 16:51, game at commit 7e0e9e2
+
+| Run | Result |
+|---|---|
+| `npm test` (build check, T1.1 to T1.5, T1.2 with 300 battles) | all passed (219 s) |
+| `npm run test:e2e`, browser part (`e2e.mjs`) | 53 of 55 checks pass. Fails: Firefox does not start (Smart App Control, as before); **T3.6: 159 KB with both fonts against 150 KB** (152 in Phase 1; the menu alone 85 KB, usable after 1.4 s on a fast line and 1.8 s at 1.6 Mbit/s, targets 2 s and 5 s). Because `test:e2e` stops at a failure, its `online.mjs` was run on its own at the end (good line, below). |
+| `online.mjs` good line: duel, 2 v 2, 4 v 4 | all pass. T4.1 0.4-0.8 map units median (worst 9.1); T4.2 none over 3× or backwards; T4.3 84-100 ms median, 134-150 for 95 in 100; T4.4 the unit turns after 86-109 ms (target 240, was 360-394 in Phase 2); T4.7 15.9 / 18.5 / 25.5 KB a second; rematches start |
+| average line | all pass. T4.1 0.9 median; T4.3 167-183 ms median, 217 for 95 in 100 (target 350); T4.4 107-109 ms |
+| poor line | all pass. T4.1 0.7-0.9 median (worst 12.2); T4.3 317 ms median, 414-534 for 95 in 100 (target 600); T4.4 103-110 ms |
+| bad line | all pass, rematches included. T4.1 3.6-4.6 median (1 in 20 up to 24.7); T4.3 550 ms median, 1.7-2.2 s for 95 in 100; connection sign red in 4.6-4.8% of frames; T4.4 90-110 ms to turn on the friend's page (one friend's order in the 4 v 4 took 1.7 s to reach the host, a stall on that line) |
+| `npm run test:relay` (T2.1 to T2.9; T2.2 20 minutes, T2.3 10 rooms 5 minutes) | all passed. T2.2: 141,204 messages, none lost, 2.0 ms for 95 in 100; T2.3: 353,290 messages, none lost or in the wrong room, 8.4 ms; T2.5: the slow friend's newest snapshot 1.2 s old at the start, 1.6 s after 60 s |
+| `npm run test:trouble` at full length (60 s hidden, 30 s for the friend, 60 s asleep) | all passed. T5.1: 98.1% of true speed with the host's tab covered 60 s, 99% minimised 60 s; T5.10 taken over after 26.7 s; T3.2 6× slower: 100% |
+| `npm run test:soak` (30 minutes, Edge) | memory 3.75 to 3.77 MB, page nodes 1,254 steady, no errors; **processor 26.4% of one core against 15%** (32.6% in Phase 1; the end screen keeps drawing the field every frame, for the owner to decide) |
+
+Open after the full run: T3.6 (9 KB over), the soak's processor use, Firefox untested. Everything else in the plan that can be tested on this computer passes.
