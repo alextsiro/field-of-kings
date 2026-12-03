@@ -3852,7 +3852,7 @@ function applySnap(sn) {
       r.target = e[8] ? byId.get(e[8]) || null : null;
       if (e.length > 12) { r.tx = Number(e[11]); r.ty = Number(e[12]); }
     }
-    if (Number(e[9]) > (r.shots || 0)) { const tg = byId.get(e[10]); if (tg && r.alive) volley(r, tg); }
+    if (Number(e[9]) > (r.shots || 0)) { const tg = byId.get(e[10]); if (tg && r.alive) volley(r, tg); r.shotTgt = Number(e[10]) || 0; }
     r.shots = Number(e[9]) || 0;
   }
   if (sn.o && !over) {
@@ -4782,12 +4782,46 @@ function sCry(at, k = 1, dl = 0) {   // a man's shout
   const o = sndOsc('triangle', f * 1.15, t, d + 0.1, vo); o.frequency.exponentialRampToValueAtTime(f * 0.85, t + d);
   const v = sndOsc('sine', 5.5, t, d + 0.1, null), vg = c.createGain(); vg.gain.value = f * 0.03; v.connect(vg); vg.connect(o.frequency);
 }
-function sVolley(at, k = 1) {   // bowstrings and arrows in the air
-  const c = SND.ctx, t = c.currentTime, out = sndOut(at, 0.22 * k, 0.9); if (!out) return;
-  const e = sndGain(out); sndEnv(e, t + 0.05, 0.1, 1, 0.6);
-  const fl = sndFilter('bandpass', 900, 1.5, e); fl.frequency.setValueAtTime(900, t); fl.frequency.exponentialRampToValueAtTime(3500, t + 0.6);
-  sndNoise(t, 0.8, fl);
-  const s = sndGain(out); sndEnv(s, t, 0.002, 0.6, 0.07); sndOsc('triangle', 200 + sndR() * 90, t, 0.1, s);
+// missile troops: bows, crossbows (they have their own reload) or javelins (short range)
+const sndKind = r => r.t.reload ? 'xbow' : r.t.range < 200 ? 'jav' : 'bow';
+function sBows(at, k = 1, low = false) {   // a ragged ripple of bowstrings, then arrows hissing away
+  const c = SND.ctx, t0 = c.currentTime, out = sndOut(at, 0.16 * k, 1.1); if (!out) return;
+  const n = 3 + Math.floor(sndR() * 4);
+  for (let i = 0; i < n; i++) {   // each string: a short plucked note that bends down as it settles, and its slap
+    const t = t0 + i * (0.04 + sndR() * 0.06), f = (low ? 120 : 165) + sndR() * 60;
+    const e = sndGain(out); sndEnv(e, t, 0.002, 0.8, 0.12 + sndR() * 0.06);
+    const o = sndOsc('triangle', f * 1.25, t, 0.2, sndFilter('lowpass', 1800, 0.7, e)); o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+    const sl = sndGain(out); sndEnv(sl, t, 0.001, 0.5, 0.02); sndNoise(t, 0.03, sndFilter('bandpass', 2500, 1, sl));
+  }
+  const w = sndGain(out); sndEnv(w, t0 + 0.08, 0.12, 0.6, 0.55);
+  const fl = sndFilter('bandpass', 1500, 2.5, w); fl.frequency.setValueAtTime(1500, t0 + 0.08); fl.frequency.exponentialRampToValueAtTime(4200, t0 + 0.7);
+  sndNoise(t0 + 0.08, 0.75, fl);
+}
+function sXbow(at, k = 1) {   // crossbows: the trigger's clack and a hard thump, then bolts buzzing away
+  const c = SND.ctx, t0 = c.currentTime, out = sndOut(at, 0.2 * k, 0.8); if (!out) return;
+  const n = 2 + Math.floor(sndR() * 3);
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * (0.05 + sndR() * 0.09);
+    const cl = sndGain(out); sndEnv(cl, t, 0.001, 0.9, 0.025); sndNoise(t, 0.04, sndFilter('bandpass', 3200, 2, cl));
+    const th = sndGain(out); sndEnv(th, t + 0.01, 0.002, 1, 0.09);
+    const o = sndOsc('sine', 210 + sndR() * 40, t + 0.01, 0.12, th); o.frequency.exponentialRampToValueAtTime(110, t + 0.1);
+  }
+  const w = sndGain(out); sndEnv(w, t0 + 0.05, 0.05, 0.5, 0.35); sndNoise(t0 + 0.05, 0.45, sndFilter('bandpass', 2600, 3, w));
+}
+function sJav(at, k = 1) {   // javelins: men grunting as they throw, the shafts whooshing low
+  const c = SND.ctx, t0 = c.currentTime, out = sndOut(at, 0.2 * k, 1); if (!out) return;
+  for (let i = 0; i < 2; i++) sCry(at, 0.5 * k, i * 0.1);
+  const w = sndGain(out); sndEnv(w, t0 + 0.12, 0.15, 0.8, 0.5);
+  const fl = sndFilter('bandpass', 500, 1.5, w); fl.frequency.setValueAtTime(500, t0 + 0.12); fl.frequency.exponentialRampToValueAtTime(1400, t0 + 0.7);
+  sndNoise(t0 + 0.12, 0.7, fl, 0.8);
+}
+function sLand(at, when, k = 1, heavy = false) {   // the volley coming down: a patter of thuds on shields and earth
+  const c = SND.ctx, t0 = Math.max(c.currentTime, when), out = sndOut(at, 0.18 * k, t0 - c.currentTime + 0.6); if (!out) return;
+  const n = 4 + Math.floor(sndR() * 5);
+  for (let i = 0; i < n; i++) {
+    const t = t0 + sndR() * 0.35, e = sndGain(out); sndEnv(e, t, 0.001, 0.6 + sndR() * 0.4, 0.05);
+    sndNoise(t, 0.07, sndFilter('bandpass', (heavy ? 350 : 700) + sndR() * 600, 1.5, e), 0.8);
+  }
 }
 function sGallop(at, k = 1, heavy = false) {   // horses (or chariots) breaking into a charge
   const c = SND.ctx, out = sndOut(at, 0.4 * k, 1.9); if (!out) return;
@@ -4906,9 +4940,16 @@ function sndFrame(real) {
         else if (r.t.cav || r.t.chariot) { sGallop(at, 1, !!r.t.chariot); if (t - p.nT > 6) { p.nT = t; sNeigh(at); } }
         else for (let i = 0; i < 4; i++) sCry(at, 0.8, i * 0.07);
       }
-      if (sh > p.sh) sVolley(at, Math.min(1.3, 0.5 + r.n / 60));
+      if (sh > p.sh) {
+        const kd = sndKind(r), k = Math.min(1.3, 0.5 + r.n / 60);
+        if (kd === 'xbow') sXbow(at, k); else if (kd === 'jav') sJav(at, k); else sBows(at, k, r.t.range >= 320);   // longbows sound deeper
+      }
       if (r.n < p.n && SND.cry <= 0) { sCry(at, 0.9); SND.cry = 0.7 + sndR() * 0.8; }
       if (fl && !p.fl && r.alive) for (let i = 0; i < 3; i++) sCry(at, 0.7, i * 0.12);
+    }
+    if (fx && !over && sh > p.sh) {   // where the volley comes down, heard even when the shooters are off screen
+      const tg = byId && byId.get(r.shotTgt), ta = tg && seen(tg) ? sndAt(tg.x, tg.y) : null;
+      if (ta) sLand(ta, t + Math.hypot(tg.x - r.x, tg.y - r.y) / 420 + 0.25, Math.min(1.2, 0.5 + r.n / 60), sndKind(r) === 'jav');
     }
     if (fx && !over && r.hero && fl && !p.fl) sHorn([[196, 0, 0.7], [146.83, 0.6, 1.6]], 0.9);   // a commander leaves the field
     p.n = r.n; p.eng = eng; p.ch = ch; p.co = co; p.fl = fl; p.sh = sh; p.x = r.x; p.y = r.y;
