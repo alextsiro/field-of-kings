@@ -249,6 +249,15 @@
   #mini{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));border:1px solid #9c7f48;border-radius:3px;box-shadow:0 4px 16px #0009;cursor:pointer;z-index:4;background:#15120d}
   body.mm #help{bottom:calc(var(--mmh,0px) + 26px + env(safe-area-inset-bottom,0px))}
   @media (max-width:1000px),(max-height:620px){ body.mm #helpBtn{bottom:calc(var(--mmh,0px) + 26px + env(safe-area-inset-bottom,0px))} body.mm #help{bottom:calc(var(--mmh,0px) + 62px + env(safe-area-inset-bottom,0px))} }
+  /* sound on or off (N), in battle on the right just above the minimap; the key list moves up above it */
+  #sndBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));display:none;width:104px;font:12px Georgia,serif;padding:5px 8px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:6}
+  #sndBtn kbd{font:11px Georgia,serif;opacity:.75;border:1px solid currentColor;border-radius:3px;padding:0 5px;margin-left:6px}
+  #sndBtn[aria-pressed="false"]{color:#b9a27a;opacity:.85}
+  body.battle #sndBtn{display:block}
+  body.mm #sndBtn{bottom:calc(var(--mmh,0px) + 26px + env(safe-area-inset-bottom,0px))}
+  body.battle #help{bottom:calc(52px + env(safe-area-inset-bottom,0px))}
+  body.battle.mm #help{bottom:calc(var(--mmh,0px) + 62px + env(safe-area-inset-bottom,0px))}
+  @media (max-width:1000px),(max-height:620px){ body.battle #helpBtn{right:calc(128px + env(safe-area-inset-right,0px))} }
   /* concede, and the choice once your army is out of a battle that goes on */
   #concedeBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(54px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
   #concedeBtn.armed{background:#7e2a1f;color:#fff;border-color:#e2563f}
@@ -282,6 +291,7 @@
   <div class="army right"><b class="score hidden" id="perScore" title="Score"></b><span id="perN"></span><div class="bar"><i id="perBar"></i></div><span class="nm"><span class="you" id="perYou"></span> <span id="perName">Persians</span></span></div>
 </div>
 <button id="helpBtn" aria-expanded="false" aria-controls="help">Keys ?</button>
+<button id="sndBtn" aria-pressed="true" title="Turn all sound off or on (N)"><span id="sndLbl">Sound on</span><kbd>N</kbd></button>
 <canvas id="mini" class="hidden" aria-label="Minimap: click or drag to move the view"></canvas>
 <button id="concedeBtn" class="hidden" title="Give up this battle">Concede</button>
 <div id="outBox" class="float hidden" role="dialog" aria-live="polite"><p id="outText"></p><div class="menu" id="outBtns"></div></div>
@@ -4699,6 +4709,8 @@ function sndLevels(now) {
 function setSnd(v) {
   pref.snd = v & 3;
   document.querySelectorAll('#sndSeg button').forEach(b => b.setAttribute('aria-pressed', String(!!(pref.snd & Number(b.dataset.snd)))));
+  document.getElementById('sndBtn').setAttribute('aria-pressed', String(!!pref.snd));
+  document.getElementById('sndLbl').textContent = pref.snd ? 'Sound on' : 'Sound off';
   if (SND.ctx) {
     sndLevels();
     if (!pref.snd) SND.ctx.suspend().catch(() => {});
@@ -4926,6 +4938,7 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('click', e => {
   if (SND.ctx && SND.ctx.state === 'running' && pref.snd & 1 && e.target && e.target.closest && e.target.closest('button')) sTick();
 }, true);
+document.getElementById('sndBtn').addEventListener('click', e => { toggleSound(); e.currentTarget.blur(); });   // blur: Space must not press it again
 document.getElementById('sndSeg').addEventListener('click', e => {
   const b = e.target.closest('button[data-snd]'); if (!b) return;
   setSnd(pref.snd ^ Number(b.dataset.snd)); sndInit();
