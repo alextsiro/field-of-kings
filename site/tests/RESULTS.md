@@ -24,6 +24,8 @@ https://field-of-kings.fieldofkings.workers.dev, run from this computer right af
 
 **Fourth deploy, 4 Dec 2026, version 0.1.0+aef7522 (fog of war fixes):** all passed; page 376,031 bytes in 302 ms; the solo battle 4.1 s of battle in 5 s; relay round trip 28 ms median; 1,000 messages in 22 s, none lost, there and back 43 ms median, 61 worst.
 
+**Fifth deploy, 4 Dec 2026, version 0.1.0+5df1a2a (fog lifts at 3:00; a beaten player sees the whole field):** all passed; page 376,891 bytes in 234 ms; solo battle 5.0 s in 5 s; relay round trip 29 ms median; 1,000 messages in 22 s, none lost, there and back 44 ms median, 60 worst.
+
 T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.4 (the day after: requests on Cloudflare's dashboard) need people and are still to do.
 
 ## T1 The battle itself (Node, no browser): `npm test`
