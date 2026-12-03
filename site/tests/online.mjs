@@ -1,6 +1,6 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team8] [--net=delay:20] [--seconds=40] [--headed]
+//   node tests/online.mjs [duel] [team4] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team8: 4 v 4 of eight people (lobby, places taken by link, muster, battle, one team
 //          concedes, rematch for everyone).
@@ -8,7 +8,8 @@
 // friend draws a moving unit from where it is), T4.2 (largest move between two frames against the unit's top speed,
 // and moves backwards), T4.3 (snapshot age), T4.4 (a friend's order: until the host has it, until the friend's unit
 // turns), T4.6 (end screen and battle report on every page) and T4.7 (bytes a second into a friend's page).
-// --net sets the bad-connection settings (TT3) on every page; the default is the plan's "good" connection, 20 ms.
+// --net sets the bad-connection settings (TT3) of every friend's page: one of the plan's four connections (default good)
+// or TT3 settings; the host's page is on the good connection unless --host-net names another (or "same").
 // Builds a test build first and the normal build again at the end. Writes tests/out/online.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,11 +21,19 @@ import { startRelay } from './lib/relay.mjs';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const opt = (k, d) => { const a = args.find(x => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : d; };
-const NET = opt('net', 'delay:20');
+// the plan's four connections (T4), each page's own line, each way; or any TT3 setting
+const NETS = { good: 'delay:20', average: 'delay:80,jitter:20', poor: 'delay:200,jitter:60,stall:1/30', bad: 'delay:400,jitter:100,stall:2/20' };
+const NET_NAME = opt('net', 'good');
+const NET = NETS[NET_NAME] || NET_NAME;
+// the host's own line (default good): the named connection is the friends' line; --host-net=same puts the host on it too
+const HOST_NET_NAME = opt('host-net', 'good');
+const HOST_NET = HOST_NET_NAME === 'same' ? NET : NETS[HOST_NET_NAME] || HOST_NET_NAME;
+// targets by connection: T4.1 median map units, T4.3 how far the friend's newest news is behind the host's battle, for 95 in 100 (null: no target, only "playable")
+const TARGET = { good: { t41: 15, t43: 250 }, average: { t41: 15, t43: 350 }, poor: { t41: 40, t43: 600 }, bad: { t41: null, t43: null } }[NET_NAME] || { t41: 15, t43: 250 };
 const SECONDS = Number(opt('seconds', 40));
 const which = args.filter(a => !a.startsWith('--'));
 const want = s => !which.length || which.includes(s);
-const out = { net: NET, seconds: SECONDS, scenarios: {} };
+const out = { net: NET, hostNet: HOST_NET, seconds: SECONDS, scenarios: {} };
 let failed = 0;
 const check = (scn, ok, text, data) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${scn}  ${text}`);
@@ -40,13 +49,13 @@ let relay, browser;
 const pages = [];
 
 // ---------- pages ----------
-async function open(hash = '') {
+async function open(hash = '', net = hash ? NET : HOST_NET) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
-  await page.goto(relay.url + '/?net=' + NET + (hash ? '#' + hash : ''));
+  await page.goto(relay.url + '/?net=' + net + (hash ? '#' + hash : ''));
   await page.waitForFunction(() => typeof net === 'object' && !!net.room, null, { timeout: 15000 });
   pages.push(page);
   return page;
@@ -74,7 +83,7 @@ const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { t
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
 const RECORDER = () => {
-  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, prev: new Map(), t: performance.now(), bytesIn: [] };
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], prev: new Map(), t: performance.now(), bytesIn: [] };
   let lastB = 0;
   (function loop() {
     const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
@@ -89,43 +98,50 @@ const RECORDER = () => {
         if (p && dt > 0 && dt < 0.25) {
           const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
           const ratio = d / Math.max(r.t.speed * 1.6 * 1.25 * dt, 1e-6);   // a charge with a King's boost is the fastest a unit goes
-          if (ratio > R.worst) R.worst = ratio;
+          if (ratio > R.worst) { R.worst = ratio; R.worstAt = { id: r.id, d: +d.toFixed(1), dt: Math.round(dt * 1000), speed: r.t.speed, o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), age: window.__stats.snapAge, mine: mine(r) }; }
           if (ratio > 3 && d > 1) R.jumps++;
           proj = (dx * Math.cos(r.a) + dy * Math.sin(r.a)) / Math.max(dt, 1e-6);
-          if (!r.flee && !r.engFlag && p.proj > 5 && proj < -5) R.back++;
+          if (!r.flee && !r.engFlag && p.proj > 5 && proj < -5) { R.back++; if (R.backs.length < 6) R.backs.push({ id: r.id, mine: mine(r), was: Math.round(p.proj), now: Math.round(proj), dt: Math.round(dt * 1000), a: +(r.a - p.a).toFixed(2), o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), hFlee: !!r.hFlee, order: r.orderUntil > now }); }
         }
-        R.prev.set(r.id, { x: r.x, y: r.y, proj });
+        R.prev.set(r.id, { x: r.x, y: r.y, a: r.a, proj });
       }
     }
     requestAnimationFrame(loop);
   })();
 };
-const TRUTH = () => regs.filter(r => r.alive && !r.wait).map(r => [r.id, r.x, r.y, r.spd || 0]);
-const DRAWN = () => regs.map(r => [r.id, r.x, r.y]);
+const TRUTH = () => ({ t: time, u: regs.filter(r => r.alive && !r.wait).map(r => [r.id, r.x, r.y, r.spd || 0]) });
+const DRAWN = () => ({ hT: net.hT, u: regs.map(r => [r.id, r.x, r.y]) });
 
 async function watch(scn, host, friends, seconds) {
   for (const f of friends) await E(f, RECORDER);
-  const lag = [];
+  const lag = [], age = [];   // age: the host's battle time now minus that of the newest news on the friend's page, in ms
   const t0 = Date.now();
   while (Date.now() - t0 < seconds * 1000) {
     const [truth, ...drawn] = await Promise.all([E(host, TRUTH), ...friends.map(f => E(f, DRAWN))]);
     for (const d of drawn) {
-      const m = new Map(d.map(e => [e[0], e]));
-      for (const [id, x, y, spd] of truth) if (spd > 5 && m.has(id)) { const e = m.get(id); lag.push(Math.hypot(e[1] - x, e[2] - y)); }
+      if (d.hT != null) age.push(Math.max(0, Math.round((truth.t - d.hT) * 1000)));
+      const m = new Map(d.u.map(e => [e[0], e]));
+      for (const [id, x, y, spd] of truth.u) if (spd > 5 && m.has(id)) { const e = m.get(id); lag.push(Math.hypot(e[1] - x, e[2] - y)); }
     }
-    await sleep(500);
+    await sleep(250);
   }
-  const recs = await Promise.all(friends.map(f => E(f, () => { const R = window.__rec; return { frames: R.frames, ages: R.ages, worst: R.worst, jumps: R.jumps, back: R.back, bytesIn: R.bytesIn }; })));
-  const ages = recs.flatMap(r => r.ages), bytes = recs.flatMap(r => r.bytesIn.slice(2));
+  const recs = await Promise.all(friends.map(f => E(f, () => { const R = window.__rec; return { frames: R.frames, ages: R.ages, worst: R.worst, worstAt: R.worstAt, jumps: R.jumps, back: R.back, backs: R.backs, bytesIn: R.bytesIn }; })));
+  const gaps = recs.flatMap(r => r.ages), ages = age, bytes = recs.flatMap(r => r.bytesIn.slice(2));
   const R = {
     t41: { samples: lag.length, median: r1(pct(lag, 0.5)), p95: r1(pct(lag, 0.95)), max: r1(lag.reduce((m, d) => d > m ? d : m, 0)) },
-    t42: { frames: recs.reduce((s, r) => s + r.frames, 0), worstRatio: r1(Math.max(...recs.map(r => r.worst))), over3: recs.reduce((s, r) => s + r.jumps, 0), backwards: recs.reduce((s, r) => s + r.back, 0) },
-    t43: { samples: ages.length, median: pct(ages, 0.5), p95: pct(ages, 0.95), max: ages.reduce((m, d) => d > m ? d : m, 0) },
+    t42: { frames: recs.reduce((s, r) => s + r.frames, 0), worstRatio: r1(Math.max(...recs.map(r => r.worst))), over3: recs.reduce((s, r) => s + r.jumps, 0), backwards: recs.reduce((s, r) => s + r.back, 0), backs: recs.flatMap(r => r.backs), worstAt: recs.map(r => r.worstAt) },
+    t43: { samples: ages.length, median: pct(ages, 0.5), p95: pct(ages, 0.95), max: ages.reduce((m, d) => d > m ? d : m, 0),
+      sinceArrival: { median: pct(gaps, 0.5), p95: pct(gaps, 0.95), max: gaps.reduce((m, d) => d > m ? d : m, 0) } },
     t47: { medianBytesPerSecond: pct(bytes, 0.5), maxBytesPerSecond: bytes.reduce((m, d) => d > m ? d : m, 0) },
   };
-  check(scn, R.t41.median != null && R.t41.median <= 15, `T4.1 a moving unit drawn ${R.t41.median} map units from its place (median; 1 in 20 ${R.t41.p95}, worst ${R.t41.max}; target median 15 or less)`, R.t41);
+  // T4.3 must not grow: the last quarter of the watch against the first
+  const q = Math.max(1, Math.floor(ages.length / 4)), mean = a => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length);
+  R.t43.firstQuarter = Math.round(mean(ages.slice(0, q))); R.t43.lastQuarter = Math.round(mean(ages.slice(-q)));
+  const growing = R.t43.lastQuarter > R.t43.firstQuarter * 1.5 + 100;
+  const T = TARGET;
+  check(scn, R.t41.median != null && (T.t41 == null || R.t41.median <= T.t41), `T4.1 a moving unit drawn ${R.t41.median} map units from its place (median; 1 in 20 ${R.t41.p95}, worst ${R.t41.max}; target ${T.t41 == null ? 'playable' : 'median ' + T.t41 + ' or less'})`, R.t41);
   check(scn, R.t42.over3 === 0 && R.t42.backwards === 0, `T4.2 largest move between frames ${R.t42.worstRatio} times top speed; ${R.t42.over3} moves over 3 times, ${R.t42.backwards} backwards, in ${R.t42.frames} frames (target none)`, R.t42);
-  check(scn, R.t43.p95 != null && R.t43.p95 < 250, `T4.3 snapshot age ${R.t43.median} ms median, ${R.t43.p95} ms for 95 in 100, ${R.t43.max} worst (target 95 in 100 under 250)`, R.t43);
+  check(scn, R.t43.p95 != null && (T.t43 == null || R.t43.p95 < T.t43) && !growing, `T4.3 newest news on a friend's page ${R.t43.median} ms behind the host's battle (median, ${R.t43.p95} ms for 95 in 100, ${R.t43.max} worst; time since a snapshot arrived ${R.t43.sinceArrival.median} median, ${R.t43.sinceArrival.p95} for 95 in 100; ${R.t43.firstQuarter} ms on average in the first quarter of the watch, ${R.t43.lastQuarter} in the last; target ${T.t43 == null ? '' : '95 in 100 under ' + T.t43 + ', '}not growing)`, R.t43);
   check(scn, R.t47.maxBytesPerSecond <= 40000, `T4.7 into a friend's page ${R.t47.medianBytesPerSecond} bytes a second (median), ${R.t47.maxBytesPerSecond} at most (target 40,000)`, R.t47);
   return R;
 }
@@ -170,7 +186,7 @@ async function endTest(scn, host, friends) {
   const sameReport = ends.every(e => e.report === h.report);
   check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`);
   check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
-    sameReport ? undefined : ends.map(e => e.report.slice(0, 300)));
+    sameReport ? undefined : ends.map(e => e.report));
 }
 
 async function noErrors(scn, list) {
@@ -181,7 +197,7 @@ async function noErrors(scn, list) {
 // ---------- the Classic duel ----------
 async function duel() {
   const S = 'duel';
-  console.log(`\n${S}: Classic duel, connection ${NET}`);
+  console.log(`\n${S}: Classic duel, friend's line ${NET}, host's ${HOST_NET}`);
   const host = await open();
   const note0 = await E(host, () => document.getElementById('mpNote').textContent);
   check(S, note0 === 'Online play: host a game and send your friends the link.', `the note under the buttons: "${note0}"`);
@@ -191,7 +207,7 @@ async function duel() {
   const hostUrl = await E(host, () => location.href);
   check(S, /#[A-Z2-9]{6}$/.test(link) && hostUrl.endsWith(link.slice(link.indexOf('#'))), `hosting shows the invite link ${link.replace(relay.url, '')}, and the host's address has it too`);
   await host.click('#mpCopy');
-  check(S, await host.textContent('#mpCopy') === 'Copied', 'the Copy button copies it');
+  check(S, await waitFor(host, () => document.getElementById('mpCopy').textContent === 'Copied', null, 3000), 'the Copy button copies it');   // the clipboard answers later
 
   const friend = await open(roomOf(link));
   const listed = await waitFor(friend, () => net.state === 'browsing' && !!document.querySelector('#mp [data-code]'), null, 10000);
@@ -215,7 +231,7 @@ async function duel() {
 // ---------- team battles of people only ----------
 async function team(S, perSide) {
   const n = perSide * 2;
-  console.log(`\n${S}: ${perSide} v ${perSide}, all people, connection ${NET}`);
+  console.log(`\n${S}: ${perSide} v ${perSide}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
   const host = await open();
   await host.click('#modeSeg button[data-kind="team"]');
   await E(host, k => setLobbySize(k), perSide);
@@ -251,7 +267,9 @@ async function team(S, perSide) {
   await endTest(S, host, friends);
   await Promise.all([host, ...friends].map(p => p.click('#rematchBtn')));
   const re = await Promise.all([host, ...friends].map(p => toBattle(p, 2)));
-  check(S, re.every(Boolean), `the rematch starts on all ${n} pages (round 2)`);
+  const st = re.every(Boolean) ? undefined : await Promise.all([host, ...friends].map(p => E(p, () => ({ s: net.state, started, round: net.round, ph: net.ph, over, re: net.wantRe,
+    vis: ['setup', 'deploy', 'end', 'intro'].filter(id => !document.getElementById(id).classList.contains('hidden')), status: (document.getElementById('status') || {}).textContent }))));
+  check(S, re.every(Boolean), `the rematch starts on all ${n} pages (round 2)`, st);
   await noErrors(S, [host, ...friends]);
   for (const p of [host, ...friends]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
@@ -271,7 +289,7 @@ async function main() {
     build();
   }
   fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });
-  fs.writeFileSync(path.join(HERE, 'out', 'online.json'), JSON.stringify(out, null, 1));
+  fs.writeFileSync(path.join(HERE, 'out', 'online-' + NET_NAME.replace(/[^a-z0-9]+/gi, '_') + '.json'), JSON.stringify(out, null, 1));
   console.log(failed ? `${failed} check(s) failed` : 'all online checks passed');
   process.exit(failed ? 1 : 0);
 }

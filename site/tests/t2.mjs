@@ -182,7 +182,7 @@ async function t27() {
   check('2.7', rows === 0, `nothing stored: ${sqlite.length} room database file(s) on disk, ${rows} row(s) of data in them`, { files });
 }
 
-// ---------- T2.5: a friend who reads slowly (W4; Phase 3 step 3.5 fixes it) ----------
+// ---------- T2.5: a friend who reads slowly (W4; fixed by step 3.5: the relay holds back what it has not read) ----------
 // The slow friend takes in at most 20 KB a second (a lane in front of its message handler, as a slow line would be);
 // the host sends a 3.4 KB snapshot every 0.1 s (34 KB a second). Measured: the other friends' delay, and how old the
 // newest snapshot the slow friend has read is, over the run.
@@ -190,14 +190,14 @@ async function t25(seconds) {
   const R = roomName();
   const host = await rawPlayer(relay.ws, R).ready;
   const fast = [await rawPlayer(relay.ws, R).ready, await rawPlayer(relay.ws, R).ready];
-  const slow = await rawPlayer(relay.ws, R).ready;
+  const slow = await rawPlayer(relay.ws, R, { ack: true }).ready;   // it says what it has read, as every page does since step 3.5
   const ages = [];
   let freeAt = performance.now(), newest = null;
   const handler = slow.ws.onmessage;
   slow.ws.onmessage = e => {
     const now = performance.now();
     freeAt = Math.max(freeAt, now) + Buffer.byteLength(e.data) / 20000 * 1000;
-    setTimeout(() => { handler(e); const g = slow.got[slow.got.length - 1]; if (g && g.m.patch && g.m.patch.snap) newest = g.m.patch.snap.sent; }, freeAt - now);
+    setTimeout(() => { handler(e); const g = slow.got[slow.got.length - 1]; const snap = g && (g.m.patch && g.m.patch.snap || g.m.presence && g.m.presence.snap); if (snap) newest = snap.sent; }, freeAt - now);
   };
   let seq = 0;
   const timer = setInterval(() => host.patch(bigPatch(++seq)), 100);
@@ -212,7 +212,7 @@ async function t25(seconds) {
   const growing = avg(last) > avg(first) + 1000;
   const data = { seconds, othersP95Ms: +p95.toFixed(1), slowAgeStartMs: Math.round(avg(first)), slowAgeEndMs: Math.round(avg(last)), samples: ages.length };
   check('2.5', p95 <= 30, `the other friends' delay stays within target while one friend reads slowly: ${p95.toFixed(1)} ms for 95 in 100`, data);
-  check('2.5', !growing, `the slow friend's newest snapshot is ${data.slowAgeStartMs} ms old at the start and ${data.slowAgeEndMs} ms after ${seconds} s (target: steady, no growing queue) [for 3.5]`, data);
+  check('2.5', !growing, `the slow friend's newest snapshot is ${data.slowAgeStartMs} ms old at the start and ${data.slowAgeEndMs} ms after ${seconds} s (target: steady, no growing queue)`, data);
   for (const p of [host, ...fast, slow]) p.close();
 }
 

@@ -12,6 +12,9 @@
 //   object (the game compares friends' orders by identity).
 // - onChange is called at most once a frame (or every 100 ms in a hidden tab), with { peers }.
 // - The round trip to the relay is measured every 5 s into window.__stats.rtt.
+// - Flow (step 3.5): the page connects with ?ack=1 and tells the relay every 8 KB or so how much it has read, so a page
+//   on a slow line is sent the newest presence instead of a growing queue (the relay then sends a peer's whole presence,
+//   {t:'s'}). `backlog` is how much this page has written that has not yet left it, so the host can skip a snapshot.
 (() => {
   'use strict';
   const LIMIT = 4096, ID = /^[A-Za-z0-9]{4,16}$/, ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -27,6 +30,7 @@
   let mine = {}, mineJson = '{}', mineEntry = null;
   const others = new Map();                 // peer id -> { presence, entry } (entry renewed only when presence changes)
   let onChange = null, onClose = null, due = false;
+  let unacked = 0, laneOut = 0;              // characters read since the last receipt; bytes waiting in the test lane
 
   /*TT3*/
   // Test settings for a bad connection (TT3), on this computer only: ?net=delay:120,jitter:40,stall:2/10,kbs:20 in the
@@ -59,7 +63,7 @@
       setTimeout(() => deliver(msg), Math.max(0, t - now));
     };
   }
-  const slowOut = NET && lane(m => { if (ws && ws.readyState === 1) ws.send(m); });
+  const slowOut = NET && lane(m => { laneOut -= m.length; if (ws && ws.readyState === 1) ws.send(m); });
   const slowIn = NET && lane(m => receive(m));
   if (NET) window.__net = NET;
   /*/TT3*/
@@ -67,7 +71,7 @@
   function send(obj) {
     const m = typeof obj === 'string' ? obj : JSON.stringify(obj);
     if (!open) return;
-    /*TT3*/ if (NET) { slowOut(m); return; } /*/TT3*/
+    /*TT3*/ if (NET) { laneOut += m.length; slowOut(m); return; } /*/TT3*/
     ws.send(m);
   }
 
@@ -81,6 +85,8 @@
   }
 
   function receive(data) {
+    unacked += data.length;
+    if (unacked >= 8192) { send('a' + unacked); unacked = 0; }
     if (data === 'pong') { if (pingAt) { const ms = Math.round(performance.now() - pingAt); pingAt = 0; if (window.__stats) window.__stats.rtt = ms; } return; }
     let m;
     try { m = JSON.parse(data); } catch (e) { return; }
@@ -96,6 +102,8 @@
       for (const k of Object.keys(m.patch)) { const v = m.patch[k]; if (v === null || v === undefined) delete next[k]; else next[k] = v; }
       o.presence = next; o.entry = null;
       others.set(m.peer, o);
+    } else if (m.t === 's') {
+      if (m.peer !== myPeer) others.set(m.peer, { presence: m.presence && typeof m.presence === 'object' ? m.presence : {}, entry: null });
     } else if (m.t === 'leave') {
       others.delete(m.peer);
     } else return;
@@ -105,7 +113,7 @@
   let pingAt = 0, pingTimer = 0;
   function connect() {
     if (ws || closed || !roomId) return;
-    const url = (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/room/' + roomId + '?peer=' + myPeer;
+    const url = (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/room/' + roomId + '?peer=' + myPeer + '&ack=1';
     ws = new WebSocket(url);
     ws.onopen = () => {
       open = true; everOpen = true;
@@ -134,6 +142,7 @@
   const room = {
     get link() { return roomId ? base + '#' + roomId : base; },
     get roomId() { return roomId; },
+    get backlog() { return (ws ? ws.bufferedAmount : 0) + laneOut; },
     peers() {
       if (!mineEntry) mineEntry = { peer: myPeer, sameTab: true, presence: mine };
       const list = [];

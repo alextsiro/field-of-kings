@@ -2918,11 +2918,16 @@ function frame(now) {
   else if (started && mode === 'guest') replicaUpdate(over ? real * 0.5 : real);
   else if (started && !paused && !over && !countdown) for (let i = 0; i < speed; i++) update(real);
   else if (started && over) update(real * 0.5);
-  if (mode === 'host' && net.state === 'playing' && !net.startPending) { net.snapT -= real; if (net.snapT <= 0) { net.snapT = 0.1; sendSnap(); } }
+  // a snapshot part every 0.1 s (the time owed is kept, so 30 frames a second give 10 parts, not 7.5); skipped while this
+  // page's line still holds more than 16 KB not yet sent (the website's room says so; the artifact host's does not)
+  if (mode === 'host' && net.state === 'playing' && !net.startPending) {
+    net.snapT -= real;
+    if (net.snapT <= 1e-6) { net.snapT = Math.max(0, net.snapT + 0.1); if (!(net.room.backlog > 16384)) sendSnap(); }
+  }
   const r0 = performance.now();
   render();
   drawMini();
-  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { histFinal = true; sampleHist(true); } }
+  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') net.endT = time; } }
   const r1 = performance.now();
   renderAvg = renderAvg * 0.9 + (r1 - r0) * 0.1;
   statFrame(now, gap, r0 - u0, r1 - r0);
@@ -3630,9 +3635,10 @@ const snapRow = u => [u.id, Math.round(u.x), Math.round(u.y), Math.round(u.a * 1
   u.target ? u.target.id : 0, u.shots || 0, u.shotTgt || 0, Math.round(u.tx), Math.round(u.ty)];
 function sendSnap() {
   const head = () => {
-    const h = { s: ++net.seq, t: Math.round(time * 10), o: winner == null ? 0 : winner < 0 ? -1 : winner + 1, l: stats.lost };
+    const h = { s: ++net.seq, t: Math.round(time * 10), T: Math.round(time * 1000), o: winner == null ? 0 : winner < 0 ? -1 : winner + 1, l: stats.lost };
     if (obj) h.b = packObj();
     if (countdown > 0) h.k = Math.ceil(countdown * 10);
+    if (over && net.endT != null) h.E = Math.round(net.endT * 10);   // when the battle ended, for the report's chart
     return h;
   };
   if (!net.parts || net.part >= net.parts.length) {
@@ -3714,13 +3720,38 @@ function applySnap(sn) {
   time = (Number(sn.t) || 0) / 10;
   if (Array.isArray(sn.l)) stats.lost = ARMIES.map((A, i) => Number(sn.l[i]) || 0);
   if (obj && sn.b) unpackObj(sn.b);
+  // the report's chart ends when the host's battle ended, not when this page heard of it
+  if (Number.isFinite(sn.E) && histFinal && hist.t.length) {
+    const E = sn.E / 10;
+    while (hist.t.length > 1 && hist.t[hist.t.length - 2] >= E) { hist.t.splice(-2, 1); hist.v.splice(-2, 1); }
+    hist.t[hist.t.length - 1] = E;
+  }
   countdown = clamp(Number(sn.k) / 10 || 0, 0, 3);
   const now = performance.now();
+  // the host's battle time of this part, to the millisecond (a host without T gives tenths)
+  const T = Number.isFinite(sn.T) ? sn.T / 1000 : time;
+  // a host whose battle time stands still (the countdown) moves nothing: units are shown where its news puts them
+  net.hFrozen = net.hT != null && T <= net.hT + 1e-4; net.hT = T; net.hAt = now;
   for (const e of sn.r) {
     if (!Array.isArray(e)) continue;
     const r = byId.get(e[0]);
     if (!r) continue;
     r.sx = Number(e[1]); r.sy = Number(e[2]); r.sa = Number(e[3]) / 100;
+    // the unit's speed from its last two places; a host whose time stood still means nothing moves
+    if (r.hT != null && T > r.hT + 0.001) {
+      const dt = T - r.hT, cap = r.t.speed * 2.2;   // a boosted charge (1.6 × 1.25) is the fastest a unit goes
+      let vx = (r.sx - r.hx) / dt, vy = (r.sy - r.hy) / dt;
+      const vm = Math.hypot(vx, vy);
+      if (dt > 1.5) vx = vy = 0; else if (vm > cap) { vx *= cap / vm; vy *= cap / vm; }
+      r.vx = vx; r.vy = vy;
+    } else { r.vx = 0; r.vy = 0; }
+    r.hx = r.sx; r.hy = r.sy; r.hT = T;
+    r.gx = e.length > 12 ? Number(e[11]) : null; r.gy = e.length > 12 ? Number(e[12]) : null; r.hTg = !!e[8];
+    r.engFlag = !!((Number(e[7]) | 0) & 8); r.hFlee = !!((Number(e[7]) | 0) & 1);
+    // keep the unit where it is drawn: the difference the news makes fades out in replicaUpdate, or a far-out unit jumps
+    const [px, py] = replicaAt(r, now);
+    r.ox = r.x - px; r.oy = r.y - py;
+    if (Math.hypot(r.ox, r.oy) > 120) r.ox = r.oy = 0;
     const n = Math.max(0, Number(e[4]) | 0);
     while (r.n > n) visualKill(r);
     r.morale = Number(e[5]); r.fatigue = Number(e[6]) / 100;
@@ -3730,7 +3761,7 @@ function applySnap(sn) {
     r.boostT = fl & 1024 ? 1 : 0; r.abReady = !!(fl & 2048); r.stakes = !!(fl & 4096);
     const waited = r.wait; r.wait = fl & 8192 ? (r.wait || 1) : 0;
     if (waited && !r.wait) {   // a flank march has arrived: show it where it is, not sliding in from its old place
-      r.x = r.sx; r.y = r.sy; r.a = r.sa;
+      r.x = r.sx; r.y = r.sy; r.a = r.sa; r.ox = r.oy = 0;
       r.soldiers.forEach((so, k) => { const q = slotPos(r, k, so); so.x = q[0]; so.y = q[1]; });
       banner(mine(r) ? 'Your flanking force rides onto the field!' : 'A flanking force appears on the flank!');
     }
@@ -3772,11 +3803,44 @@ function volley(r, tgt) {
       t: -Math.random() * 0.3, T: d / 420 + 0.2, tgt: null, dmg: 0, h: Math.min(60, d * 0.18) });
   }
 }
+// guest: where a unit is now, by the host's news: carried on from its last place at its last speed for up to half a second
+// (plus the time news takes to arrive), and no further than the point it is marching to
+function replicaAt(r, now) {
+  if (r.hT == null) return [r.x, r.y];
+  const lead = clamp((STAT.rtt || 0) / 1000, 0, 0.3);
+  const h = net.hFrozen ? 0 : clamp(net.hT + (now - net.hAt) / 1000 + lead - r.hT, 0, r.engFlag ? 0.15 : 0.5 + lead);
+  const v = Math.hypot(r.vx, r.vy);
+  if (!v || !h) return [r.hx, r.hy];
+  let go = v * h;
+  if (!r.hFlee && !r.hTg && r.gx != null) {
+    const gx = r.gx - r.hx, gy = r.gy - r.hy;
+    if (gx * r.vx + gy * r.vy > 0) go = Math.min(go, Math.hypot(gx, gy));
+  }
+  return [r.hx + r.vx / v * go, r.hy + r.vy / v * go];
+}
 function replicaUpdate(dt) {
-  const k = Math.min(1, dt * 8);
+  const now = performance.now(), k = 1 - Math.exp(-dt * 8), fade = 1 - Math.exp(-dt / 0.15);
   for (const r of regs) {
     if (!r.alive || r.sx == null) continue;
-    r.x += (r.sx - r.x) * k; r.y += (r.sy - r.y) * k; r.a += angDiff(r.sa, r.a) * k;
+    // the player's own unit turns at once to an order just given; the host's news takes over after
+    let turned = false;
+    if (mine(r) && r.orderUntil > now && !r.hFlee && !r.engFlag) {
+      const d = Math.hypot(r.tx - r.x, r.ty - r.y);
+      const tg = r.target && r.target.alive ? Math.atan2(r.target.y - r.y, r.target.x - r.x) : null;
+      const head = tg != null ? tg : d > 4 ? Math.atan2(r.ty - r.y, r.tx - r.x) : r.tfacing;
+      if (head != null && !(tg == null && d > 4 && d < 140 && Math.abs(angDiff(head, r.a)) > 2.0)) { turnTo(r, head, dt); turned = true; }
+    }
+    if (!turned) r.a += angDiff(r.sa, r.a) * k;
+    const [px, py] = replicaAt(r, now);
+    // the difference left by the latest news fades, never faster than three times the unit's own speed
+    const o = Math.hypot(r.ox, r.oy);
+    if (o > 0.05) { const c = Math.min(o * fade, r.t.speed * 3 * dt) / o; r.ox -= r.ox * c; r.oy -= r.oy * c; } else r.ox = r.oy = 0;
+    let nx = px + r.ox, ny = py + r.oy;
+    // a unit marching forward never slides back: it waits for its news to catch up instead
+    const fx = Math.cos(r.a), fy = Math.sin(r.a), back = (nx - r.x) * fx + (ny - r.y) * fy;
+    if (back < 0 && (r.fwd || 0) > 0.01 && !r.hFlee) { nx -= back * fx; ny -= back * fy; r.ox = nx - px; r.oy = ny - py; }
+    r.fwd = (nx - r.x) * fx + (ny - r.y) * fy;
+    r.x = nx; r.y = ny;
   }
   animate(dt);
 }
@@ -4386,6 +4450,8 @@ function sampleHist(force) {
   if (!regs || !ARMIES.length) return;
   if (!force && time < histNext) return;
   const v = ARMIES.map(A => strength(A.id)[0]);
+  // after the end the last sample keeps the battle's end time and only takes the final numbers
+  if (histFinal && hist.t.length) { hist.v[hist.v.length - 1] = v; return; }
   if (hist.t.length && hist.t[hist.t.length - 1] >= time) { hist.v[hist.v.length - 1] = v; return; }
   hist.t.push(time); hist.v.push(v); histNext = Math.floor(time / 5) * 5 + 5;
 }
@@ -4480,7 +4546,7 @@ function updateTut() {
 function resetBattleExtras() {
   groups = {}; lastRecall = { g: 0, t: 0 };
   myConcede = false; concedeArmT = 0; outDismissed = false; outKey = ''; net.cdReq = 0;
-  hist = { t: [], v: [] }; histNext = 0; histFinal = false;
+  hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null;
   tut = null; document.getElementById('tutBox').classList.add('hidden'); document.getElementById('outBox').classList.add('hidden');
 }
 

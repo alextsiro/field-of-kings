@@ -55,7 +55,7 @@ export async function runT145({ nation = 'persia', seed = 4242 } = {}) {
   const hostFrame = `(() => { const real = 1 / 30;
     if (started && countdown > 0 && !(net.startPending)) countdown = Math.max(0, countdown - real);
     if (started && !over && !countdown) update(real); else if (started && over) update(real * 0.5);
-    if (net.state === 'playing' && !net.startPending) { net.snapT -= real; if (net.snapT <= 0) { net.snapT = 0.1; sendSnap(); return net.parts.length * 100 + net.part; } }
+    if (net.state === 'playing' && !net.startPending) { net.snapT -= real; if (net.snapT <= 1e-6) { net.snapT = Math.max(0, net.snapT + 0.1); sendSnap(); return net.parts.length * 100 + net.part; } }
     return 0; })()`;
   const guestFrame = `replicaUpdate(over ? (1 / 30) * 0.5 : 1 / 30)`;
   // how far the friend's page draws moving units from where they really are (weak point W3, measured with perfect delivery)
