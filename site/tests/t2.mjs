@@ -33,6 +33,8 @@ try {
   if (want('2.7')) await t27();
   if (want('2.5')) await t25(opt('slow-seconds', 60));
   if (want('2.6')) await t26();
+  if (want('2.8')) await t28();
+  if (want('2.9')) await t29();
   if (want('2.2')) await load('2.2', 1, opt('minutes', 20));
   if (want('2.3')) await load('2.3', 10, opt('rooms-minutes', 5));
 } finally {
@@ -235,8 +237,69 @@ async function t26() {
       && pb.some(p => p.peer === ids[0] && p.presence.g) && pa.some(p => p.peer === ids[1] && p.presence.g);
   }, 10000);
   check('2.6', back && !closed.a && !closed.b,
-    `after a relay restart (${(restartMs / 1000).toFixed(1)} s) both pages are back in the room within 10 s with the same peer ids and presence: ${back ? 'yes' : 'no'}; pages told the room closed: ${closed.a + closed.b} [for 3.7]`,
+    `after a relay restart (${(restartMs / 1000).toFixed(1)} s) both pages are back in the room within 10 s with the same peer ids and presence: ${back ? 'yes' : 'no'}; pages told the room closed: ${closed.a + closed.b}`,
     { restartMs, back, closed });
+}
+
+// ---------- T2.8: drop-outs (step 3.7; not in the plan's list, the relay's half of T5.3 to T5.5) ----------
+async function t28() {
+  const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+  const R = roomName(), id = 'p' + hex(6), key = hex(8);
+  const a = await rawPlayer(relay.ws, R).ready;
+  let b = await rawPlayer(relay.ws, R, { peer: id, key }).ready;
+  b.patch({ g: { role: 'guest', n: 1 } });
+  await until(() => a.got.some(g => g.m.t === 'p' && g.m.peer === id));
+  const told = t => a.got.filter(g => g.m.t === t && g.m.peer === id).length;
+  // 1. a drop-out of 2 s, then back with the same id and key
+  b.ws.close(4900, 'test drop');
+  await sleep(2000);
+  b = await rawPlayer(relay.ws, R, { peer: id, key }).ready;
+  const mineBack = b.hello.peers.find(p => p.peer === id);
+  check('2.8', b.id === id && mineBack && mineBack.presence.g && mineBack.presence.g.n === 1 && told('leave') === 0 && told('join') === 1,
+    `a page that drops for 2 s and comes back keeps its id and presence; the others were told no leave and no new join (leave ${told('leave')}, joins ${told('join')})`);
+  // 2. another page asking for that id without the key gets an id of its own
+  const thief = await rawPlayer(relay.ws, R, { peer: id, key: hex(8) }).ready;
+  check('2.8', thief.id !== id, `a page asking for a taken id with the wrong key gets another id (${thief.id === id ? 'same' : 'other'})`);
+  thief.close();
+  // 3. the same page on a new connection while the old one still looks open takes its place over
+  const b2 = await rawPlayer(relay.ws, R, { peer: id, key }).ready;
+  const listed = b2.hello.peers.filter(p => p.peer === id).length;
+  b.patch({ stale: 1 });   // the old connection speaks: it is closed, and nothing reaches the others
+  await until(() => b.closed);
+  const stale = a.got.some(g => g.m.t === 'p' && g.m.patch && g.m.patch.stale);
+  check('2.8', b2.id === id && listed === 1 && b.closed && b.closed.code === 4000 && !stale && told('leave') === 0 && told('join') === 1,
+    `a new connection with the same id and key replaces a connection that still looks open: listed once, the old one closed with ${b.closed && b.closed.code} when it next speaks and not heard; the others told nothing`);
+  // 4. a drop-out without coming back: the others are told it left after 10 s
+  const t0 = Date.now();
+  b2.ws.close(4900, 'test drop');
+  await until(() => told('leave') > 0, 15000);
+  const after = (Date.now() - t0) / 1000;
+  check('2.8', told('leave') === 1 && after >= 9.5 && after <= 12, `a page that drops and does not come back is reported gone after ${after.toFixed(1)} s (target 10)`);
+  // 5. a page that closes normally is reported gone at once
+  const c = await rawPlayer(relay.ws, R).ready, t1 = Date.now();
+  c.close();
+  await until(() => a.got.some(g => g.m.t === 'leave' && g.m.peer === c.id), 5000);
+  check('2.8', a.got.some(g => g.m.t === 'leave' && g.m.peer === c.id) && Date.now() - t1 < 2000, `a page that closes normally is reported gone at once (${Date.now() - t1} ms)`);
+  // 6. a page whose line dies without a word (sends nothing, not even pings) is noticed within 15 s and kept 10 s more
+  const d = await rawPlayer(relay.ws, R, { peer: 'p' + hex(6), key: hex(8) }).ready, t2 = Date.now();
+  const tick = setInterval(() => a.patch({ k: Date.now() }), 500);   // the host's messages wake the room, which then checks
+  await until(() => a.got.some(g => g.m.t === 'leave' && g.m.peer === d.id), 35000);
+  clearInterval(tick);
+  const silent = (Date.now() - t2) / 1000;
+  check('2.8', a.got.some(g => g.m.t === 'leave' && g.m.peer === d.id) && silent >= 24 && silent <= 30, `a page silent for 15 s is treated as dropped and reported gone after ${silent.toFixed(1)} s (target 25 to 27)`);
+  for (const p of [a, d]) p.close();
+}
+
+// ---------- T2.9: the daily allowance used up (step 3.9; the relay told to pretend) ----------
+async function t29() {
+  await relay.stop();
+  const full = await startRelay(8793, { vars: { PRETEND_FULL: '1' } });
+  try {
+    const p = await rawPlayer(full.ws, roomName()).ready;
+    const page = await fetch(full.url + '/');
+    check('2.9', p.closed && p.closed.code === 4002 && page.status === 200, `with the allowance used up a page's connection is closed with 4002 (${p.closed && p.closed.code}); the page itself still loads (${page.status})`);
+  } finally { await full.stop(); }
+  relay = await startRelay(8793);
 }
 
 // ---------- T2.2 and T2.3: load ----------

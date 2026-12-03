@@ -6,9 +6,10 @@ import path from 'node:path';
 
 const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-export async function startRelay(port = 8793, { quiet = true } = {}) {
+// vars: settings for the Worker, e.g. { PRETEND_FULL: '1' } (step 3.9's daily-allowance refusal, for tests)
+export async function startRelay(port = 8793, { quiet = true, vars = {} } = {}) {
   const bin = path.join(SITE, 'node_modules', 'wrangler', 'bin', 'wrangler.js');
-  const child = spawn(process.execPath, [bin, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--log-level', 'warn', '--show-interactive-dev-session=false'],
+  const child = spawn(process.execPath, [bin, 'dev', '--port', String(port), '--ip', '127.0.0.1', '--log-level', 'warn', '--show-interactive-dev-session=false', ...Object.entries(vars).map(([k, v]) => '--var=' + k + ':' + v)],
     { cwd: SITE, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', NO_COLOR: '1' } });
   let log = '';
   child.stdout.on('data', d => { log += d; if (!quiet) process.stdout.write(d); });

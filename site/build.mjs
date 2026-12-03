@@ -126,6 +126,7 @@ export function build({ test = false } = {}) {
     "font-src 'self'" + (ownFonts ? '' : ' https://fonts.gstatic.com'),
     "img-src 'self' data:",
     "connect-src 'self'",
+    "worker-src blob:",   // the host's timer while its tab is hidden (step 3.1)
     "base-uri 'none'", "object-src 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join('; ');
   const headers = '/*\n' +

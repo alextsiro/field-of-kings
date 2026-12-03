@@ -2913,6 +2913,31 @@ function frame(now) {
   if (keys['w'] || keys['arrowup']) cam.y -= panSp;
   if (keys['s'] || keys['arrowdown']) cam.y += panSp;
   clampCam();
+  const u0 = performance.now();
+  step(real, gap / 1000);
+  const r0 = performance.now();
+  render();
+  drawMini();
+  const r1 = performance.now();
+  renderAvg = renderAvg * 0.9 + (r1 - r0) * 0.1;
+  statFrame(now, gap, r0 - u0, r1 - r0);
+  // soldiers become dots while drawing is slow, or while a host's frames come slower than 20 a second (step 3.2)
+  slowT = renderAvg > 16 || (mode === 'host' && started && gap > 50) ? slowT + real : 0;
+  if (slowT > 1.5 && dotZoom < 2.4) { dotZoom += 0.4; slowT = 0; renderAvg = 0; }
+  hudT -= real;
+  if (hudT <= 0) { updateHud(); hudT = 0.15; }
+  requestAnimationFrame(frame);
+}
+// The battle and the network for real seconds (at most 0.05), without drawing. A host whose frames come slower than
+// 20 a second (full is the whole gap) makes the time up with up to four more steps of at most 0.05 s each (step 3.2), so
+// the battle does not run in slow motion for its friends. Solo and friends' pages take one step, as before.
+function step(real, full = real) {
+  const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
+  const dt = n > 1 ? Math.min(full, 0.25) / n : real;
+  for (let k = 0; k < n; k++) stepOnce(dt);
+  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') net.endT = time; } }
+}
+function stepOnce(real) {
   // the 3-second count before a battle: the host's count starts once the friend has the start
   if (started && countdown > 0 && !paused && !(mode === 'host' && net.startPending)) {
     countdown = Math.max(0, countdown - real);
@@ -2922,7 +2947,6 @@ function frame(now) {
   const cd = started && !over ? (countdown > 0 ? String(Math.ceil(countdown)) : fightT > 0 ? 'Fight!' : '') : '';
   const cel = document.getElementById('count');
   if (cel.textContent !== cd) { cel.textContent = cd; cel.classList.toggle('hidden', !cd); }
-  const u0 = performance.now();
   if (deploying) animate(real);
   else if (started && mode === 'guest') replicaUpdate(over ? real * 0.5 : real);
   else if (started && !paused && !over && !countdown) for (let i = 0; i < speed; i++) update(real);
@@ -2933,19 +2957,32 @@ function frame(now) {
     net.snapT -= real;
     if (net.snapT <= 1e-6) { net.snapT = Math.max(0, net.snapT + 0.1); if (!(net.room.backlog > 16384)) sendSnap(); }
   }
-  const r0 = performance.now();
-  render();
-  drawMini();
-  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') net.endT = time; } }
-  const r1 = performance.now();
-  renderAvg = renderAvg * 0.9 + (r1 - r0) * 0.1;
-  statFrame(now, gap, r0 - u0, r1 - r0);
-  slowT = renderAvg > 16 ? slowT + real : 0;
-  if (slowT > 1.5 && dotZoom < 2.4) { dotZoom += 0.4; slowT = 0; renderAvg = 0; }
-  hudT -= real;
-  if (hudT <= 0) { updateHud(); hudT = 0.15; }
-  requestAnimationFrame(frame);
 }
+// Step 3.1: a hidden tab gets no animation frames, so a host's battle would stop for everyone. While a host's page is
+// hidden, a worker's timer (browsers do not slow those down) steps the battle 30 times a second, without drawing. Where
+// a worker is not allowed (the artifact page may forbid one), nothing changes.
+let ticker = null, tickLast = 0;
+function hiddenTicker() {
+  const want = document.hidden && mode === 'host' && started;
+  if (want && !ticker) {
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 30)'], { type: 'text/javascript' }));
+      ticker = new Worker(url);
+      URL.revokeObjectURL(url);
+      tickLast = performance.now();
+      ticker.onmessage = () => {
+        if (!document.hidden || mode !== 'host' || !started) { hiddenTicker(); return; }
+        const now = performance.now(), gap = now - tickLast;
+        tickLast = last = now;
+        step(Math.min(0.05, gap / 1000), gap / 1000);
+      };
+      ticker.onerror = () => { if (ticker) ticker.terminate(); ticker = null; };
+    } catch (e) { ticker = null; }
+  } else if (!want && ticker) { ticker.terminate(); ticker = null; }
+}
+document.addEventListener('visibilitychange', hiddenTicker);
+// step 3.8: on the website, closing or reloading the page during an online battle asks first
+addEventListener('beforeunload', e => { if (net.room && net.room.link && started && !over && (mode === 'host' || mode === 'guest')) { e.preventDefault(); e.returnValue = ''; } });
 
 const other = side => side === 'mac' ? 'per' : 'mac';
 function goalText(side) {
@@ -2965,6 +3002,7 @@ function startBattle(m, armies, side) {
 }
 // a battle of the new modes (solo against computers, host, or guest)
 function startBattleN(m, armies, specs) {
+  setTimeout(hiddenTicker, 0);   // a host that starts with its tab already hidden
   mode = m; mySide = 'mac'; deploying = false; deployDrag = null;
   for (const id of ['intro', 'end', 'setup', 'deploy']) document.getElementById(id).classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
@@ -3487,7 +3525,11 @@ document.getElementById('readyBtn').onclick = () => {
   }
 };
 // host's presence: the game (code, position, map, rules) and, after a battle, whether the host wants a rematch (re = round)
-const hostG = extra => ({ code: net.code, role: 'host', side: net.side, map: mapId, faction: prefFaction, ru: packRules(), re: net.wantRe ? net.round : 0, ...extra });
+const hostG = extra => ({ code: net.code, role: 'host', side: net.side, map: mapId, faction: prefFaction, ru: packRules(), re: net.wantRe ? net.round : 0, ...buildV(), ...extra });
+// the website's version (step 3.8), so a page of another version is not seated; the artifact page has none, and a game
+// without one can always be joined
+const buildV = () => window.__BUILD ? { bv: String(window.__BUILD).slice(0, 40) } : {};
+const sameBuild = g => !g.bv || !window.__BUILD || g.bv === String(window.__BUILD).slice(0, 40);
 // guest's presence: latest orders, the round it has started (acknowledges the start) and its rematch wish
 const guestG = extra => ({ code: net.code, role: 'guest', o: [...net.orders.values()], ab: net.abReq || 0, started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.cdReq ? { cd: net.cdReq } : {}), ...extra });
 function hostStart(guestArmy) {
@@ -3877,11 +3919,13 @@ function renderMp(msg) {
       const g = p.presence.g, sl = cleanSlots(g.sl), kind = KINDS[g.kind] && g.kind !== 'classic' ? g.kind : 'team', n = sl.filter(x => x.k !== 'x').length;
       return sl.map((x, i) => x.k !== 'o' ? '' : `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}">Join game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc(placeName(kind, sl, i))} · ${esc((MAPS[g.map] || MAPS.plain).name)}${cleanRules(g.ru).obj ? ' · objectives' : ''}</button>`).join('');
     };
-    const list = games.map(p => p.presence.g.v === 2 ? lobbyB(p) : classicB(p)).join('');
+    const oldB = p => `<p class="note">Game ${esc(p.presence.g.code)} was hosted from another version of this page. Reload the page to play together (your friend may need to reload too).</p><button class="ghost" data-reload="1">Reload the page</button>`;
+    const list = games.map(p => !sameBuild(p.presence.g) ? oldB(p) : p.presence.g.v === 2 ? lobbyB(p) : classicB(p)).join('');
     box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}Open games</div>
       <div class="games">${list || `<span class="note">${net.room.link ? 'No open games in this room yet. Ask your friend to host a game and send you the link.' : 'No open games yet. Ask your friend to click <b>Host a game</b> on this page.'}</span>`}</div>
       <p class="note">You lead the ${esc(FACTIONS[prefFaction].name)} (change it under Your army).</p>
       <div class="row"><button class="ghost" id="mpCancel">Cancel</button></div>`;
+    box.querySelectorAll('[data-reload]').forEach(b => b.onclick = () => location.reload());
     box.querySelectorAll('[data-code]').forEach(b => b.onclick = () => b.dataset.slot != null ? joinLobby(b.dataset.code, b.dataset.peer, Number(b.dataset.slot)) : joinGame(b.dataset.code, b.dataset.peer, b.dataset.side));
   }
   const c = document.getElementById('mpCancel');
@@ -4073,7 +4117,7 @@ function specFrom(A, a) {   // a packed spec for army A, or its default when mis
   const st = Array.isArray(a[4]) ? { k: String(a[4][0]), u: a[4][1], s: a[4][2] } : undefined;
   return validateSpec(A, { faction: A.faction, f: a[1], c, pos, st });
 }
-const hostNG = extra => ({ v: 2, code: net.code, role: 'host', kind: KIND, map: LINEUP.map, ru: packRules(), sl: packSlots(LINEUP.sl), ph: net.ph,
+const hostNG = extra => ({ v: 2, code: net.code, role: 'host', kind: KIND, map: LINEUP.map, ru: packRules(), sl: packSlots(LINEUP.sl), ph: net.ph, ...buildV(),
   open: net.ph === 'lobby' ? 1 : 0, n: net.round, sw: LINEUP.sw || 0, re: net.wantRe ? net.round : 0, ...(net.startPending && net.startData ? { start: net.startData } : {}), ...extra });
 const guestNG = extra => ({ v: 2, code: net.code, role: 'guest', slot: net.slot, fac: prefFaction, o: [...net.orders.values()], ab: net.abReq || 0,
   started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.cdReq ? { cd: net.cdReq } : {}), ...(net.readyArmy && net.state === 'setup' ? { ready: 1, army: net.readyArmy } : {}), ...extra });
@@ -4297,12 +4341,23 @@ document.getElementById('mp').addEventListener('click', e => {
   note.textContent = room.link ? 'Online play: host a game and send your friends the link.' : 'Online play: one of you hosts, the other joins. You both need this page open.';
   document.getElementById('hostBtn').classList.remove('hidden');
   document.getElementById('joinBtn').classList.remove('hidden');
-  room.onPeers(onPeersChange, () => {
+  // the room is gone for good (the website's room has already tried to reconnect for 10 s); why: 'today' when the free
+  // daily allowance is used up, 'full' for a room of 12, otherwise nothing (the artifact host gives no reason)
+  room.onPeers(onPeersChange, why => {
+    const st = net.state;
     net.room = null;
     document.getElementById('hostBtn').classList.add('hidden');
     document.getElementById('joinBtn').classList.add('hidden');
-    note.textContent = 'Online play is not available right now.';
-    if (net.state === 'playing') { if (!net.v2) foeLeft(); else if (net.role === 'guest') hostGoneN(); else { for (const A of ARMIES) if (A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; } net.state = 'idle'; mode = 'solo'; } }
+    const text = why === 'today' ? 'Online play is full for today. It is back after midnight UTC.' : why === 'full' ? 'That game room is full: twelve people are in it already.' : 'Online play is not available right now.';
+    if (st === 'playing' && net.role === 'guest') {
+      net.state = 'idle';
+      if (!over) { over = true; showEnd(false, 'Connection lost', 'Your connection to the game was lost.'); } else renderEnd();
+    } else if (st === 'playing') {
+      if (!net.v2) foeLeft();
+      else { for (const A of ARMIES) if (A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; } net.state = 'idle'; mode = 'solo'; if (!over) banner('Your connection was lost. The computer takes over your friends\' armies.'); }
+    } else if (st === 'setup') backToMenu();
+    else if (st !== 'idle') { net.state = 'idle'; renderMp(); }
+    note.textContent = text;
   });
   if (room.link && room.link.includes('#')) showJoinList();   // opened from an invite link: straight to that room's games
 })();

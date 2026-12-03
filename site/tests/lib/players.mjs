@@ -25,8 +25,8 @@ export async function shimPage(siteUrl, hash = '') {
 }
 
 // With ack, it connects with ?ack=1 and tells the relay how much it has read every 8 KB, as the stand-in does (step 3.5).
-export function rawPlayer(wsUrl, room, { peer, origin, ack } = {}) {
-  const q = [peer ? 'peer=' + peer : '', ack ? 'ack=1' : ''].filter(Boolean).join('&');
+export function rawPlayer(wsUrl, room, { peer, key, origin, ack } = {}) {
+  const q = [peer ? 'peer=' + peer : '', key ? 'key=' + key : '', ack ? 'ack=1' : ''].filter(Boolean).join('&');
   const url = wsUrl + '/room/' + room + (q ? '?' + q : '');
   const ws = origin ? new WebSocket(url, { headers: { Origin: origin } }) : new WebSocket(url);
   const p = { ws, id: null, got: [], closed: null, refused: 0, open: false };

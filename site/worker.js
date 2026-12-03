@@ -16,6 +16,13 @@
 // noted (on its connection, so a hibernating room keeps the note) and, once it has read enough, each one's whole current
 // presence goes to it at once as `{t:'s', peer, presence}`. A slow page so gets the newest snapshot, never a queue of
 // old ones, and the others notice nothing. Presence is state, not a stream of events, so nothing that matters is lost.
+// Drop-outs (step 3.7): a page names its peer id and a secret key (?peer=&key=). A connection that ends abnormally (not
+// a normal close or the page going away), or brings nothing for 15 s (pages ping every 5 s), keeps its place and presence
+// for 10 s before the others are told it left; a page coming back with the same id and key in that time takes it up
+// again, and so does one whose old connection the relay still thinks open. A page sends its whole presence on every
+// connect (`all`), passed on as `{t:'s'}`, so a relay that restarted and forgot everything is filled in again.
+// Daily allowance (step 3.9): when Cloudflare refuses the room because the free allowance is used up (or the setting
+// PRETEND_FULL is "1", for tests), the page's connection is closed with 4002 so it can say so; a full room closes with 4001.
 // Limits: 12 connections a room (the 13th is closed with 4001), a whole presence of 4,096 bytes (a larger patch is
 // refused with `{t:'refused'}` and the connection stays: the artifact host refuses such a write too), a message of
 // 8,192 bytes (closed with 1009), 30 messages a second on average with bursts to 60 (closed with 4003), and connections
@@ -23,7 +30,7 @@
 // is let in, since it could send any Origin it liked).
 import { DurableObject } from 'cloudflare:workers';
 
-export const LIMITS = { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768 };
+export const LIMITS = { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 };
 const ROOM_ID = /^\/room\/([A-Za-z0-9]{4,16})$/;
 
 export default {
@@ -34,9 +41,23 @@ export default {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('A room is reached with a WebSocket', { status: 426 });
     const origin = request.headers.get('Origin');
     if (origin && new URL(origin).host !== url.host) return new Response('Forbidden', { status: 403 });
-    return env.ROOMS.getByName(m[1].toUpperCase()).fetch(request);
+    if (env.PRETEND_FULL === '1') return refuse(4002, 'full today');
+    try {
+      return await env.ROOMS.getByName(m[1].toUpperCase()).fetch(request);
+    } catch (e) {
+      // the free plan's daily allowance used up: Durable Objects fail until midnight UTC
+      return refuse(/exceeded|limit|quota|allowance/i.test(String(e && e.message)) ? 4002 : 1011, 'room unavailable');
+    }
   },
 };
+
+// a WebSocket answered and closed at once, so the page learns why (a refused handshake tells a browser nothing)
+function refuse(code, reason) {
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.close(code, reason);
+  return new Response(null, { status: 101, webSocket: client });
+}
 
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -45,6 +66,9 @@ export class Room extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     this.rate = new Map();   // ws -> { tokens, t }; forgotten on hibernation, which only resets the count
     this.unread = new Map(); // ws -> characters sent to a page with ?ack=1 that it has not yet said it read; forgotten on hibernation (counts from 0 again)
+    this.gone = new Map();   // peer -> { presence, joined, key, timer }: dropped pages whose place is kept for 10 s (a pending timer keeps the room awake)
+    this.heard = new Map();  // ws -> when it last sent something; the auto-answered pings count too
+    this.checked = 0;
   }
 
   // Everyone in the room, oldest first, from the connections themselves (so it survives hibernation).
@@ -52,7 +76,7 @@ export class Room extends DurableObject {
     const list = [];
     for (const ws of this.ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
-      if (a && ws !== except) list.push({ ws, a });
+      if (a && !a.replaced && ws !== except) list.push({ ws, a });
     }
     return list.sort((x, y) => x.a.joined - y.a.joined);
   }
@@ -63,21 +87,35 @@ export class Room extends DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     const others = this.peers();
-    if (others.length >= LIMITS.peers) {
+    // The page names itself (so it knows its id before the connection opens) with a secret key. Its own id and key take
+    // back a place kept after a drop-out, or one whose old connection still looks open; a malformed or taken id gets a new one.
+    const q = new URL(request.url).searchParams, asked = q.get('peer'), key = /^[0-9a-f]{16}$/.test(q.get('key') || '') ? q.get('key') : null;
+    const well = asked && /^p[0-9a-f]{12}$/.test(asked);
+    const old = well && key ? others.find(o => o.a.peer === asked && o.a.key === key) : null;
+    const kept = well && key && !old && this.gone.get(asked) && this.gone.get(asked).key === key ? this.gone.get(asked) : null;
+    if (others.length - (old ? 1 : 0) + this.gone.size - (kept ? 1 : 0) >= LIMITS.peers) {
       // refused outside hibernation, so the close is queued and reaches the page once it has the connection
       server.accept();
       server.close(4001, 'room full');
       return new Response(null, { status: 101, webSocket: client });
     }
     this.ctx.acceptWebSocket(server);
-    // The page names itself (so it knows its id before the connection opens); a malformed or taken id gets a new one.
-    const asked = new URL(request.url).searchParams.get('peer');
-    const peer = asked && /^p[0-9a-f]{12}$/.test(asked) && !others.some(o => o.a.peer === asked) ? asked : 'p' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-    const me = { peer, joined: Date.now() + Math.random() / 1000, presence: {}, ack: new URL(request.url).searchParams.get('ack') === '1', held: [] };
+    let back = null;
+    if (old) {
+      // the old connection drops out of the room at once, and is closed (4000) if it ever speaks again (a close made here,
+      // from another connection's handshake, never reached the page under the local runtime)
+      back = old.a; old.ws.serializeAttachment({ replaced: true });
+      others.splice(others.indexOf(old), 1);
+    } else if (kept) { back = kept; clearTimeout(kept.timer); this.gone.delete(asked); }
+    const peer = back ? asked : well && !others.some(o => o.a.peer === asked) && !this.gone.has(asked) ? asked : 'p' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    const me = { peer, key, joined: back ? back.joined : Date.now() + Math.random() / 1000, presence: back ? back.presence : {}, ack: q.get('ack') === '1', held: [] };
     server.serializeAttachment(me);
-    this.send(server, { t: 'hello', you: peer, peers: others.map(o => ({ peer: o.a.peer, presence: o.a.presence })).concat([{ peer, presence: {} }]) });
-    const join = JSON.stringify({ t: 'join', peer });
-    for (const o of others) this.send(o.ws, join);
+    this.heard.set(server, Date.now());
+    this.send(server, { t: 'hello', you: peer, peers: others.map(o => ({ peer: o.a.peer, presence: o.a.presence })).concat([{ peer, presence: me.presence }]) });
+    if (!back) {
+      const join = JSON.stringify({ t: 'join', peer });
+      for (const o of others) this.send(o.ws, join);
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -117,34 +155,56 @@ export class Room extends DurableObject {
     if (typeof message !== 'string') return;
     if (message.length > LIMITS.message) { ws.close(1009, 'message too big'); return; }
     if (!this.allowed(ws)) { ws.close(4003, 'too many messages'); return; }
+    const now = Date.now();
+    this.heard.set(ws, now);
+    if (now - this.checked > 2000) { this.checked = now; this.checkSilent(now); }
     if (message.length < 12 && message[0] === 'a') { const n = Number(message.slice(1)); if (n > 0) this.read(ws, n); return; }
     let msg;
     try { msg = JSON.parse(message); } catch { return; }
     if (!msg || msg.t !== 'p' || !msg.patch || typeof msg.patch !== 'object' || Array.isArray(msg.patch)) return;
     const me = ws.deserializeAttachment();
-    if (!me) return;
-    const next = { ...me.presence };
+    if (!me || me.replaced) { if (me) ws.close(4000, 'replaced'); return; }
+    // `all`: the page's whole presence (sent on every connect), replacing what the room held
+    const next = msg.all ? {} : { ...me.presence };
     for (const [k, v] of Object.entries(msg.patch)) { if (v === null || v === undefined) delete next[k]; else next[k] = v; }
     const json = JSON.stringify(next);
     if (new TextEncoder().encode(json).length > LIMITS.presence) { this.send(ws, { t: 'refused', why: 'presence over ' + LIMITS.presence + ' bytes' }); return; }
     me.presence = next;
     ws.serializeAttachment(me);
-    const out = JSON.stringify({ t: 'p', peer: me.peer, patch: msg.patch });
+    const out = JSON.stringify(msg.all ? { t: 's', peer: me.peer, presence: next } : { t: 'p', peer: me.peer, patch: msg.patch });
     for (const o of this.peers(ws)) this.pass(o, me.peer, out);
   }
 
-  leave(ws) {
+  // a page that has sent nothing for 15 s, not even a ping, has lost its line: treated as a drop-out
+  checkSilent(now) {
+    for (const ws of this.ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (!a || a.left || a.replaced) continue;
+      const pinged = this.ctx.getWebSocketAutoResponseTimestamp(ws);
+      const last = Math.max(this.heard.get(ws) || 0, pinged ? pinged.getTime() : 0);
+      if (!last) { this.heard.set(ws, now); continue; }   // the room has just woken: give it time
+      if (now - last > LIMITS.silent) { this.leave(ws, 4901); try { ws.close(4901, 'silent'); } catch { /* already */ } }
+    }
+  }
+
+  // a page's connection ended: told to the others at once after a normal close or the page going away, after 10 s otherwise
+  leave(ws, code) {
     const me = ws.deserializeAttachment();
-    this.rate.delete(ws); this.unread.delete(ws);
+    this.rate.delete(ws); this.unread.delete(ws); this.heard.delete(ws);
     if (!me || me.left) return;
     me.left = true;
     try { ws.serializeAttachment(null); } catch { /* already closed */ }
+    if (me.replaced) return;   // the same page, on a new connection
     const out = JSON.stringify({ t: 'leave', peer: me.peer });
-    for (const o of this.peers(ws)) this.send(o.ws, out);
+    const tell = () => { for (const o of this.peers(ws)) this.send(o.ws, out); };
+    if (code === 1000 || code === 1001 || !me.key) { tell(); return; }
+    const peer = me.peer;
+    this.gone.set(peer, { presence: me.presence, joined: me.joined, key: me.key,
+      timer: setTimeout(() => { if (this.gone.has(peer)) { this.gone.delete(peer); tell(); } }, LIMITS.grace) });
   }
 
   async webSocketClose(ws, code, reason) {
-    this.leave(ws);
+    this.leave(ws, code);
     try {
       if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason); else ws.close();
     } catch { /* already closed */ }
