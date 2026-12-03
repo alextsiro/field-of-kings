@@ -304,7 +304,7 @@
   Right-drag: form a line facing the drag direction<br>
   <kbd>H</kbd> halt &nbsp;·&nbsp; <kbd>Ctrl+A</kbd> select all &nbsp;·&nbsp; double-click: every unit of that kind<br>
   <kbd>Shift</kbd>+<kbd>1</kbd>…<kbd>9</kbd> make a group &nbsp;·&nbsp; <kbd>1</kbd>…<kbd>9</kbd> select it (twice: look at it)<br>
-  <kbd>Space</kbd> pause &nbsp;·&nbsp; <kbd>+</kbd> <kbd>−</kbd> speed (solo only) &nbsp;·&nbsp; <kbd>M</kbd> minimap<br>
+  <kbd>Space</kbd> pause &nbsp;·&nbsp; <kbd>+</kbd> <kbd>−</kbd> speed (solo only) &nbsp;·&nbsp; <kbd>M</kbd> minimap &nbsp;&middot;&nbsp; <kbd>N</kbd> sound<br>
   <kbd>C</kbd> charge &nbsp;·&nbsp; <kbd>R</kbd> run &nbsp;·&nbsp; <kbd>G</kbd> hold ground &nbsp;·&nbsp; <kbd>F</kbd> formation<br>
   <kbd>W A S D</kbd> / arrows / middle-drag: pan &nbsp;·&nbsp; wheel: zoom<br>
   <kbd>Q</kbd> commander's ability (with extras) &nbsp;·&nbsp; <kbd>Alt</kbd>+click: ping for your team (online)
@@ -353,6 +353,10 @@
       <div class="seg" role="group" aria-label="Extras" id="exSeg"><button data-ex="1" aria-pressed="false">Abilities &amp; rally</button><button data-ex="2" aria-pressed="false">Fog of war</button><button data-ex="4" aria-pressed="false">Limited arrows</button></div>
     </div>
     <p class="note" id="exNote" style="margin:-6px 0 14px"></p>
+    <div class="sidepick"><span class="label" style="margin:0">Sound</span>
+      <div class="seg" role="group" aria-label="Sound" id="sndSeg"><button data-snd="1" aria-pressed="true">Battle</button><button data-snd="2" aria-pressed="true">Background</button></div>
+      <span class="note" style="margin:0">N turns it off in battle</span>
+    </div>
     <div class="sidepick" id="hcRow"><span class="label" style="margin:0">Handicap</span>
       <span style="display:inline-flex;gap:8px;align-items:center"><span class="note" style="margin:0">You</span><div class="seg" role="group" aria-label="Your budget" id="hcMeSeg"></div></span>
       <span style="display:inline-flex;gap:8px;align-items:center"><span class="note" style="margin:0">Opponent</span><div class="seg" role="group" aria-label="Your opponent's budget" id="hcFoeSeg"></div></span>
@@ -2753,6 +2757,7 @@ addEventListener('keydown', e => {
   const dg = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
   if (dg && !e.altKey) { e.preventDefault(); if (e.shiftKey || e.ctrlKey || e.metaKey) setGroup(+dg[1]); else recallGroup(+dg[1]); }
   if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMini();
+  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound();
   if (e.key.toLowerCase() === 'h') for (const r of selected) { r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null; r.chargeOrder = false; sendOrder(r); }
   const order = { c: 'charge', r: 'run', g: 'hold', f: 'form', q: 'ability' }[e.key.toLowerCase()];
   if (order && !e.ctrlKey && !e.metaKey && !e.altKey) giveOrder(order);
@@ -2772,6 +2777,7 @@ function giveOrder(kind) {
   const sel = [...selected].filter(r => r.alive && !r.flee && mine(r));
   if (!sel.length) return;
   if (kind === 'charge') {
+    sndCue('charge');
     let n = 0;
     for (const r of sel) {
       const tg = r.target && r.target.alive && !r.target.flee && r.target.team !== r.team ? r.target : enemyAhead(r);
@@ -2810,8 +2816,8 @@ function useMyAbility() {
     if (!h.abReady) return;
     net.abReq = (net.abReq || 0) + 1; h.abReady = false;
     setPresence({ g: net.v2 ? guestNG() : guestG() });
-    popup(h.x, h.y, ABILITIES[h.hero].name + '!', '#f1d48a');
-  } else if (useAbility(h)) tutEvent('ability');
+    popup(h.x, h.y, ABILITIES[h.hero].name + '!', '#f1d48a'); sndCue('ability');
+  } else if (useAbility(h)) { tutEvent('ability'); sndCue('ability'); }
   updateHud();
 }
 
@@ -2931,6 +2937,7 @@ function frame(now) {
   if (slowT > 1.5 && dotZoom < 2.4) { dotZoom += 0.4; slowT = 0; renderAvg = 0; }
   hudT -= real;
   if (hudT <= 0) { updateHud(); hudT = 0.15; }
+  sndFrame(real);
   requestAnimationFrame(frame);
 }
 // The battle and the network for real seconds (at most 0.05), without drawing. A host whose frames come slower than
@@ -4635,6 +4642,295 @@ function resetBattleExtras() {
   tut = null; document.getElementById('tutBox').classList.add('hidden'); document.getElementById('outBox').classList.add('hidden');
 }
 
+// ---------- sound: battle sounds and a background, all made in the browser (no sound files) ----------
+// It only listens: after each drawn frame it reads the battle and never changes it, and it draws its own random numbers,
+// so battles (and Classic's match with classic.html) are untouched. Nothing plays until the first click or key press, as
+// browsers require. pref.snd bits: 1 battle sounds, 2 background (wind, slow chords, a lyre in the menu, drums in battle).
+// Sounds on the field are placed left or right as on screen, louder near the middle and zoomed in; fog of war hides
+// unseen enemies' sounds too. N in battle turns all sound off and on again.
+pref.snd = 3;
+const SND = { ctx: null, regs: null, prev: new Map(), ends: [], clang: 0, cry: 0, cd: '', over: false, seed: 0x5eed1234,
+  chordT: 0, chordI: 0, pluckT: 0, note: 2, beatT: 0, beatI: 0, heat: 0, was: 3 };
+// open fifths, no thirds: D, B flat, C, A
+const BG_CHORDS = [[73.42, 110, 146.83], [58.27, 87.31, 116.54], [65.41, 98, 130.81], [55, 82.41, 110]];
+const BG_LYRE = [293.66, 329.63, 349.23, 392, 440, 523.25, 587.33];
+const BG_BEAT = [1, 0, 0.4, 0, 0.8, 0.3, 0.5, 0];
+function sndR() {
+  let t = SND.seed = (SND.seed + 0x6D2B79F5) | 0;
+  t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+}
+function sndInit() {
+  if (SND.ctx) { if (SND.ctx.state === 'suspended' && pref.snd && !document.hidden) SND.ctx.resume().catch(() => {}); return; }
+  if (!pref.snd) return;
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (typeof AC !== 'function') return;
+  let c;
+  try { c = new AC(); } catch (e) { return; }
+  SND.ctx = c;
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 4; comp.connect(c.destination);
+  SND.master = c.createGain(); SND.master.gain.value = 0.7; SND.master.connect(comp);
+  SND.fx = c.createGain(); SND.fx.connect(SND.master);
+  SND.bg = c.createGain(); SND.bg.connect(SND.master);
+  const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = sndR() * 2 - 1;
+  SND.noise = buf;
+  SND.wind = sndBed(SND.bg, 'lowpass', 380, 0.7, 0.5);
+  SND.roar = sndBed(SND.fx, 'bandpass', 450, 0.8, 0.8);     // the far-off din of the whole battle
+  SND.melee = sndBed(SND.fx, 'bandpass', 2400, 1.2, 1.3);   // close fighting: the scrape and clatter under the hits
+  SND.chordT = SND.pluckT = SND.beatT = c.currentTime + 0.3;
+  sndLevels(true);
+  if (c.state === 'suspended') c.resume().catch(() => {});
+}
+function sndBed(bus, type, f, q, rate) {
+  const c = SND.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+  s.buffer = SND.noise; s.loop = true; s.playbackRate.value = rate;
+  fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = 0;
+  s.connect(fl); fl.connect(g); g.connect(bus); s.start();
+  return { g, f: fl };
+}
+// the two buses follow the menu's choices (quickly, so N answers at once)
+function sndLevels(now) {
+  const c = SND.ctx; if (!c) return;
+  const t = c.currentTime, k = now ? 0.01 : 0.1;
+  SND.fx.gain.setTargetAtTime(pref.snd & 1 ? 1 : 0, t, k);
+  SND.bg.gain.setTargetAtTime(pref.snd & 2 ? 0.8 : 0, t, k);
+}
+function setSnd(v) {
+  pref.snd = v & 3;
+  document.querySelectorAll('#sndSeg button').forEach(b => b.setAttribute('aria-pressed', String(!!(pref.snd & Number(b.dataset.snd)))));
+  if (SND.ctx) {
+    sndLevels();
+    if (!pref.snd) SND.ctx.suspend().catch(() => {});
+    else if (!document.hidden) SND.ctx.resume().catch(() => {});
+  }
+  savePrefs();
+}
+function toggleSound() {
+  if (pref.snd) { SND.was = pref.snd; setSnd(0); } else { setSnd(SND.was || 3); sndInit(); }
+  toast(pref.snd ? 'Sound on' : 'Sound off');
+}
+// where a sound on the field is heard: turned with the view, louder near the middle of the screen and when zoomed in
+function sndAt(x, y) {
+  const [sx, sy] = toScreen(x, y);
+  const d = Math.hypot((sx - W / 2) / (W || 1), (sy - H / 2) / (H || 1));
+  const vol = clamp(1.25 - d * 1.3, 0, 1) * clamp(0.3 + cam.z * 0.9, 0.3, 1.2);
+  return vol > 0.03 ? { pan: clamp((sx - W / 2) / (W / 2 || 1), -1, 1) * 0.75, vol } : null;
+}
+// one voice's way out: its own gain, a place left or right, the battle or background bus; at most 32 voices at once
+function sndOut(at, gain, dur, bus) {
+  const c = SND.ctx;
+  const now = c.currentTime;
+  if (SND.ends.length >= 32) SND.ends = SND.ends.filter(e => e > now);
+  if (SND.ends.length >= 32) return null;
+  SND.ends.push(now + dur + 0.2);
+  const g = c.createGain(); g.gain.value = gain * (at ? at.vol : 1);
+  let n = g;
+  if (at && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = at.pan; g.connect(p); n = p; }
+  n.connect(bus || SND.fx);
+  return g;
+}
+function sndEnv(g, t, a, peak, dec) {
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec);
+}
+function sndOsc(type, f, t, dur, to) {
+  const o = SND.ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
+  o.start(t); o.stop(t + dur + 0.05); if (to) o.connect(to); return o;
+}
+function sndNoise(t, dur, to, rate = 1) {
+  const s = SND.ctx.createBufferSource(); s.buffer = SND.noise; s.playbackRate.value = rate;
+  s.start(t, sndR() * 1.5); s.stop(t + dur + 0.05); s.connect(to); return s;
+}
+function sndFilter(type, f, q, to) {
+  const fl = SND.ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; fl.connect(to); return fl;
+}
+function sndGain(to) { const g = SND.ctx.createGain(); g.connect(to); return g; }
+
+// --- the sounds ---
+function sClang(at, k = 1) {   // iron on iron or bronze
+  const c = SND.ctx, t = c.currentTime + sndR() * 0.03, out = sndOut(at, 0.07 * k, 0.5); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.002, 1, 0.15 + sndR() * 0.25);
+  const f = 700 + sndR() * 1500;
+  for (const m of [1, 2.71, 4.93]) sndOsc(m === 1 ? 'triangle' : 'sine', f * m, t, 0.45, e);
+  const nb = sndGain(out); sndEnv(nb, t, 0.001, 1.5, 0.05);
+  sndNoise(t, 0.08, sndFilter('highpass', 3000, 0.7, nb));
+}
+function sThud(at, k = 1, f = 160) {   // a shield or a body struck
+  const c = SND.ctx, t = c.currentTime + sndR() * 0.02, out = sndOut(at, 0.45 * k, 0.4); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.003, 1, 0.22);
+  sndNoise(t, 0.3, sndFilter('lowpass', f * 2.5, 1, e), 0.6);
+  const o = sndOsc('sine', f, t, 0.3, e); o.frequency.exponentialRampToValueAtTime(f * 0.4, t + 0.25);
+}
+function sCry(at, k = 1, dl = 0) {   // a man's shout
+  const c = SND.ctx, t = c.currentTime + dl + sndR() * 0.05, d = 0.25 + sndR() * 0.35, out = sndOut(at, 0.1 * k, d + dl + 0.1); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.04, 1, d);
+  const f = 140 + sndR() * 110;
+  const f1 = sndFilter('bandpass', 600 + sndR() * 250, 5, e), f2 = sndFilter('bandpass', 1100 + sndR() * 300, 6, e);
+  const o = sndOsc('sawtooth', f * 1.2, t, d + 0.1, f1); o.connect(f2);
+  o.frequency.exponentialRampToValueAtTime(f * 0.8, t + d);
+}
+function sVolley(at, k = 1) {   // bowstrings and arrows in the air
+  const c = SND.ctx, t = c.currentTime, out = sndOut(at, 0.22 * k, 0.9); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t + 0.05, 0.1, 1, 0.6);
+  const fl = sndFilter('bandpass', 900, 1.5, e); fl.frequency.setValueAtTime(900, t); fl.frequency.exponentialRampToValueAtTime(3500, t + 0.6);
+  sndNoise(t, 0.8, fl);
+  const s = sndGain(out); sndEnv(s, t, 0.002, 0.6, 0.07); sndOsc('triangle', 200 + sndR() * 90, t, 0.1, s);
+}
+function sGallop(at, k = 1, heavy = false) {   // horses (or chariots) breaking into a charge
+  const c = SND.ctx, out = sndOut(at, 0.4 * k, 1.9); if (!out) return;
+  let t = c.currentTime;
+  for (let i = 0; i < 14; i++) {
+    const e = sndGain(out); sndEnv(e, t, 0.004, 0.4 + 0.6 * Math.min(1, i / 5), 0.07);
+    sndNoise(t, 0.1, sndFilter('lowpass', heavy ? 150 : 260, 1.5, e), 0.5);
+    t += [0.09, 0.09, 0.17][i % 3] * (0.9 + sndR() * 0.2);
+  }
+}
+function sTrumpet(at, k = 1) {   // an elephant
+  const c = SND.ctx, t = c.currentTime, out = sndOut(at, 0.13 * k, 1.3); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.08, 1, 1);
+  const o = sndOsc('sawtooth', 380, t, 1.2, sndFilter('bandpass', 1200, 2, e));
+  o.frequency.linearRampToValueAtTime(820, t + 0.25); o.frequency.linearRampToValueAtTime(620, t + 1.1);
+  const v = sndOsc('sine', 18, t, 1.2, null), vg = c.createGain(); vg.gain.value = 25; v.connect(vg); vg.connect(o.frequency);
+}
+function sHorn(notes, k = 1) {   // a horn call: [frequency, start, length] per note
+  const c = SND.ctx, t0 = c.currentTime + 0.02, end = Math.max(...notes.map(n => n[1] + n[2]));
+  const out = sndOut(null, 0.09 * k, end + 0.3); if (!out) return;
+  for (const [f, at, d] of notes) {
+    const t = t0 + at, e = sndGain(out), fl = sndFilter('lowpass', f * 2, 1, e);
+    e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(1, t + 0.06);
+    e.gain.setValueAtTime(1, t + d * 0.7); e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    fl.frequency.setValueAtTime(f * 1.2, t); fl.frequency.exponentialRampToValueAtTime(f * 4, t + 0.12); fl.frequency.exponentialRampToValueAtTime(f * 2.5, t + d);
+    sndOsc('sawtooth', f, t, d, fl); sndOsc('sawtooth', f * 1.004, t, d, fl);
+  }
+}
+function sDrum(k = 1, f = 90, bus = null, when = 0) {   // a frame drum
+  const c = SND.ctx, t = Math.max(c.currentTime, when), out = sndOut(null, 0.55 * k, t - c.currentTime + 0.6, bus); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.003, 1, 0.45);
+  const o = sndOsc('sine', f * 1.6, t, 0.5, e); o.frequency.exponentialRampToValueAtTime(f, t + 0.06);
+  const n = sndGain(out); sndEnv(n, t, 0.001, 0.3, 0.05); sndNoise(t, 0.06, sndFilter('lowpass', 1200, 0.7, n));
+}
+function sPluck(f, when, k = 1) {   // a lyre string
+  const c = SND.ctx, out = sndOut(null, 0.06 * k, when - c.currentTime + 2.6, SND.bg); if (!out) return;
+  const e = sndGain(out); sndEnv(e, when, 0.004, 1, 2.4);
+  const fl = sndFilter('lowpass', f * 3, 0.5, e); fl.frequency.setValueAtTime(f * 6, when); fl.frequency.exponentialRampToValueAtTime(f * 1.5, when + 1.5);
+  sndOsc('triangle', f, when, 2.5, fl); sndOsc('sawtooth', f * 2.003, when, 1, fl);
+}
+function sChord(fs, when, dur, k = 1) {   // a slow swell of open fifths
+  const c = SND.ctx, out = sndOut(null, 0.03 * k, when - c.currentTime + dur + 0.2, SND.bg); if (!out) return;
+  const e = sndGain(out);
+  e.gain.setValueAtTime(0.0001, when); e.gain.exponentialRampToValueAtTime(1, when + dur * 0.35);
+  e.gain.setValueAtTime(1, when + dur * 0.6); e.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+  const fl = sndFilter('lowpass', 700, 0.6, e);
+  for (const f of fs) { sndOsc('sawtooth', f, when, dur, fl); sndOsc('sawtooth', f * 1.006, when, dur, fl); }
+}
+function sTick() {   // a button
+  const c = SND.ctx, t = c.currentTime, out = sndOut(null, 0.05, 0.1); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.002, 1, 0.05); sndOsc('triangle', 1250, t, 0.08, e);
+}
+// sounds asked for by the player's own actions
+function sndCue(what) {
+  if (!SND.ctx || SND.ctx.state !== 'running' || !(pref.snd & 1)) return;
+  if (what === 'charge') sHorn([[220, 0, 0.22], [293.66, 0.2, 0.55]], 0.8);
+  else if (what === 'ability') sHorn([[293.66, 0, 0.3], [369.99, 0.25, 0.3], [440, 0.5, 0.9]], 0.9);
+}
+
+// after every drawn frame: what happened since the last one, and the background
+function sndFrame(real) {
+  const c = SND.ctx; if (!c || c.state !== 'running') return;
+  const t = c.currentTime, fx = !!(pref.snd & 1) && !paused, bgOn = !!(pref.snd & 2), battle = started && !deploying;
+  if (SND.regs !== regs) { SND.regs = regs; SND.prev.clear(); SND.over = battle && over; }
+  // the count before the battle on a drum, and a horn at "Fight!"
+  const cd = battle && !over ? (countdown > 0 ? String(Math.ceil(countdown)) : fightT > 0 ? 'F' : '') : '';
+  if (cd !== SND.cd) { if (fx && cd === 'F') sHorn([[146.83, 0, 0.5], [220, 0.45, 1.2]], 1.2); else if (fx && cd) sDrum(1, 80); SND.cd = cd; }
+  // the end: a call for a win, a falling one for a loss
+  if (battle && over && !SND.over && fx) {
+    const win = winner === myTeam(), draw = winner === -1;
+    sHorn(win ? [[220, 0, 0.3], [277.18, 0.3, 0.3], [329.63, 0.6, 0.3], [440, 0.9, 1.5]]
+      : draw ? [[220, 0, 0.8], [220, 0.9, 1.2]] : [[220, 0, 0.6], [196, 0.6, 0.6], [146.83, 1.2, 1.8]], 1.1);
+  }
+  SND.over = battle && over;
+  SND.cry -= real;
+  const near = [];
+  let heat = 0;
+  if (battle) for (const r of regs) {
+    if (r.ghost) continue;
+    const eng = r.alive && !r.flee && !!((r.engaged && r.engaged.length) || r.engFlag);
+    const ch = r.charge > 0, co = !!r.chargeOrder, sh = r.shots || 0, fl = !!r.flee;
+    let p = SND.prev.get(r);
+    if (!p) { SND.prev.set(r, { n: r.n, eng, ch, co, fl, sh, cT: -9, eT: -9 }); continue; }
+    if (eng) heat += Math.min(r.n, r.t.cols * 2);
+    const at = fx && !over && !r.wait && seen(r) ? sndAt(r.x, r.y) : null;
+    if (at) {
+      if (eng) near.push({ r, at });
+      if (ch && !p.ch) { p.eT = t; sThud(at, 1.2, r.t.cav ? 120 : 170); sClang(at, 1.4); sClang(at, 1); if (r.t.terror) sTrumpet(at); }   // a charge strikes home
+      else if (eng && !p.eng && t - p.eT > 3) { p.eT = t; sThud(at, 0.6); }   // lines meet (contact comes and goes, so once in 3 s)
+      if (co && !p.co && r.alive && !fl && t - p.cT > 4) {
+        p.cT = t;
+        if (r.t.terror) sTrumpet(at);
+        else if (r.t.cav || r.t.chariot) sGallop(at, 1, !!r.t.chariot);
+        else for (let i = 0; i < 4; i++) sCry(at, 0.8, i * 0.07);
+      }
+      if (sh > p.sh) sVolley(at, Math.min(1.3, 0.5 + r.n / 60));
+      if (r.n < p.n && SND.cry <= 0) { sCry(at, 0.9); SND.cry = 0.18 + sndR() * 0.25; }
+      if (fl && !p.fl && r.alive) for (let i = 0; i < 3; i++) sCry(at, 0.7, i * 0.12);
+    }
+    if (fx && !over && r.hero && fl && !p.fl) sHorn([[196, 0, 0.7], [146.83, 0.6, 1.6]], 0.9);   // a commander leaves the field
+    p.n = r.n; p.eng = eng; p.ch = ch; p.co = co; p.fl = fl; p.sh = sh;
+  }
+  // fighting within earshot: hits at a rate that grows with the men fighting there
+  let vis = 0;
+  for (const q of near) vis += Math.min(q.r.n, 40) * q.at.vol;
+  if (near.length) {
+    SND.clang += real * Math.min(14, vis / 10);
+    while (SND.clang >= 1) {
+      SND.clang--;
+      const q = near[Math.floor(sndR() * near.length)];
+      if (sndR() < 0.7) sClang(q.at, 0.6 + sndR() * 0.6); else sThud(q.at, 0.35, 140 + sndR() * 80);
+    }
+  } else SND.clang = 0;
+  SND.melee.g.gain.setTargetAtTime(fx ? clamp(vis / 150, 0, 1) * 0.12 : 0, t, 0.3);
+  SND.roar.g.gain.setTargetAtTime(fx && battle && !over ? clamp(heat / 300, 0, 1) * 0.1 : 0, t, 0.8);
+  SND.heat += (clamp(heat / 250, 0, 1) - SND.heat) * Math.min(1, real * 0.5);
+  // the background: wind always; slow chords; a lyre in the menu and after the battle, drums while it is fought
+  SND.wind.g.gain.setTargetAtTime(bgOn ? (battle ? 0.06 : 0.035) : 0, t, 1);
+  SND.wind.f.frequency.setTargetAtTime(300 + 180 * Math.sin(t * 0.21) + 90 * Math.sin(t * 0.53), t, 0.5);
+  if (!bgOn) { SND.chordT = SND.pluckT = SND.beatT = t + 0.1; return; }
+  if (SND.chordT < t + 0.2) {
+    const when = Math.max(t, SND.chordT);
+    sChord(BG_CHORDS[SND.chordI++ % BG_CHORDS.length], when, 10, battle && !over ? 0.6 : 1);
+    SND.chordT = when + 8;
+  }
+  if (!battle || over) {
+    if (SND.pluckT < t + 0.2) {
+      const when = Math.max(t, SND.pluckT);
+      SND.note = clamp(SND.note + Math.round((sndR() - 0.5) * 4), 0, BG_LYRE.length - 1);
+      sPluck(BG_LYRE[SND.note], when);
+      SND.pluckT = when + [0.45, 0.9, 0.9, 1.35, 1.8][Math.floor(sndR() * 5)];
+    }
+    SND.beatT = t + 0.1;
+  } else {
+    if (!paused) while (SND.beatT < t + 0.15) {
+      const when = Math.max(t, SND.beatT), acc = BG_BEAT[SND.beatI++ % 8] * (0.35 + 0.65 * SND.heat);
+      if (acc > 0) sDrum(acc * 0.5, SND.beatI % 8 === 1 ? 62 : 78, SND.bg, when);
+      SND.beatT = when + 30 / (66 + 48 * SND.heat);
+    }
+    else SND.beatT = t + 0.1;
+    SND.pluckT = t + 0.1;
+  }
+}
+for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, sndInit, { capture: true });
+document.addEventListener('visibilitychange', () => {
+  const c = SND.ctx; if (!c) return;
+  if (document.hidden) c.suspend().catch(() => {}); else if (pref.snd) c.resume().catch(() => {});
+});
+document.addEventListener('click', e => {
+  if (SND.ctx && SND.ctx.state === 'running' && pref.snd & 1 && e.target && e.target.closest && e.target.closest('button')) sTick();
+}, true);
+document.getElementById('sndSeg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-snd]'); if (!b) return;
+  setSnd(pref.snd ^ Number(b.dataset.snd)); sndInit();
+});
+
 // ---------- remembered menu choices (best effort: the published page may block storage, and then the menu starts as always) ----------
 const PREF_KEY = 'gaugamela.prefs';
 let prefsLoaded = false;
@@ -4642,7 +4938,7 @@ function savePrefs() {
   if (!prefsLoaded) return;
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
-      obj: pref.obj, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, mm: showMini }));
+      obj: pref.obj, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, mm: showMini, snd: pref.snd }));
   } catch (e) { /* storage blocked or full: nothing to do */ }
 }
 // read the saved choices into the menu's variables; returns the saved mode, or null
@@ -4662,11 +4958,13 @@ function loadPrefs() {
   if (bits(d.xc)) pref.xc = d.xc;
   if (bits(d.xn)) pref.xn = d.xn;
   if (typeof d.mm === 'boolean') showMini = d.mm;
+  if (Number.isInteger(d.snd) && d.snd >= 0 && d.snd <= 3) pref.snd = d.snd;
   return KINDS[d.kind] ? d.kind : null;
 }
 const savedKind = loadPrefs();
 resize(); fitCam(); setPrefMap(prefMap); setLevel(level); renderNations(); setupBattle(defaultSpec('mac', prefFaction), defaultSpec('per', prefFoe)); applyKindUI();
 if (savedKind && savedKind !== 'classic') setKind(savedKind);
+setSnd(pref.snd);
 prefsLoaded = true;
 requestAnimationFrame(frame);
 </script>
