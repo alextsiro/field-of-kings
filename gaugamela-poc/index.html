@@ -1491,19 +1491,27 @@ const sightCan = (w, e) => { const d = Math.hypot(e.x - w.x, e.y - w.y); return 
 // What this page shows (every 0.25 s of real time, on every page, friends' too). An enemy that drops out of sight leaves
 // its flag where it was last seen (e.lost, battle time), fading over 10 s. The fog itself is drawn from a small picture
 // of the field (one pixel to 16 map units), dark outside your team's sight; hills that hide an enemy are not drawn.
-let fogCvs = null, fogOn = false;
+// The fog lifts for everyone (the computer too) after three minutes of battle; a page whose own army is out of the
+// battle, or whose battle is over, sees the whole field from then on (fogViewOn, set here every 0.25 s).
+const FOG_LIFT = 180;
+const fogLive = () => ex(EX.fog) && !(time >= FOG_LIFT);   // the battle's fog: the computer's sight and every page's
+const myArmyOut = () => started && !deploying && !!regs && !regs.some(r => r.army === myArmy && r.alive && !r.flee);
+let fogCvs = null, fogOn = false, fogViewOn = false, fogLiftSaid = false;
 function updateFog() {
   if (!regs) return;
+  fogViewOn = fogLive() && !over && !myArmyOut();
+  if (ex(EX.fog) && started && !over && time >= FOG_LIFT && !fogLiftSaid) { fogLiftSaid = true; banner('The fog lifts: the whole field is in view.'); }
+  if (!started || !(time >= FOG_LIFT)) fogLiftSaid = false;
   const me = myTeam(), eyes = regs.filter(r => r.alive && !r.flee && !r.wait && !r.ghost && r.team === me);
   for (const e of regs) {
-    if (!ex(EX.fog) || e.team === me) { e.vis = true; e.lost = null; continue; }
+    if (!fogViewOn || e.team === me) { e.vis = true; e.lost = null; continue; }
     let v = false;
     for (const w of eyes) if (sightCan(w, e)) { v = true; break; }
     if (e.vis === true && !v && e.alive && !e.wait) e.lost = { x: e.x, y: e.y, t: time };
     else if (v) e.lost = null;
     e.vis = v;
   }
-  fogOn = ex(EX.fog) && regs.length > 0;
+  fogOn = fogViewOn && regs.length > 0;
   if (!fogOn) return;
   const S = 16, w = Math.ceil(WORLD.w / S), h = Math.ceil(WORLD.h / S);
   if (!fogCvs) fogCvs = document.createElement('canvas');
@@ -1520,7 +1528,7 @@ function updateFog() {
   }
   g.globalCompositeOperation = 'source-over';
 }
-const fogShown = () => fogOn && fogCvs && ex(EX.fog) && (started || deploying);
+const fogShown = () => fogOn && fogCvs && fogViewOn && (started || deploying);
 
 // The computer's fog (step 5 of the fog review). Kept by the battle itself every half second of battle time, so it is the
 // same on every replay and only the page running the battle needs it: o.seenBy = bits of the teams that see unit o.
@@ -1559,17 +1567,17 @@ function updateSight() {
   }
 }
 function sees(team, o) {
-  if (!ex(EX.fog) || o.team === team) return true;
+  if (!fogLive() || o.team === team) return true;
   if (mode === 'guest') return team !== myTeam() || seen(o);   // a friend's page does not run the battle: it has its own view
   return o.seenBy === undefined || !!(o.seenBy & (1 << team));
 }
 function scout(r) {
-  if (!ex(EX.fog) || !fogMem || !fogMem[r.team]) return;
+  if (!fogLive() || !fogMem || !fogMem[r.team]) return;
   let best = null, bd = 1e9;
   for (const p of fogMem[r.team].values()) { const d = Math.hypot(p.x - r.x, p.y - r.y); if (d < bd) { bd = d; best = p; } }
   if (best) { r.target = null; r.tx = clamp(best.x, 60, WORLD.w - 60); r.ty = clamp(best.y, 60, WORLD.h - 60); r.tfacing = null; }
 }
-const seen = r => !ex(EX.fog) || r.team === myTeam() || r.vis !== false;
+const seen = r => !fogViewOn || r.team === myTeam() || r.vis !== false;
 
 // ---------- geometry ----------
 function obbGap(A, B) {
@@ -1891,7 +1899,7 @@ function aiThink(r) {
 // ---------- update ----------
 function update(dt) {
   time += dt;
-  if (ex(EX.fog)) { sightT -= dt; if (sightT <= 0 || sightRegs !== regs) { sightT = 0.5; updateSight(); } }
+  if (fogLive()) { sightT -= dt; if (sightT <= 0 || sightRegs !== regs) { sightT = 0.5; updateSight(); } }
   for (const r of regs) if (r.wait && r.alive && time >= r.wait) flankArrive(r);   // stratagem: a flank march arrives
   const live = regs.filter(r => r.alive && !r.wait);
   for (const r of live) { r.engaged.length = 0; }
@@ -2528,7 +2536,7 @@ function render() {
   const hovered = regAt(hx, hy, seen, 10 / z);
   const bs = clamp(z / 0.9, 0.6, 1), FW = Math.round(30 * bs), FH = Math.round(24 * bs), IC = Math.round(19 * bs);
   // fog of war: where an enemy was last seen, its flag (dashed edge) fading over ten seconds of battle
-  if (ex(EX.fog)) for (const r of regs) {
+  if (fogViewOn) for (const r of regs) {
     if (!r.lost || !r.alive || r.wait || seen(r)) continue;
     const age = time - r.lost.t;
     if (age < 0 || age > 10) continue;
@@ -3237,7 +3245,7 @@ function renderRulesPrefs() {
     : KIND === 'ffa' ? 'Off: the last army that has not fled wins, with no clock.' : 'Off: rout the enemy to win, with no clock.';
   const notes = [];
   if (x & EX.ab) notes.push('each King has an ability (key Q), and a routing unit that reaches its commander can rally once');
-  if (x & EX.fog) notes.push('enemies far from your troops are hidden, and the computer sees only what its own troops see (between friends this is on trust: every page still receives every position)');
+  if (x & EX.fog) notes.push('enemies far from your troops are hidden until the fog lifts at 3 minutes, and the computer sees only what its own troops see; once your army is out you see the whole field (between friends this is on trust: every page still receives every position)');
   if (x & EX.ammo) notes.push(`missile units carry ${AMMO} volleys`);
   document.getElementById('exNote').textContent = notes.length ? 'On: ' + notes.join('; ') + '.' : 'No extras: the battle plays as in Classic.';
 }
@@ -4533,7 +4541,7 @@ function drawMini() {
     if (r.hero && !r.flee) { mctx.strokeStyle = '#f5d27a'; mctx.lineWidth = k; mctx.strokeRect(x - d / 2, y - d / 2, d, d); }
     else if (selected.has(r)) { mctx.strokeStyle = '#fff3d0'; mctx.lineWidth = k; mctx.strokeRect(x - d / 2, y - d / 2, d, d); }
   }
-  if (ex(EX.fog)) for (const r of regs) {   // where hidden enemies were last seen: a fading outline
+  if (fogViewOn) for (const r of regs) {   // where hidden enemies were last seen: a fading outline
     if (!r.lost || !r.alive || r.wait || seen(r) || time - r.lost.t > 10) continue;
     const [x, y] = V(r.lost.x, r.lost.y), d = 4 * k;
     mctx.globalAlpha = Math.max(0, 0.8 * (1 - (time - r.lost.t) / 10)); mctx.strokeStyle = armyPal(r).bar; mctx.lineWidth = k;
