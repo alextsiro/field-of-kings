@@ -1,6 +1,6 @@
 // Things that go wrong in real play (group T5, and T4.5), on the website's own stack: real game pages, the relay under
 // `wrangler dev`, a test build with the bad-connection settings (TT3: delays, `__net.stall(ms)`, `__net.drop(ms)`).
-//   node tests/trouble.mjs [drops] [limits] [hidden] [--hide=60] [--friend-hide=30] [--sleep=60]
+//   node tests/trouble.mjs [drops] [limits] [slow] [hidden] [--hide=60] [--friend-hide=30] [--sleep=60] [--slow=20]
 // - drops (window-less Chromium, 2 v 2 of four people, good connection):
 //     T4.5 orders given during a stall; T5.3 a friend's line drops for 5 s; T5.5 the host's for 5 s; T5.4 a friend's
 //     for 15 s; T5.10 a friend's computer sleeps (the page's scripts paused) for a minute; T5.5 the host's line drops for 15 s.
@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const a = args.find(x => x.startsWith('--' + k + '=')); return a ? Number(a.slice(k.length + 3)) : d; };
 const which = args.filter(a => !a.startsWith('--'));
 const want = s => !which.length || which.includes(s);
-const HIDE = opt('hide', 60), FRIEND_HIDE = opt('friend-hide', 30), SLEEP = opt('sleep', 60);
+const HIDE = opt('hide', 60), FRIEND_HIDE = opt('friend-hide', 30), SLEEP = opt('sleep', 60), SLOW = opt('slow', 20);
 const NET = 'delay:20';
 const out = { scenarios: {} };
 let failed = 0;
@@ -336,6 +336,46 @@ async function hidden() {
   } finally { await edge.close(); }
 }
 
+// ---------- slow host (T3.2, step 3.2) ----------
+// Chromium's processor throttle on the host's page only; the friend's battle clock against real time.
+async function slow() {
+  const S = 'slow';
+  console.log(`\n${S}: Classic duel; the host's processor slowed 6 and 20 times, ${SLOW} s each`);
+  // no test lane here: it runs on the page's own timers, which the throttle slows too (a real socket sends off the page)
+  const host = await open(browser, relay.url + '/', () => { const W = WebSocket; window.__closes = []; window.WebSocket = function (u, p) { const w = new W(u, p); w.addEventListener('close', e => window.__closes.push([Math.round(performance.now()), e.code, e.reason])); return w; }; window.WebSocket.prototype = W.prototype; Object.assign(window.WebSocket, { OPEN: 1, CLOSED: 3, CONNECTING: 0, CLOSING: 2 }); });
+  await host.click('#modeSeg button[data-kind="classic"]');
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const friend = await open(browser, relay.url + '/#' + roomOf(link));
+  await waitFor(friend, () => !!document.querySelector('#mp [data-code]'), null, 10000);
+  await friend.click('#mp [data-code]');
+  const both = await Promise.all([toBattle(host), toBattle(friend)]);
+  await Promise.all([host, friend].map(p => waitFor(p, () => countdown === 0)));
+  if (!both.every(Boolean)) { check(S, 'setup', false, 'both pages start the battle'); await closeAll([host, friend]); return; }
+  await E(host, () => { const o = sendSnap; window.__sent = 0; window.__bl = 0; sendSnap = function () { window.__sent++; return o.apply(this, arguments); }; setInterval(() => { window.__bl = Math.max(window.__bl, net.room && net.room.backlog || 0); }, 50); });
+  const cdp = await host.context().newCDPSession(host);
+  const res = {};
+  for (const rate of [6, 20]) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+    await sleep(2000);
+    const a = await E(friend, () => net.hT), h0 = await E(host, () => { window.__bl = 0; return { t: time, f: window.__stats.frames || 0, n: window.__sent }; }), t0 = Date.now();
+    await sleep(SLOW * 1000);
+    const b = await E(friend, () => net.hT), h1 = await E(host, () => ({ t: time, f: window.__stats.frames || 0, over, n: window.__sent, bl: window.__bl }));
+    const s = (Date.now() - t0) / 1000;
+    res[rate] = { rate: (b - a) / s, hostRate: (h1.t - h0.t) / s, fps: (h1.f - h0.f) / s, over: h1.over, sentPerS: (h1.n - h0.n) / s, maxBacklog: h1.bl };
+  }
+  // a page this busy may not answer the first time
+  for (let k = 0; k < 5; k++) { try { await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 }); break; } catch (e) { await sleep(1000); } }
+  res.closes = await E(host, () => window.__closes);
+  // the plan's target is 6 times slower; 20 times (2 or 3 frames a second) is reported, not required
+  const ok = r => r.over || r.rate > 0.95;
+  check(S, 'T3.2', ok(res[6]),
+    `host 6 times slower: ${r1(res[6].fps)} frames a second, the friend's battle at ${r1(res[6].rate * 100)}% of true speed; 20 times slower: ${r1(res[20].fps)} frames a second, ${r1(res[20].rate * 100)}% (target: true speed at 6 times; 20 times only reported)`, res);
+  const errs = [host, friend].flatMap((p, i) => p.errors.map(e => `page ${i}: ${e}`));
+  check(S, 'errors', errs.length === 0, `no script errors (${errs.length})`, errs.length ? errs.slice(0, 5) : undefined);
+  await closeAll([host, friend]);
+}
+
 async function main() {
   build({ test: true });
   relay = await startRelay(8796);
@@ -343,6 +383,7 @@ async function main() {
   try {
     if (want('drops')) await drops();
     if (want('limits')) await limits();
+    if (want('slow')) await slow();
     if (want('hidden')) await hidden();
   } catch (e) {
     console.log('FAIL  run stopped: ' + (e && e.stack || e)); failed++;

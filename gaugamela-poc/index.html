@@ -2902,6 +2902,7 @@ let started = false, last = performance.now(), hudT = 0, animClock = 0, countdow
 // zoom below which soldiers are drawn as dots; raised automatically if drawing figures makes frames slow
 let dotZoom = 0.8, renderAvg = 0, slowT = 0, fogT = 0, pings = [];
 function frame(now) {
+  if (now < last) now = last;   // the host's timer (hiddenTicker) may already have stepped past this frame's start
   const gap = now - last;
   const real = Math.min(0.05, (now - last) / 1000); last = now;
   fogT -= real; if (fogT <= 0 && (started || deploying)) { fogT = 0.25; updateFog(); }

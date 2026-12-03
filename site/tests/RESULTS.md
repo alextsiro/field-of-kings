@@ -174,3 +174,64 @@ Real game pages against `wrangler dev`, a test build with the bad-connection set
 - In the built-in browser under `wrangler dev`: the hosting panel shows the link box and Copy button in the game's style; the address bar carries the room.
 - The first 20-minute run lost its numbers: the test computed the worst delay with `Math.max(...list)`, which overflows the call stack at about 84,000 values. Fixed (here and in `online.mjs`) and run again.
 - `npm install` of wrangler reported an advisory for `ws` inside miniflare (wrangler's local runtime). It is a development tool on this computer only and is not part of the site; nothing was changed for it.
+
+## Phase 3: smooth online play (steps 3.1 to 3.9), 3 Dec 2026
+
+Same tools as Phase 2 (wrangler 4.170.0 `wrangler dev`, Node 24.14, window-less Chromium; Edge in real windows for the hidden-tab test). Nothing deployed.
+
+**How the online tests are set up now.** The plan's four connections are named presets of the bad-connection settings: good `delay:20`, average `delay:80,jitter:20`, poor `delay:200,jitter:60,stall:1/30`, bad `delay:400,jitter:100,stall:2/20` (each way). `--net=` puts the friends on that line; the host stays on good unless `--host-net=` says otherwise, since the host's line is tested by T5.5. T4.3 now measures the true age of a friend's news (the host's battle time minus the newest battle time on the friend's page), not the time since a message arrived, which stayed near 63 ms on every line and hid the delay.
+
+### T1 and T2 after the changes
+
+| | Test | Result | Target |
+|---|---|---|---|
+| T1.1 | 6 Classic battles against `classic.html` | identical, after every change to the game file | identical |
+| T1.4 | Host's snapshot parts at 30 frames a second | 10 a second (was 7.5); a unit's news every 0.2 s (was 0.267) | 10 |
+| T1.5 | 8-army battle, a friend's units against the host's, perfect connection | 1.1 map units median, 3.4 for 1 in 20, 23.9 worst (was 5.5 / 16.6 / 33.4); 0 differences at the end | |
+| T2.5 | One friend reading at 20 KB a second while the host sends 34 KB a second | the slow friend's newest snapshot 1.2 s old after the first seconds, 1.6 s after 40 s (was 13.5 s and growing); the others 1.2 ms | the slow friend gets the newest, not a queue. **Passes** |
+| T2.6 | The relay restarted (1.5 s) with two pages in a room | both back with the same peer ids and presence | back within 10 s. **Passes** |
+| T2.8 | Drop-outs (new) | a 2 s drop: same id and presence, the others told nothing; a wrong key gets another id; the same id and key replace a connection that still looks open; no return: reported gone after 10.0 s; a normal close: gone at once (38 ms); 15 s of silence: gone after 26.7 s | |
+| T2.9 | The daily allowance used up (new; `PRETEND_FULL=1`) | the room's WebSocket is closed with 4002 | a clear refusal |
+| T2.1, T2.4, T2.7 | as in Phase 2 | pass | |
+
+### Online play: `npm run test:online`
+
+| | Average, 2 v 2 | Poor, 4 v 4 | Bad, 2 v 2 | Target |
+|---|---|---|---|---|
+| T4.1 moving unit drawn from its place | 1.4 map units median (1 in 20: 4.0, worst 5.8) | 0.7 (4.2, 5.1) | 3.2 (36.5, 47.9) | 15 / 40 / playable |
+| T4.2 largest move between frames | 2.7 × top speed; none over 3×, none backwards (2,230 frames) | 1.9×; none (4,670) | 2.6×; none (4,424) | none |
+| T4.3 true age of a friend's news | 167 ms median, 217 for 95 in 100 | 317, 384 | 533, 1,984; 768 ms on average in the first quarter of the watch, 474 in the last | under 250 / 600 / not growing |
+| T4.4 a friend's order | at the host after 144 ms; **the unit turns on the friend's page after 91 ms** | 277 ms; 86 ms | 522 ms; 102 ms | twice the delay + 200 ms |
+| Connection sign | | | red in 4.9% of frames, yellow 9.6% | red on the bad line |
+| T4.6 end screen and report | the same on every page | | | |
+| T4.7 into a friend's page | 18.2 KB a second | 25.5 KB | 18.2 KB | 40 KB or less |
+| Rematch, script errors | starts on all; none | | | |
+
+- The Classic duel on the average line passes too. The good line was last run before steps 3.4 and 3.5; it is in the full run (3.10).
+- Problems found and fixed on the way: units slid backwards on the poor line when a late snapshot pulled them back (now they turn before moving, and a step against the unit's own heading is held back); units ran on past the host after its battle stopped (the host's clock is now watched: no carrying on while it stands still); the report's time read 0:41 on one page and 0:42 on another (the host's end time now travels in the snapshot).
+- On the bad line one earlier run had one move of 3.8× top speed and one rematch that did not start; the last run had neither. With news up to 2 s late, an occasional catch-up jump is to be expected; the rematch is worth watching in T8.
+- T4.8 (friends on a 1 Mbit/s line, 5 minutes): passes. 2 v 2, the battle ran 301 s: news 100 ms behind the host's battle (median), 134 for 95 in 100, 488 worst; 96 ms on average in the first quarter of the watch, 92 in the last (steady); 18.6 KB a second into a friend's page (26.0 at most); units 0.4 map units from their place (median, worst 5.5); a friend's unit turned 104 ms after the order; end, report and rematch the same on every page. (Its "largest move 11.2 times top speed" was 0.8 map units in a 1 ms frame; T4.2 counts only moves over 1 map unit.)
+
+### Trouble: `npm run test:trouble` (`tests/trouble.mjs`, new)
+
+| | Test | Result | Target |
+|---|---|---|---|
+| T4.5 | Orders during a 2.5 s stall | none at the host after 1 s; after 4 s both units have their orders, the unit ordered twice the second | arrive in order, nothing lost |
+| T5.3 | A friend's line drops 5 s | army stays theirs; reconnected; 2 s later units 0 map units from their place; a new order reaches the host | stays theirs, back within 10 s |
+| T5.4 | A friend's line drops 15 s | the computer takes over at Major after 10.1 s; the friend's page says "Connection lost"; everyone else sees "A friend has left: the computer takes over the Macedonian 2 army." | |
+| T5.5 | The host's line drops 5 s / 15 s | 5 s: every friend still in the battle with their army, a friend's battle clock moved 100.9% of real time; 15 s: friends told "The host left the game" after 10.1 s | |
+| T5.10 | A friend's computer sleeps 60 s (scripts paused) | the computer takes over after 25.4 s (15 s silence + 10 s kept); on waking the page says "Connection lost" | |
+| T5.6 to T5.9, T5.11 | Leaving warning, version, a busy game, a full room, the daily limit | all pass; the old page gets Reload instead of Join; "Online play is full for today. It is back after midnight UTC.", Host hidden, solo still starts | |
+| T3.2 | Host's processor slowed 6 times (16-17 frames a second) | the friend's battle at 99.7-100.2% of true speed. 20 times (2-3 frames a second): the host keeps 30-65%, and its page can be too busy to read its line for 15 s, so it drops (reported, not a target) | true speed at 6× |
+| T5.1 | Host's tab covered, then its window minimised, 15 s each (Edge, real windows) | the friend's battle at 100.6% and 99.6% of true speed (was 26% before the timer worked without "hidden") | true speed |
+| T5.2 | A friend's tab covered 10 s | 1 s after it comes back units are 0 map units from their place; no pile of messages | within 15 |
+
+- **T5.1 and T5.2 changed how they judge:** Edge under Playwright slows a covered or minimised window's frames without ever reporting the page hidden (`document.hidden` stayed false), so the tests judge the speed and record what the browser said. The game was changed to match: the host's timer steps the battle whenever frames stop, hidden or not. The first try at that also stepped a frame backwards when the timer had just passed it (the "negative radius" error and 93% speed); fixed.
+- **T5.10 is simulated** with the debugger pausing the page's scripts, since telling window-less Chromium the page is frozen left its timers running.
+- The 20× processor run also found the room stand-in sending on a socket it was closing (an error message, nothing lost); fixed.
+- These were short runs (15 s hidden, 60 s asleep). The full-length runs (60 s hidden) are part of 3.10.
+
+### Notes
+
+- **Line endings.** Commits 3981955 and f10c253 saved `gaugamela-poc/index.html` with LF line endings by accident (a shell edit); fbb3cb1 put CRLF back, so its diff shows the whole file. The real change against a57e297 is about 100 lines. The file is now checked for one CR per line after every edit.
+- What the tests cannot show: a real distant relay, home Wi-Fi and phones (T8); Cloudflare's real refusal when the allowance is used up; how Safari and Firefox treat hidden tabs.

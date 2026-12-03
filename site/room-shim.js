@@ -89,7 +89,7 @@
     const m = typeof obj === 'string' ? obj : JSON.stringify(obj);
     if (!open) return;
     /*TT3*/ if (NET) { laneOut += m.length; slowOut([gen, m]); return; } /*/TT3*/
-    ws.send(m);
+    if (ws && ws.readyState === 1) ws.send(m);   // a socket this page is closing takes nothing more
   }
 
   function changed() {

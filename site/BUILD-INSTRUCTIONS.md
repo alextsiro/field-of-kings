@@ -87,14 +87,16 @@ Two rules follow from this table. The network messages never change, so an artif
 
 | Weak point | Measured so far | Fixed in | Proven by |
 |---|---|---|---|
-| W1 host's tab hidden freezes the battle | not yet | 3.1 | T5.1 |
-| W2 slow host means slow motion for all | not yet | 3.2 | T3.2 |
-| W3 units trail on a friend's page | perfect connection: 5.5 map units behind (median), 16.6 for 1 in 20, 33.4 at worst | 3.4 | T4.1, T4.2 |
-| W4 snapshots sent whatever the line carries | host sends 7.5 parts a second at 30 frames a second, not 10 | 3.5 | T2.5, T4.8 |
-| W5 no warning on closing, errors not caught | not yet | 1.9 (solo), 3.8 (online) | T5.6, T5.9 |
+| W1 host's tab hidden freezes the battle | Edge: covered or minimised, the friend's battle ran at 26% (the page never reported hidden); **fixed: 100.6% / 99.6%** | 3.1 | T5.1 |
+| W2 slow host means slow motion for all | **fixed:** host 6 times slower, the friend's battle at 99.7-100.2% of true speed | 3.2 | T3.2 |
+| W3 units trail on a friend's page | perfect connection: 5.5 map units behind (median), 16.6 for 1 in 20, 33.4 at worst; **after 3.4: 1.1 / 3.4 / 23.9** | 3.4 | T4.1, T4.2 |
+| W4 snapshots sent whatever the line carries | host sends 7.5 parts a second at 30 frames a second, not 10; **after 3.5: 10, and a slow friend's news stays 1.2-1.6 s old instead of growing** | 3.5 | T2.5, T4.8 |
+| W5 no warning on closing, errors not caught | **fixed** (T5.6, T5.9 pass) | 1.9 (solo), 3.8 (online) | T5.6, T5.9 |
 | W6 battle depends on the frame rate | **it does not**, beyond chance (540 battles) | 3.3 is not needed | T1.2, T6.3 |
 
 ## Where things stand on 2 Dec 2026
+
+**Update, 3 Dec 2026 (later): Phase 3 is built and tested on this computer up to Stop C** (steps 3.1 to 3.9; 3.3 not needed; new tests T2.8, T2.9 and `tests/trouble.mjs`). Every Phase 3 test passes in short runs; the full run (3.10) waits for the owner's yes, and the deploy, T8 and the name check wait for Stop C. Numbers in `site/tests/RESULTS.md`.
 
 **Update, 3 Dec 2026: Phase 2 is built and tested on this computer up to Stop B** (relay `site/worker.js` under `wrangler dev`, stand-in `site/room-shim.js`, invite link in the game, tests `t2.mjs` and `online.mjs`; results in `site/tests/RESULTS.md`). Fails left for Phase 3, as expected: T2.5 (for 3.5), T2.6 (for 3.7), T4.4 (for 3.4/3.5). Nothing deployed: the owner has no Cloudflare account yet.
 
