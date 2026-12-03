@@ -18,6 +18,8 @@ https://field-of-kings.fieldofkings.workers.dev, run from this computer right af
 | Round trip to the relay (ping, answered without waking the room) | 31 ms median, 16 best, 36 worst |
 | A message to the other player and the answer back (through the room twice) | 47 ms median, 61 for 95 in 100, 77 worst |
 
+**Second deploy, 3 Dec 2026, version 0.1.0+391076c (sound added):** all passed again; page 366,510 bytes in 289 ms; relay round trip 47 ms median (46 best, 63 worst); 1,000 messages in 39 s, none lost, there and back 79 ms median, 81 for 95 in 100, 299 worst.
+
 T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.4 (the day after: requests on Cloudflare's dashboard) need people and are still to do.
 
 ## T1 The battle itself (Node, no browser): `npm test`
