@@ -4659,7 +4659,7 @@ function resetBattleExtras() {
 // Sounds on the field are placed left or right as on screen, louder near the middle and zoomed in; fog of war hides
 // unseen enemies' sounds too. N in battle turns all sound off and on again.
 pref.snd = 3;
-const SND = { ctx: null, regs: null, prev: new Map(), ends: [], clang: 0, cry: 0, cd: '', over: false, seed: 0x5eed1234,
+const SND = { ctx: null, regs: null, prev: new Map(), ends: [], clang: 0, hoof: 0, cry: 0, cd: '', over: false, seed: 0x5eed1234,
   chordT: 0, chordI: 0, pluckT: 0, note: 2, beatT: 0, beatI: 0, heat: 0, was: 3 };
 // open fifths, no thirds: D, B flat, C, A
 const BG_CHORDS = [[73.42, 110, 146.83], [58.27, 87.31, 116.54], [65.41, 98, 130.81], [55, 82.41, 110]];
@@ -4678,16 +4678,16 @@ function sndInit() {
   let c;
   try { c = new AC(); } catch (e) { return; }
   SND.ctx = c;
-  const comp = c.createDynamicsCompressor(); comp.threshold.value = -20; comp.ratio.value = 4; comp.connect(c.destination);
-  SND.master = c.createGain(); SND.master.gain.value = 0.7; SND.master.connect(comp);
+  const comp = c.createDynamicsCompressor(); comp.threshold.value = -24; comp.knee.value = 12; comp.ratio.value = 3; comp.connect(c.destination);
+  const top = c.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 8000; top.Q.value = 0.5; top.connect(comp);
+  SND.master = c.createGain(); SND.master.gain.value = 0.6; SND.master.connect(top);
   SND.fx = c.createGain(); SND.fx.connect(SND.master);
   SND.bg = c.createGain(); SND.bg.connect(SND.master);
   const len = c.sampleRate * 2, buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < len; i++) d[i] = sndR() * 2 - 1;
   SND.noise = buf;
   SND.wind = sndBed(SND.bg, 'lowpass', 380, 0.7, 0.5);
-  SND.roar = sndBed(SND.fx, 'bandpass', 450, 0.8, 0.8);     // the far-off din of the whole battle
-  SND.melee = sndBed(SND.fx, 'bandpass', 2400, 1.2, 1.3);   // close fighting: the scrape and clatter under the hits
+  SND.roar = sndBed(SND.fx, 'lowpass', 260, 0.5, 0.6);      // the far-off din of the whole battle, a low rumble
   SND.chordT = SND.pluckT = SND.beatT = c.currentTime + 0.3;
   sndLevels(true);
   if (c.state === 'suspended') c.resume().catch(() => {});
@@ -4764,8 +4764,8 @@ function sClang(at, k = 1) {   // iron on iron or bronze
   const e = sndGain(out); sndEnv(e, t, 0.002, 1, 0.15 + sndR() * 0.25);
   const f = 700 + sndR() * 1500;
   for (const m of [1, 2.71, 4.93]) sndOsc(m === 1 ? 'triangle' : 'sine', f * m, t, 0.45, e);
-  const nb = sndGain(out); sndEnv(nb, t, 0.001, 1.5, 0.05);
-  sndNoise(t, 0.08, sndFilter('highpass', 3000, 0.7, nb));
+  const nb = sndGain(out); sndEnv(nb, t, 0.002, 0.4, 0.04);
+  sndNoise(t, 0.06, sndFilter('bandpass', 4000, 0.8, nb));
 }
 function sThud(at, k = 1, f = 160) {   // a shield or a body struck
   const c = SND.ctx, t = c.currentTime + sndR() * 0.02, out = sndOut(at, 0.45 * k, 0.4); if (!out) return;
@@ -4775,11 +4775,12 @@ function sThud(at, k = 1, f = 160) {   // a shield or a body struck
 }
 function sCry(at, k = 1, dl = 0) {   // a man's shout
   const c = SND.ctx, t = c.currentTime + dl + sndR() * 0.05, d = 0.25 + sndR() * 0.35, out = sndOut(at, 0.1 * k, d + dl + 0.1); if (!out) return;
-  const e = sndGain(out); sndEnv(e, t, 0.04, 1, d);
-  const f = 140 + sndR() * 110;
-  const f1 = sndFilter('bandpass', 600 + sndR() * 250, 5, e), f2 = sndFilter('bandpass', 1100 + sndR() * 300, 6, e);
-  const o = sndOsc('sawtooth', f * 1.2, t, d + 0.1, f1); o.connect(f2);
-  o.frequency.exponentialRampToValueAtTime(f * 0.8, t + d);
+  const e = sndGain(out); sndEnv(e, t, 0.06, 1, d);
+  const f1 = sndFilter('bandpass', 650 + sndR() * 200, 1.8, e), f2 = sndFilter('bandpass', 1150 + sndR() * 250, 2.2, e);
+  const br = sndGain(f1); br.gain.value = 0.9; br.connect(f2); sndNoise(t, d + 0.1, br);
+  const f = 150 + sndR() * 90, vo = sndGain(sndFilter('lowpass', 900, 0.5, e)); vo.gain.value = 0.35;
+  const o = sndOsc('triangle', f * 1.15, t, d + 0.1, vo); o.frequency.exponentialRampToValueAtTime(f * 0.85, t + d);
+  const v = sndOsc('sine', 5.5, t, d + 0.1, null), vg = c.createGain(); vg.gain.value = f * 0.03; v.connect(vg); vg.connect(o.frequency);
 }
 function sVolley(at, k = 1) {   // bowstrings and arrows in the air
   const c = SND.ctx, t = c.currentTime, out = sndOut(at, 0.22 * k, 0.9); if (!out) return;
@@ -4796,6 +4797,25 @@ function sGallop(at, k = 1, heavy = false) {   // horses (or chariots) breaking 
     sndNoise(t, 0.1, sndFilter('lowpass', heavy ? 150 : 260, 1.5, e), 0.5);
     t += [0.09, 0.09, 0.17][i % 3] * (0.9 + sndR() * 0.2);
   }
+}
+function sHoof(at, k = 1) {   // one hoof on hard ground
+  const c = SND.ctx, t = c.currentTime + sndR() * 0.04, out = sndOut(at, 0.22 * k, 0.15); if (!out) return;
+  const e = sndGain(out); sndEnv(e, t, 0.002, 1, 0.06);
+  sndNoise(t, 0.08, sndFilter('bandpass', 380 + sndR() * 200, 1.2, e), 0.7);
+  const o = sndOsc('sine', 150 + sndR() * 40, t, 0.08, e); o.frequency.exponentialRampToValueAtTime(90, t + 0.06);
+}
+function sNeigh(at, k = 1) {   // a horse's whinny, then a snort
+  if (SND.ctx.currentTime < (SND.neighT || 0)) return;   // one horse at a time across the field
+  SND.neighT = SND.ctx.currentTime + 1.5 + sndR();
+  const c = SND.ctx, t = c.currentTime + sndR() * 0.1, d = 0.9 + sndR() * 0.4, out = sndOut(at, 0.07 * k, d + 0.5); if (!out) return;
+  const e = sndGain(out);
+  e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(1, t + 0.08);
+  e.gain.setValueAtTime(1, t + d * 0.5); e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  const f = 650 + sndR() * 150, o = sndOsc('sawtooth', f, t, d, sndFilter('bandpass', 1400, 1.2, sndFilter('lowpass', 2600, 0.6, e)));
+  o.frequency.linearRampToValueAtTime(f * 1.7, t + 0.15); o.frequency.linearRampToValueAtTime(f * 1.25, t + d * 0.5); o.frequency.exponentialRampToValueAtTime(f * 0.55, t + d);
+  const v = sndOsc('sine', 11 + sndR() * 3, t, d, null), vg = c.createGain();
+  vg.gain.setValueAtTime(f * 0.02, t); vg.gain.linearRampToValueAtTime(f * 0.12, t + d); v.connect(vg); vg.connect(o.frequency);
+  const sn = sndGain(out); sndEnv(sn, t + d + 0.05, 0.01, 0.8, 0.18); sndNoise(t + d + 0.05, 0.25, sndFilter('bandpass', 700, 1, sn));
 }
 function sTrumpet(at, k = 1) {   // an elephant
   const c = SND.ctx, t = c.currentTime, out = sndOut(at, 0.13 * k, 1.3); if (!out) return;
@@ -4862,46 +4882,56 @@ function sndFrame(real) {
   }
   SND.over = battle && over;
   SND.cry -= real;
-  const near = [];
+  const near = [], hooves = [];
   let heat = 0;
   if (battle) for (const r of regs) {
     if (r.ghost) continue;
     const eng = r.alive && !r.flee && !!((r.engaged && r.engaged.length) || r.engFlag);
     const ch = r.charge > 0, co = !!r.chargeOrder, sh = r.shots || 0, fl = !!r.flee;
     let p = SND.prev.get(r);
-    if (!p) { SND.prev.set(r, { n: r.n, eng, ch, co, fl, sh, cT: -9, eT: -9 }); continue; }
+    if (!p) { SND.prev.set(r, { n: r.n, eng, ch, co, fl, sh, cT: -9, eT: -9, nT: -9, x: r.x, y: r.y }); continue; }
     if (eng) heat += Math.min(r.n, r.t.cols * 2);
     const at = fx && !over && !r.wait && seen(r) ? sndAt(r.x, r.y) : null;
     if (at) {
       if (eng) near.push({ r, at });
+      const horse = (r.t.cav || r.t.chariot) && !r.t.terror, mv = Math.hypot(r.x - p.x, r.y - p.y) / Math.max(real, 0.001);
+      if (horse && r.alive && mv > 8) hooves.push({ at, w: Math.min(r.n, 30) * at.vol, fast: mv > r.t.speed * 1.2 });
+      if (horse && ch && !p.ch && sndR() < 0.4 && t - p.nT > 6) { p.nT = t; sNeigh(at, 0.8); }
+      if (horse && fl && !p.fl && t - p.nT > 3) { p.nT = t; sNeigh(at, 0.9); }
       if (ch && !p.ch) { p.eT = t; sThud(at, 1.2, r.t.cav ? 120 : 170); sClang(at, 1.4); sClang(at, 1); if (r.t.terror) sTrumpet(at); }   // a charge strikes home
       else if (eng && !p.eng && t - p.eT > 3) { p.eT = t; sThud(at, 0.6); }   // lines meet (contact comes and goes, so once in 3 s)
       if (co && !p.co && r.alive && !fl && t - p.cT > 4) {
         p.cT = t;
         if (r.t.terror) sTrumpet(at);
-        else if (r.t.cav || r.t.chariot) sGallop(at, 1, !!r.t.chariot);
+        else if (r.t.cav || r.t.chariot) { sGallop(at, 1, !!r.t.chariot); if (t - p.nT > 6) { p.nT = t; sNeigh(at); } }
         else for (let i = 0; i < 4; i++) sCry(at, 0.8, i * 0.07);
       }
       if (sh > p.sh) sVolley(at, Math.min(1.3, 0.5 + r.n / 60));
-      if (r.n < p.n && SND.cry <= 0) { sCry(at, 0.9); SND.cry = 0.18 + sndR() * 0.25; }
+      if (r.n < p.n && SND.cry <= 0) { sCry(at, 0.9); SND.cry = 0.7 + sndR() * 0.8; }
       if (fl && !p.fl && r.alive) for (let i = 0; i < 3; i++) sCry(at, 0.7, i * 0.12);
     }
     if (fx && !over && r.hero && fl && !p.fl) sHorn([[196, 0, 0.7], [146.83, 0.6, 1.6]], 0.9);   // a commander leaves the field
-    p.n = r.n; p.eng = eng; p.ch = ch; p.co = co; p.fl = fl; p.sh = sh;
+    p.n = r.n; p.eng = eng; p.ch = ch; p.co = co; p.fl = fl; p.sh = sh; p.x = r.x; p.y = r.y;
   }
   // fighting within earshot: hits at a rate that grows with the men fighting there
   let vis = 0;
   for (const q of near) vis += Math.min(q.r.n, 40) * q.at.vol;
   if (near.length) {
-    SND.clang += real * Math.min(14, vis / 10);
+    SND.clang += real * Math.min(7, vis / 14);
     while (SND.clang >= 1) {
       SND.clang--;
       const q = near[Math.floor(sndR() * near.length)];
       if (sndR() < 0.7) sClang(q.at, 0.6 + sndR() * 0.6); else sThud(q.at, 0.35, 140 + sndR() * 80);
     }
   } else SND.clang = 0;
-  SND.melee.g.gain.setTargetAtTime(fx ? clamp(vis / 150, 0, 1) * 0.12 : 0, t, 0.3);
-  SND.roar.g.gain.setTargetAtTime(fx && battle && !over ? clamp(heat / 300, 0, 1) * 0.1 : 0, t, 0.8);
+  // horses on the move within earshot: hoofbeats, quicker the more riders and the faster they go
+  let hw = 0;
+  for (const q of hooves) hw += q.w * (q.fast ? 1.6 : 1);
+  if (hooves.length) {
+    SND.hoof += real * Math.min(14, 3 + hw / 6);
+    while (SND.hoof >= 1) { SND.hoof--; const q = hooves[Math.floor(sndR() * hooves.length)]; sHoof(q.at, q.fast ? 1 : 0.7); }
+  } else SND.hoof = 0;
+  SND.roar.g.gain.setTargetAtTime(fx && battle && !over ? clamp(heat / 300, 0, 1) * 0.08 : 0, t, 0.8);
   SND.heat += (clamp(heat / 250, 0, 1) - SND.heat) * Math.min(1, real * 0.5);
   // the background: wind always; slow chords; a lyre in the menu and after the battle, drums while it is fought
   SND.wind.g.gain.setTargetAtTime(bgOn ? (battle ? 0.06 : 0.035) : 0, t, 1);
