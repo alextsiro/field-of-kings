@@ -220,6 +220,23 @@ Same tools as Phase 2 (wrangler 4.170.0 `wrangler dev`, Node 24.14, window-less 
 
 ### Online play: `npm run test:online`
 
+**Six and seven people (new games `team6` and `ffa7`), 3 Dec 2026, version 0.1.0+783d3dc, local relay.** `team6` is 3 v 3 (6 armies, 54 units, the large field); `ffa7` is all against all of seven (7 armies, 49 units, Crossroads, large field). All checks passed on both lines, rematches included, no script errors.
+
+| | 3 v 3, good | 3 v 3, average | 7 all against all, good | 7 all against all, average | Target |
+|---|---|---|---|---|---|
+| Places taken through the link | 5 of 5 | 5 of 5 | 6 of 6 | 6 of 6 | all |
+| T4.4 order at the host; unit turns on the friend's page | 92 ms; 103 ms | 157; 103 | 84; 104 | 148; 91 | 240 / 360 |
+| T4.1 moving unit drawn from its place (median, 1 in 20, worst) | 0.4, 3.1, 5.1 | 1.0, 3.8, 5.8 | 0.7, 2.0, 3.1 | 1.5, 5.4, 7.6 | median 15 |
+| T4.2 moves over 3× top speed, backwards | 0, 0 (4,404 frames) | 0, 0 (4,836) | 0, 0 (4,412) | 0, 0 (4,414) | none |
+| T4.3 true age of news (median, 95 in 100; first and last quarter) | 116, 150; 124 → 125 | 183, 217; 179 → 179 | 116, 167; 112 → 116 | 183, 233; 199 → 176 | 250 / 350, not growing |
+| Connection sign yellow / red | 1.5% / 0 | 0 / 0 | 0.6% / 0 | 1.5% / 0 | |
+| T4.7 into a friend's page (median, most) | 25.0 KB/s, 29.5 | 24.6, 27.5 | 22.6, 27.6 | 22.6, 27.6 | 40 KB/s |
+| The host sends | 25.1 KB/s | 24.7 | 23.1 | 23.1 | |
+| T4.6 end screen, winner, losses, report the same on every page | 6 of 6 | 6 of 6 | 7 of 7 | 7 of 7 | all |
+| Rematch | all 6 | all 6 | all 7 | all 7 | all |
+
+The host's page sends its snapshots once, about 25 KB a second (0.2 Mbit/s), and the relay copies them to every friend, so the host's upload does not grow with the number of friends.
+
 | | Average, 2 v 2 | Poor, 4 v 4 | Bad, 2 v 2 | Target |
 |---|---|---|---|---|
 | T4.1 moving unit drawn from its place | 1.4 map units median (1 in 20: 4.0, worst 5.8) | 0.7 (4.2, 5.1) | 3.2 (36.5, 47.9) | 15 / 40 / playable |

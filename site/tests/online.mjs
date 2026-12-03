@@ -1,9 +1,10 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
-// - team4: 2 v 2 of four people; team8: 4 v 4 of eight people (lobby, places taken by link, muster, battle, one team
-//          concedes, rematch for everyone).
+// - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
+//          battle, one team concedes, rematch for everyone).
+// - ffa7:  all against all of seven people on the large Crossroads field (the same steps; every friend concedes).
 // During each battle (TT4) it reads the host's page and friends' pages at the same moment and measures T4.1 (how far a
 // friend draws a moving unit from where it is), T4.2 (largest move between two frames against the unit's top speed,
 // and moves backwards), T4.3 (snapshot age), T4.4 (a friend's order: until the host has it, until the friend's unit
@@ -235,12 +236,13 @@ async function duel() {
 }
 
 // ---------- team battles of people only ----------
-async function team(S, perSide) {
-  const n = perSide * 2;
-  console.log(`\n${S}: ${perSide} v ${perSide}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
+// kind 'team': size people a side; kind 'ffa': all against all of size people (each their own team)
+async function team(S, size, kind = 'team') {
+  const n = kind === 'team' ? size * 2 : size;
+  console.log(`\n${S}: ${kind === 'team' ? `${size} v ${size}` : `all against all, ${n} armies`}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
   const host = await open();
-  await host.click('#modeSeg button[data-kind="team"]');
-  await E(host, k => setLobbySize(k), perSide);
+  await host.click(`#modeSeg button[data-kind="${kind}"]`);
+  await E(host, k => setLobbySize(k), size);
   await host.click('#hostBtn');
   const link = await host.inputValue('#mpLinkTxt');
   const friends = [];
@@ -264,8 +266,10 @@ async function team(S, perSide) {
   const teams = await Promise.all(friends.map(f => E(f, () => myTeam())));
   const hostTeam = await E(host, () => myTeam());
   const ally = friends.find((f, i) => teams[i] === hostTeam), foe = friends.find((f, i) => teams[i] !== hostTeam);
+  const field = await E(host, () => ({ armies: ARMIES.length, units: regs.filter(r => !r.ghost).length, map: mapId, fs: FS }));
+  note(S, `${field.armies} armies, ${field.units} units, map ${field.map}, field scale ${field.fs}`);
   await orderTest(S, host, foe);
-  await watch(S, host, [ally, foe].filter(Boolean), SECONDS);
+  await watch(S, host, kind === 'ffa' ? friends.slice(0, 2) : [ally, foe].filter(Boolean), SECONDS);
   const largest = await E(host, () => window.__stats.bytesOut);
   note(S, `the host sent ${largest} bytes a second at the end of the watch`);
   // the other team concedes; the host's team wins
@@ -287,6 +291,8 @@ async function main() {
   try {
     if (want('duel')) await duel();
     if (want('team4')) await team('team4', 2);
+    if (want('team6')) await team('team6', 3);
+    if (want('ffa7')) await team('ffa7', 7, 'ffa');
     if (want('team8')) await team('team8', 4);
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
