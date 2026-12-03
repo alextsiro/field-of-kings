@@ -2900,7 +2900,7 @@ function statFrame(now, gap, upMs, reMs) {
 let netRedT = 0;   // seconds the connection dot has been red
 let started = false, last = performance.now(), hudT = 0, animClock = 0, countdown = 0, fightT = 0;
 // zoom below which soldiers are drawn as dots; raised automatically if drawing figures makes frames slow
-let dotZoom = 0.8, renderAvg = 0, slowT = 0, fogT = 0, pings = [];
+let dotZoom = 0.8, renderAvg = 0, slowT = 0, fogT = 0, pings = [], drawT = 0, endEl = null;
 function frame(now) {
   if (now < last) now = last;   // the host's timer (hiddenTicker) may already have stepped past this frame's start
   const gap = now - last;
@@ -2916,11 +2916,15 @@ function frame(now) {
   clampCam();
   const u0 = performance.now();
   step(real, gap / 1000);
+  // behind an open end screen the field is drawn 15 times a second, not at the screen's rate: it only shows through the
+  // dimmed backdrop, and drawing it every frame kept a third of a processor core busy (T7.2). The battle is not touched.
+  endEl = endEl || document.getElementById('end');
+  drawT += gap / 1000;
+  const draw = !over || endEl.classList.contains('hidden') || drawT >= 1 / 15;
   const r0 = performance.now();
-  render();
-  drawMini();
+  if (draw) { drawT = 0; render(); drawMini(); }
   const r1 = performance.now();
-  renderAvg = renderAvg * 0.9 + (r1 - r0) * 0.1;
+  if (draw) renderAvg = renderAvg * 0.9 + (r1 - r0) * 0.1;
   statFrame(now, gap, r0 - u0, r1 - r0);
   // soldiers become dots while drawing is slow, or while a host's frames come slower than 20 a second (step 3.2)
   slowT = renderAvg > 16 || (mode === 'host' && started && gap > 50) ? slowT + real : 0;

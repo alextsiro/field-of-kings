@@ -104,6 +104,8 @@ Downloaded with the owner's yes into an empty folder, checked, then copied to `s
 | `OFL-Cinzel.txt` | raw.githubusercontent.com/google/fonts/main/ofl/cinzel/OFL.txt | 4,383 | f2b3029aba64c378bf0963b62945eee15e564fe4330b934c8f2eb058282b5e83 |
 | `OFL-Inter.txt` | raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt | 4,377 | 5b9321a4298cfeb6b34354164a1c3afc3db114569984c502b9b35d988fd58c57 |
 
+**Trimmed, 3 Dec 2026 (for T3.6, owner's yes):** both files cut down with fontTools 4.69.1 (`pyftsubset`, from PyPI with the owner's yes; wheels checked against PyPI's SHA-256 and by Defender, installed in a separate environment outside the project) to the characters the game's files contain: U+0020-007E and · ± × – — ‘ ’ “ ” … − (unicode-range in `fonts.css` to match). Both stay variable fonts (weight axis kept) with kerning and ligatures. Neither licence names a Reserved Font Name, so a trimmed copy may keep its name; the OFL texts stay beside them. Cinzel 107 glyphs, 17,016 bytes, SHA-256 3c45d83088bed5762f6be4d77c7668b338026ce574658bf33663dc8edf1f9740; Inter 207 glyphs, 25,260 bytes, 46a676d5309963ac3c681c4f42f69f1b7c2d1d7b490b270b8695668ea339dad0. The originals above are in git history.
+
 In the built page the fonts come from the site (`/fonts/...`), with no request to Google, under the content policy. The browser fetches each font only when text on screen first needs it: the main menu uses neither, the muster screen and some panels do.
 
 ## Sizes (for T3.6), 2 Dec 2026
@@ -251,3 +253,9 @@ Same tools as Phase 2 (wrangler 4.170.0 `wrangler dev`, Node 24.14, window-less 
 | `npm run test:soak` (30 minutes, Edge) | memory 3.75 to 3.77 MB, page nodes 1,254 steady, no errors; **processor 26.4% of one core against 15%** (32.6% in Phase 1; the end screen keeps drawing the field every frame, for the owner to decide) |
 
 Open after the full run: T3.6 (9 KB over), the soak's processor use, Firefox untested. Everything else in the plan that can be tested on this computer passes.
+
+**Both fixed the same evening (owner's yes):**
+- **Soak processor:** behind an open end screen the field is drawn 15 times a second instead of at the screen's rate (`frame()`, drawing only; T1.1 identical). A 5-minute soak in Edge: **8.3% of one core** (was 26.4%), memory 3.71 to 3.73 MB, page nodes steady, no errors.
+- **T3.6:** the fonts trimmed (see Fonts above): **128 KB with both fonts** (was 159), menu 85 KB, usable after 1.4 s on a fast line and 1.8 s at 1.6 Mbit/s. The perf group of `e2e.mjs` passes in full (T3.1 to T3.6).
+
+Still open: Firefox (blocked by Smart App Control on this computer).
