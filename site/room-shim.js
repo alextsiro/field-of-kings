@@ -58,11 +58,12 @@
     return s;
   })();
   const t0 = performance.now();
+  let stallUntil = 0;
   function lane(deliver) {
-    let last = 0, freeAt = 0;
+    let last = 0, freeAt = 0;   // stallUntil (below): every message held until then, as in a stall
     return msg => {
       const now = performance.now();
-      let t = Math.max(last, now + NET.delay + Math.random() * NET.jitter);
+      let t = Math.max(last, stallUntil, now + NET.delay + Math.random() * NET.jitter);
       if (NET.kbs > 0) { freeAt = Math.max(freeAt, now) + bytes(msg) / (NET.kbs * 1000) * 1000; t = Math.max(t, freeAt); }
       if (NET.stallN > 0 && NET.stallM > NET.stallN) {
         const ph = ((t - t0) / 1000) % NET.stallM;
@@ -79,6 +80,8 @@
     window.__net = NET;
     // a dropped connection for ms milliseconds: closed now, opened again no sooner than that
     NET.drop = ms => { holdUntil = performance.now() + ms; if (ws) ws.close(4900, 'test drop'); };
+    // a stall of ms milliseconds starting now, both ways (messages wait, in order, and none is lost)
+    NET.stall = ms => { stallUntil = performance.now() + ms; };
   }
   /*/TT3*/
 
@@ -142,6 +145,8 @@
     const url = (loc.protocol === 'https:' ? 'wss://' : 'ws://') + loc.host + '/room/' + roomId + '?peer=' + myPeer + '&key=' + key + '&ack=1';
     const sock = ws = new WebSocket(url);
     const g = ++gen;
+    // a try that neither opens nor fails within 4 s (no network at all) is ended, so the next one, or giving up, comes on time
+    setTimeout(() => { if (sock === ws && !open) sock.close(); }, 4000);
     sock.onopen = () => {
       if (sock !== ws) return;
       open = true; everOpen = (everOpen || 0) + 1; downAt = 0; tries = 0; unacked = 0; pingAt = 0; lastRx = performance.now();
@@ -166,11 +171,13 @@
       // refused, or this peer id was taken over by another page: no point trying again
       if (why || e.code === 4000 || e.code === 4003 || e.code === 1009) { giveUp(why); return; }
       const now = performance.now();
-      if (!downAt) downAt = now;
+      // the 10 s count from the last word heard: a computer that slept a minute gives up at once, as after a long drop-out
+      if (!downAt) downAt = Math.min(now, lastRx || now);
       if (now - downAt > GRACE) { giveUp(''); return; }
       const wait = Math.max(Math.min(2000, 300 * 2 ** tries++), holdUntil - now);
       clearTimeout(retryTimer);
-      retryTimer = setTimeout(connect, wait);
+      // no try after the 10 s: then the page gives up, on time
+      retryTimer = now + wait < downAt + GRACE ? setTimeout(connect, wait) : setTimeout(() => giveUp(''), Math.max(0, downAt + GRACE - now));
     };
   }
   function giveUp(why) {

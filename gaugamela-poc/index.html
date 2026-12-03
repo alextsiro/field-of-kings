@@ -2958,29 +2958,30 @@ function stepOnce(real) {
     if (net.snapT <= 1e-6) { net.snapT = Math.max(0, net.snapT + 0.1); if (!(net.room.backlog > 16384)) sendSnap(); }
   }
 }
-// Step 3.1: a hidden tab gets no animation frames, so a host's battle would stop for everyone. While a host's page is
-// hidden, a worker's timer (browsers do not slow those down) steps the battle 30 times a second, without drawing. Where
-// a worker is not allowed (the artifact page may forbid one), nothing changes.
-let ticker = null, tickLast = 0;
+// Step 3.1: a hidden tab, a minimised window or one the browser thinks covered gets no animation frames, so a host's
+// battle would stop for everyone (and a browser does not always say the page is hidden). During a host's battle a
+// worker's timer (browsers do not slow those down) ticks 30 times a second, and whenever no frame has come for a tenth
+// of a second it steps the battle itself, without drawing. Where a worker is not allowed (the artifact page may forbid
+// one), nothing changes.
+let ticker = null;
 function hiddenTicker() {
-  const want = document.hidden && mode === 'host' && started;
+  const want = mode === 'host' && started;
   if (want && !ticker) {
     try {
       const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000 / 30)'], { type: 'text/javascript' }));
       ticker = new Worker(url);
       URL.revokeObjectURL(url);
-      tickLast = performance.now();
       ticker.onmessage = () => {
-        if (!document.hidden || mode !== 'host' || !started) { hiddenTicker(); return; }
-        const now = performance.now(), gap = now - tickLast;
-        tickLast = last = now;
+        if (mode !== 'host' || !started) { hiddenTicker(); return; }
+        const now = performance.now(), gap = now - last;
+        if (gap < 100) return;   // frames are coming: they step the battle
+        last = now;
         step(Math.min(0.05, gap / 1000), gap / 1000);
       };
       ticker.onerror = () => { if (ticker) ticker.terminate(); ticker = null; };
     } catch (e) { ticker = null; }
   } else if (!want && ticker) { ticker.terminate(); ticker = null; }
 }
-document.addEventListener('visibilitychange', hiddenTicker);
 // step 3.8: on the website, closing or reloading the page during an online battle asks first
 addEventListener('beforeunload', e => { if (net.room && net.room.link && started && !over && (mode === 'host' || mode === 'guest')) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -2990,6 +2991,7 @@ function goalText(side) {
   return me.kind === 'king' ? `Defeat ${foe.name} and keep ${me.name} safe!` : `Break ${foe.name} and his army!`;
 }
 function startBattle(m, armies, side) {
+  setTimeout(hiddenTicker, 0);   // the host's timer for when frames stop (step 3.1)
   mode = m; mySide = side; deploying = false; deployDrag = null;
   for (const id of ['intro', 'end', 'setup', 'deploy']) document.getElementById(id).classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
@@ -3002,7 +3004,7 @@ function startBattle(m, armies, side) {
 }
 // a battle of the new modes (solo against computers, host, or guest)
 function startBattleN(m, armies, specs) {
-  setTimeout(hiddenTicker, 0);   // a host that starts with its tab already hidden
+  setTimeout(hiddenTicker, 0);   // the host's timer for when frames stop (step 3.1)
   mode = m; mySide = 'mac'; deploying = false; deployDrag = null;
   for (const id of ['intro', 'end', 'setup', 'deploy']) document.getElementById(id).classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
@@ -3653,7 +3655,7 @@ function onPeersChange(change) {
     else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
   }
   if (net.state === 'browsing') {
-    const key = peers.filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host' && p.presence.g.open).map(p => p.peer + p.presence.g.code + JSON.stringify(p.presence.g.sl || '')).join(',');
+    const key = peers.filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host').map(p => p.peer + p.presence.g.code + (p.presence.g.open ? 1 : 0) + JSON.stringify(p.presence.g.sl || '')).join(',');
     if (key !== net.listKey) { net.listKey = key; renderMp(); }
   }
 }
@@ -3920,7 +3922,11 @@ function renderMp(msg) {
       return sl.map((x, i) => x.k !== 'o' ? '' : `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}">Join game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc(placeName(kind, sl, i))} · ${esc((MAPS[g.map] || MAPS.plain).name)}${cleanRules(g.ru).obj ? ' · objectives' : ''}</button>`).join('');
     };
     const oldB = p => `<p class="note">Game ${esc(p.presence.g.code)} was hosted from another version of this page. Reload the page to play together (your friend may need to reload too).</p><button class="ghost" data-reload="1">Reload the page</button>`;
-    const list = games.map(p => !sameBuild(p.presence.g) ? oldB(p) : p.presence.g.v === 2 ? lobbyB(p) : classicB(p)).join('');
+    // games under way, or with every place taken: said plainly, so a friend who opens the link late knows why (T5.7)
+    const busy = net.room.peers().filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host' && /^[A-Z]{4}$/.test(p.presence.g.code)
+      && (!p.presence.g.open || (p.presence.g.v === 2 && !cleanSlots(p.presence.g.sl).some(x => x.k === 'o'))));
+    const list = games.map(p => !sameBuild(p.presence.g) ? oldB(p) : p.presence.g.v === 2 ? lobbyB(p) : classicB(p)).join('') +
+      busy.map(p => `<span class="note">Game ${esc(p.presence.g.code)} is under way or full. Wait until it ends, or ask your friend to host a new game.</span>`).join('');
     box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}Open games</div>
       <div class="games">${list || `<span class="note">${net.room.link ? 'No open games in this room yet. Ask your friend to host a game and send you the link.' : 'No open games yet. Ask your friend to click <b>Host a game</b> on this page.'}</span>`}</div>
       <p class="note">You lead the ${esc(FACTIONS[prefFaction].name)} (change it under Your army).</p>
@@ -4252,7 +4258,17 @@ function onPeersN(peers) {
     return;
   }
   if (net.state === 'setup') { if (hg.start && Number(hg.start.n) > net.startedRound) guestLaunchN(hg); return; }
+  if (net.state === 'playing' && mine < 0 && !over) {
+    // back after too long away: the host has already given this army to the computer
+    net.state = 'idle'; setPresence({ g: null, snap: null, pg: null });
+    over = true; showEnd(false, 'Connection lost', 'You were away too long: the computer has taken over your army.');
+    return;
+  }
   if (net.state === 'playing') {
+    // a friend who left mid-battle: the host has given their army to the computer (the place turns from 'p' to 'a')
+    const n = Number(hg.n) | 0;
+    if (net.slSeen && net.slSeen.n === n && !over) sl.forEach((x, i) => { const was = net.slSeen.sl[i], A = ARMIES.find(a => a.slot === i); if (was && was.k === 'p' && x.k === 'a' && i !== net.slot && A) banner(`A friend has left: the computer takes over the ${armyAdj(A)} army.`); });
+    net.slSeen = { n, sl };
     if (h.presence.snap) applySnap(h.presence.snap);
     if (over && hg.start && Number(hg.start.n) > net.round) guestLaunchN(hg);
     else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
