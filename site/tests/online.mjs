@@ -1,6 +1,6 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -32,6 +32,13 @@ const HOST_NET = HOST_NET_NAME === 'same' ? NET : NETS[HOST_NET_NAME] || HOST_NE
 // targets by connection: T4.1 median map units, T4.3 how far the friend's newest news is behind the host's battle, for 95 in 100 (null: no target, only "playable")
 const TARGET = { good: { t41: 15, t43: 250 }, average: { t41: 15, t43: 350 }, poor: { t41: 40, t43: 600 }, bad: { t41: null, t43: null } }[NET_NAME] || { t41: 15, t43: 250 };
 const SECONDS = Number(opt('seconds', 40));
+// --fog: the host turns on fog of war before hosting (every friend's page then draws its own fog)
+const FOG = args.includes('--fog');
+async function fogOn(host) {
+  if (!FOG) return;
+  const b = host.locator('#exSeg button[data-ex="2"]');
+  if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click();
+}
 const which = args.filter(a => !a.startsWith('--'));
 const want = s => !which.length || which.includes(s);
 const out = { net: NET, hostNet: HOST_NET, seconds: SECONDS, scenarios: {} };
@@ -209,6 +216,7 @@ async function duel() {
   const note0 = await E(host, () => document.getElementById('mpNote').textContent);
   check(S, note0 === 'Online play: host a game and send your friends the link.', `the note under the buttons: "${note0}"`);
   await host.click('#modeSeg button[data-kind="classic"]');
+  await fogOn(host);
   await host.click('#hostBtn');
   const link = await host.inputValue('#mpLinkTxt');
   const hostUrl = await E(host, () => location.href);
@@ -242,6 +250,7 @@ async function team(S, size, kind = 'team') {
   console.log(`\n${S}: ${kind === 'team' ? `${size} v ${size}` : `all against all, ${n} armies`}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
   const host = await open();
   await host.click(`#modeSeg button[data-kind="${kind}"]`);
+  await fogOn(host);
   await E(host, k => setLobbySize(k), size);
   await host.click('#hostBtn');
   const link = await host.inputValue('#mpLinkTxt');
@@ -266,6 +275,10 @@ async function team(S, size, kind = 'team') {
   const teams = await Promise.all(friends.map(f => E(f, () => myTeam())));
   const hostTeam = await E(host, () => myTeam());
   const ally = friends.find((f, i) => teams[i] === hostTeam), foe = friends.find((f, i) => teams[i] !== hostTeam);
+  if (FOG) {
+    const fogs = await Promise.all([host, ...friends].map(p => E(p, () => ({ fog: ex(EX.fog), drawn: !!fogOn, hidden: regs.filter(r => r.alive && r.team !== myTeam() && !seen(r)).length }))));
+    check(S, fogs.every(f => f.fog && f.drawn), `fog of war is on and drawn on every page (enemies hidden per page: ${fogs.map(f => f.hidden).join(', ')})`);
+  }
   const field = await E(host, () => ({ armies: ARMIES.length, units: regs.filter(r => !r.ghost).length, map: mapId, fs: FS }));
   note(S, `${field.armies} armies, ${field.units} units, map ${field.map}, field scale ${field.fs}`);
   await orderTest(S, host, foe);

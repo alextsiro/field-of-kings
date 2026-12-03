@@ -1300,7 +1300,7 @@ function commanderPoints(B) {
   if (!by) return;
   const pts = HEROES[B.hero].lieutenant ? OBJ.lieutenant : OBJ.king;
   obj.score[by.team] += pts;
-  popup(B.x, B.y, '+' + pts, by.team === myTeam() ? '#bfe39a' : '#ff9b8a');
+  popup(B.x, B.y, '+' + pts, by.team === myTeam() ? '#bfe39a' : '#ff9b8a', B);
 }
 // at the clock: highest score among the teams still in the field, then the larger share of men fighting; -1 is a draw
 function clockWinner(up) {
@@ -1460,7 +1460,7 @@ function useAbility(r) {
     if (S.kind === 'rally') o.morale = Math.min((o.mmax || o.t.morale) + 10, o.morale + AB.rally);
     else if (S.who === 'all' || o.t.cav) o.boostT = AB.boost;
   }
-  popup(r.x, r.y, S.name + '!', '#f1d48a');
+  popup(r.x, r.y, S.name + '!', '#f1d48a', r);
   return true;
 }
 // the computer's Kings: rally when several units nearby are shaken, boost when riding at a target close by
@@ -1477,7 +1477,7 @@ function tryRally(r) {
   const h = regs.find(o => o.alive && !o.flee && o.army === r.army && o.hero && dist(o, r) < AB.rallyR);
   if (!h || nearestEnemy(r, 200, o => !o.flee)) return;
   r.flee = false; r.rallied = true; r.morale = AB.rallyMorale; r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null;
-  popup(r.x, r.y, 'Rallied!', r.team === myTeam() ? '#bfe39a' : '#f1d48a');
+  popup(r.x, r.y, 'Rallied!', r.team === myTeam() ? '#bfe39a' : '#f1d48a', r);
 }
 
 // fog of war (an honour system: the host still sends every position): an enemy is seen within 700 of one of your
@@ -1487,19 +1487,87 @@ function hillBetween(a, b) {
   for (let i = 1; i < 8; i++) { const t = i / 8; if (heightAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) > top) return true; }
   return false;
 }
+const sightCan = (w, e) => { const d = Math.hypot(e.x - w.x, e.y - w.y); return d <= (heightAt(w.x, w.y) > 0.45 ? 900 : 700) && (d <= 450 || !hillBetween(w, e)); };
+// What this page shows (every 0.25 s of real time, on every page, friends' too). An enemy that drops out of sight leaves
+// its flag where it was last seen (e.lost, battle time), fading over 10 s. The fog itself is drawn from a small picture
+// of the field (one pixel to 16 map units), dark outside your team's sight; hills that hide an enemy are not drawn.
+let fogCvs = null, fogOn = false;
 function updateFog() {
   if (!regs) return;
-  const me = myTeam(), eyes = regs.filter(r => r.alive && !r.flee && !r.wait && r.team === me);
+  const me = myTeam(), eyes = regs.filter(r => r.alive && !r.flee && !r.wait && !r.ghost && r.team === me);
   for (const e of regs) {
-    if (!ex(EX.fog) || e.team === me) { e.vis = true; continue; }
+    if (!ex(EX.fog) || e.team === me) { e.vis = true; e.lost = null; continue; }
     let v = false;
-    for (const w of eyes) {
-      const d = Math.hypot(e.x - w.x, e.y - w.y);
-      if (d > (heightAt(w.x, w.y) > 0.45 ? 900 : 700)) continue;
-      if (d <= 450 || !hillBetween(w, e)) { v = true; break; }
-    }
+    for (const w of eyes) if (sightCan(w, e)) { v = true; break; }
+    if (e.vis === true && !v && e.alive && !e.wait) e.lost = { x: e.x, y: e.y, t: time };
+    else if (v) e.lost = null;
     e.vis = v;
   }
+  fogOn = ex(EX.fog) && regs.length > 0;
+  if (!fogOn) return;
+  const S = 16, w = Math.ceil(WORLD.w / S), h = Math.ceil(WORLD.h / S);
+  if (!fogCvs) fogCvs = document.createElement('canvas');
+  if (fogCvs.width !== w || fogCvs.height !== h) { fogCvs.width = w; fogCvs.height = h; }
+  const g = fogCvs.getContext('2d');
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
+  g.fillStyle = 'rgba(14,11,8,0.55)'; g.fillRect(0, 0, w, h);
+  g.globalCompositeOperation = 'destination-out';
+  for (const e of eyes) {
+    const R = (heightAt(e.x, e.y) > 0.45 ? 900 : 700) / S, x = e.x / S, y = e.y / S;
+    const gr = g.createRadialGradient(x, y, R, x, y, R * 1.12);   // clear out to the edge of sight, then a soft rim beyond it
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(x, y, R * 1.12, 0, 7); g.fill();
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+const fogShown = () => fogOn && fogCvs && ex(EX.fog) && (started || deploying);
+
+// The computer's fog (step 5 of the fog review). Kept by the battle itself every half second of battle time, so it is the
+// same on every replay and only the page running the battle needs it: o.seenBy = bits of the teams that see unit o.
+// nearestEnemy only finds enemies its unit's team can see, so the computer (and your own units' automatic choices, and
+// the charge key's target) no longer pick out hidden enemies. With no enemy in sight a computer unit marches on the
+// nearest place its team last saw one (fogMem; at first, where each enemy army deployed); places reached and found empty
+// are forgotten, and once nothing is left its scouts report where the enemy armies are now, so a battle cannot stall.
+let sightT = 0, sightRegs = null, fogMem = null;
+function updateSight() {
+  if (sightRegs !== regs) {
+    sightRegs = regs; fogMem = {};
+    for (const A of ARMIES) fogMem[A.team] = new Map();
+    for (const T in fogMem) ARMIES.forEach((B, i) => { if (B.team != T) fogMem[T].set('a' + i, { x: B.ox, y: B.oy }); });
+  }
+  const eyes = regs.filter(r => r.alive && !r.flee && !r.wait && !r.ghost);
+  for (const e of regs) {
+    if (!e.alive || e.wait) { e.seenBy = 0; continue; }
+    let bits = 1 << e.team;
+    for (const w of eyes) { const b = 1 << w.team; if (!(bits & b) && sightCan(w, e)) bits |= b; }
+    e.seenBy = bits;
+    for (const T in fogMem) if (T != e.team && (bits & (1 << T))) fogMem[T].set(e.id, { x: e.x, y: e.y });
+  }
+  for (const T in fogMem) {
+    const M = fogMem[T];
+    for (const [k, p] of M) {
+      const u = typeof k === 'number' ? byId.get(k) : null;
+      if (u && !u.alive) { M.delete(k); continue; }
+      if (u && (u.seenBy & (1 << T))) continue;
+      if (eyes.some(w => w.team == T && Math.hypot(w.x - p.x, w.y - p.y) < 250)) M.delete(k);
+    }
+    if (!M.size) ARMIES.forEach((B, i) => {
+      if (B.team == T) return;
+      const us = regs.filter(r => r.army === i && r.alive && !r.flee && !r.wait);
+      if (us.length) M.set('a' + i, { x: us.reduce((a, r) => a + r.x, 0) / us.length, y: us.reduce((a, r) => a + r.y, 0) / us.length });
+    });
+  }
+}
+function sees(team, o) {
+  if (!ex(EX.fog) || o.team === team) return true;
+  if (mode === 'guest') return team !== myTeam() || seen(o);   // a friend's page does not run the battle: it has its own view
+  return o.seenBy === undefined || !!(o.seenBy & (1 << team));
+}
+function scout(r) {
+  if (!ex(EX.fog) || !fogMem || !fogMem[r.team]) return;
+  let best = null, bd = 1e9;
+  for (const p of fogMem[r.team].values()) { const d = Math.hypot(p.x - r.x, p.y - r.y); if (d < bd) { bd = d; best = p; } }
+  if (best) { r.target = null; r.tx = clamp(best.x, 60, WORLD.w - 60); r.ty = clamp(best.y, 60, WORLD.h - 60); r.tfacing = null; }
 }
 const seen = r => !ex(EX.fog) || r.team === myTeam() || r.vis !== false;
 
@@ -1546,6 +1614,7 @@ function nearestEnemy(r, maxD, filter) {
   let best = null, bd = maxD;
   for (const o of regs) {
     if (!o.alive || o.team === r.team) continue;
+    if (!sees(r.team, o)) continue;   // fog of war: only enemies this unit's team can see
     if (filter && !filter(o)) continue;
     const d = dist(r, o);
     if (d < bd) { bd = d; best = o; }
@@ -1554,7 +1623,7 @@ function nearestEnemy(r, maxD, filter) {
 }
 
 // ---------- combat ----------
-function popup(x, y, text, color) { popups.push({ x, y, text, color: color || '#f1d48a', t: 0 }); }
+function popup(x, y, text, color, u) { popups.push({ x, y, text, color: color || '#f1d48a', t: 0, u }); }   // u: the unit it is about (hidden with it in the fog)
 function banner(text) {
   const b = document.getElementById('banner');
   b.textContent = text; b.style.opacity = 1;
@@ -1580,7 +1649,7 @@ function hurt(B, dmg) {
 function breakUnit(B, destroyed) {
   if (B.broken) return;
   B.broken = true;
-  if (!destroyed) popup(B.x, B.y, 'Routing!', B.team === myTeam() ? '#ff9b8a' : '#f1d48a');
+  if (!destroyed) popup(B.x, B.y, 'Routing!', B.team === myTeam() ? '#ff9b8a' : '#f1d48a', B);
   // a broken unit shakes its neighbours in its own army (expendable chariots don't)
   if (!B.t.chariot) for (const o of regs) if (o.alive && o !== B && o.army === B.army && dist(o, B) < 300) o.morale -= 7;
   heroBanner(B);
@@ -1643,7 +1712,7 @@ function shoot(r, dt) {
     const d = Math.hypot(ts.x - s.x, ts.y - s.y);
     let m = sideOf(tgt, r) === 'front' ? tgt.t.def : 1.3;
     arrows.push({ x0: s.x, y0: s.y, x1: ts.x + (Math.random() - .5) * 14, y1: ts.y + (Math.random() - .5) * 14,
-      t: -Math.random() * 0.3, T: d / 420 + 0.2, tgt, dmg: r.t.rdmg * 3 * 0.5 * m, h: Math.min(60, d * 0.18) });
+      t: -Math.random() * 0.3, T: d / 420 + 0.2, tgt, dmg: r.t.rdmg * 3 * 0.5 * m, h: Math.min(60, d * 0.18), src: r });
   }
 }
 
@@ -1721,7 +1790,7 @@ function aiThink(r) {
   const A = ARMIES[r.army], [fx, fy] = A.fwd, [rx, ry] = A.rgt, face = A.facing;   // forward (toward the enemy) and right
   if (obj && r.id === A.guard) { guardCamp(r, A); return; }
   if (r.t.chariot) {
-    if (time > 4) r.target = (r.target && r.target.alive) ? r.target : nearestEnemy(r, 5000, o => !o.flee && !o.t.cav) || nearestEnemy(r, 5000);
+    if (time > 4) { r.target = (r.target && r.target.alive) ? r.target : nearestEnemy(r, 5000, o => !o.flee && !o.t.cav) || nearestEnemy(r, 5000); if (!r.target) scout(r); }
     return;
   }
   if (r.hero && HEROES[r.hero].kind === 'king') {
@@ -1759,6 +1828,7 @@ function aiThink(r) {
     if (e) { r.target = e; return; }
     if (ready || (!king && time > 40)) {
       r.target = nearestEnemy(r, 5000, o => !o.flee && o.t.cav && !o.hero) || nearestEnemy(r, 5000, o => !o.flee && !o.hero) || king || null;
+      if (!r.target) scout(r);
       return;
     }
     r.target = null; r.tx = r.home.x; r.ty = r.home.y; r.tfacing = face;
@@ -1767,7 +1837,7 @@ function aiThink(r) {
   // with a river between the armies, hold your own bank for the first minute and a half
   const ownBank = -Math.sign(fy);   // +1: below the river (the south start), -1: above it
   const holdBank = MAP.river && time < 90 && ownBank !== 0 &&
-    !regs.some(o => o.alive && !o.flee && o.team !== r.team && Math.sign(o.y - riverY(o.x)) === ownBank && waterAt(o.x, o.y) === 0);
+    !regs.some(o => o.alive && !o.flee && o.team !== r.team && sees(r.team, o) && Math.sign(o.y - riverY(o.x)) === ownBank && waterAt(o.x, o.y) === 0);
   if (r.t.range && canShoot(r)) {
     if (holdBank) {
       const e = nearestEnemy(r, rangeOf(r) + 40, o => !o.flee);
@@ -1776,6 +1846,7 @@ function aiThink(r) {
       return;
     }
     r.target = nearestEnemy(r, 5000, o => !o.flee);
+    if (!r.target) scout(r);
     return;
   }
   if (holdBank && !r.t.cav && r.role !== 'reserve') {
@@ -1798,7 +1869,7 @@ function aiThink(r) {
     const cav = nearestEnemy(r, 700, o => !o.flee && o.t.cav);
     if (cav) { r.target = cav; return; }
     const e = nearestEnemy(r, 5000, o => !o.flee);
-    if (!e) return;
+    if (!e) { scout(r); return; }
     // ride for the flank and rear of the nearest enemy
     const [, hd] = dims(e);
     const bx = e.x - Math.cos(e.a) * (hd + 70), by = e.y - Math.sin(e.a) * (hd + 70);
@@ -1814,11 +1885,13 @@ function aiThink(r) {
   }
   if (obj) { const p = pointToTake(r); if (p) { r.target = null; r.tx = p.x; r.ty = p.y; r.tfacing = face; return; } }
   r.target =nearestEnemy(r, 5000, o => !o.flee && Math.abs((o.x - r.x) * rx + (o.y - r.y) * ry) < 450) || nearestEnemy(r, 5000, o => !o.flee);
+  if (!r.target) scout(r);
 }
 
 // ---------- update ----------
 function update(dt) {
   time += dt;
+  if (ex(EX.fog)) { sightT -= dt; if (sightT <= 0 || sightRegs !== regs) { sightT = 0.5; updateSight(); } }
   for (const r of regs) if (r.wait && r.alive && time >= r.wait) flankArrive(r);   // stratagem: a flank march arrives
   const live = regs.filter(r => r.alive && !r.wait);
   for (const r of live) { r.engaged.length = 0; }
@@ -1855,7 +1928,7 @@ function update(dt) {
       if (ck && r.moving > (r.chargeOrder ? 0.5 : 1.0) && sk.stakes && (r.t.cav || r.t.chariot) && sideOf(sk, r) === 'front') {
         // stratagem: the stakes break the charge, with men and horses lost on the points
         sk.stakes = false; hurt(r, r.t.hp * 4); r.morale -= 12;
-        popup(sk.x, sk.y, 'Stakes!', sk.team === myTeam() ? '#bfe39a' : '#ff9b8a');
+        popup(sk.x, sk.y, 'Stakes!', sk.team === myTeam() ? '#bfe39a' : '#ff9b8a', sk);
       } else if (ck && r.moving > (r.chargeOrder ? 0.5 : 1.0)) {
         r.charge = r.t.chariot ? 1.5 : 2.5;
         r.chargeK = ck * (r.form === 'wedge' ? 1.3 : 1) * (r.chargeOrder && r.t.charge ? 1.15 : 1);
@@ -1930,14 +2003,14 @@ function animate(dt) {
       const [hw, hd] = dims(r), c = Math.cos(r.a), sn = Math.sin(r.a);
       for (let q = 0; q < 16; q++) {
         const l = (Math.random() - 0.5) * 2 * hw, f = hd + Math.random() * 8;
-        dust.push({ x: r.x + c * f - sn * l, y: r.y + sn * f + c * l, vx: (Math.random() - 0.5) * 18, vy: (Math.random() - 0.5) * 18, r: 3 + Math.random() * 3, t: 0, T: 0.9 + Math.random() * 0.6 });
+        dust.push({ x: r.x + c * f - sn * l, y: r.y + sn * f + c * l, vx: (Math.random() - 0.5) * 18, vy: (Math.random() - 0.5) * 18, r: 3 + Math.random() * 3, t: 0, T: 0.9 + Math.random() * 0.6, u: r });
       }
-      dust.push({ ring: true, x: r.x + c * hd, y: r.y + sn * hd, vx: 0, vy: 0, r: Math.max(hw, 14), t: 0, T: 0.55 });
+      dust.push({ ring: true, x: r.x + c * hd, y: r.y + sn * hd, vx: 0, vy: 0, r: Math.max(hw, 14), t: 0, T: 0.55, u: r });
     }
     r._ch = charging;
     if ((r.t.cav || r.t.chariot) && r.spd > 34 && Math.random() < dt * (r.run || r.chargeOrder ? 14 : 5) && r.soldiers.length) {
       const so = r.soldiers[r.soldiers.length - 1 - Math.floor(Math.random() * Math.min(r.soldiers.length, r.t.cols))];
-      dust.push({ x: so.x - Math.cos(r.a) * 4, y: so.y - Math.sin(r.a) * 4, vx: 0, vy: 0, r: 2 + Math.random() * 2, t: 0, T: 0.8 + Math.random() * 0.5 });
+      dust.push({ x: so.x - Math.cos(r.a) * 4, y: so.y - Math.sin(r.a) * 4, vx: 0, vy: 0, r: 2 + Math.random() * 2, t: 0, T: 0.8 + Math.random() * 0.5, u: r });
     }
     for (let i = 0; i < r.soldiers.length; i++) {
       const s = r.soldiers[i], p = slotPos(r, i, s);
@@ -2289,12 +2362,13 @@ function render() {
 
   // corpses
   for (const c of corpses) { ctx.fillStyle = c.c; ctx.fillRect(c.x - 1.4, c.y - 1.4, 2.8, 2.8); }
+  if (fogShown()) ctx.drawImage(fogCvs, 0, 0, fogCvs.width * 16, fogCvs.height * 16);   // fog of war: dark where your team cannot see
   drawObjectives();
 
   // move orders of selected units
   ctx.lineWidth = 1.5 / z; ctx.setLineDash([6 / z, 5 / z]);
   for (const r of selected) {
-    if (!r.alive) continue;
+    if (!r.alive || (r.target && !seen(r.target))) continue;
     const gx = r.target ? r.target.x : r.tx, gy = r.target ? r.target.y : r.ty;
     if (Math.hypot(gx - r.x, gy - r.y) < 8) continue;
     ctx.strokeStyle = r.target ? 'rgba(255,120,100,.8)' : 'rgba(240,220,160,.8)';
@@ -2334,7 +2408,7 @@ function render() {
       ctx.beginPath(); ctx.ellipse(0, 0, hd + 12, hw + 12, 0, 0, 7); ctx.fill(); ctx.restore();
     }
     // charge: a red glow under the men and moving chevrons to the target
-    if (r.chargeOrder && r.target && r.target.alive) {
+    if (r.chargeOrder && r.target && r.target.alive && seen(r.target)) {
       ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.a);
       ctx.fillStyle = `rgba(226,86,63,${(0.16 + 0.06 * Math.sin(animClock * 8)).toFixed(3)})`;
       ctx.beginPath(); ctx.ellipse(0, 0, hd + 10, hw + 10, 0, 0, 7); ctx.fill(); ctx.restore();
@@ -2411,6 +2485,7 @@ function render() {
 
   // dust
   for (const q of dust) {
+    if (q.u && !seen(q.u)) continue;
     const u = q.t / q.T;
     if (q.ring) {
       ctx.strokeStyle = `rgba(255,236,190,${(0.7 * (1 - u)).toFixed(3)})`; ctx.lineWidth = (3 * (1 - u) + 0.5) / Math.max(0.4, cam.z) * 0.6;
@@ -2437,6 +2512,7 @@ function render() {
   ctx.beginPath();
   for (const a of arrows) {
     if (a.t < 0) continue;
+    if (a.src && !seen(a.src) && !((a.tgt || a.to) && seen(a.tgt || a.to))) continue;   // fog: neither the shooters nor their mark in sight
     const u = Math.min(1, a.t / a.T), u2 = Math.min(1, (a.t + 0.04) / a.T);
     const x = a.x0 + (a.x1 - a.x0) * u, y = a.y0 + (a.y1 - a.y0) * u - Math.sin(u * Math.PI) * a.h;
     const x2 = a.x0 + (a.x1 - a.x0) * u2, y2 = a.y0 + (a.y1 - a.y0) * u2 - Math.sin(u2 * Math.PI) * a.h;
@@ -2451,6 +2527,21 @@ function render() {
   const [hx, hy] = toWorld(mouse.x, mouse.y);
   const hovered = regAt(hx, hy, seen, 10 / z);
   const bs = clamp(z / 0.9, 0.6, 1), FW = Math.round(30 * bs), FH = Math.round(24 * bs), IC = Math.round(19 * bs);
+  // fog of war: where an enemy was last seen, its flag (dashed edge) fading over ten seconds of battle
+  if (ex(EX.fog)) for (const r of regs) {
+    if (!r.lost || !r.alive || r.wait || seen(r)) continue;
+    const age = time - r.lost.t;
+    if (age < 0 || age > 10) continue;
+    const [px, py] = toScreen(r.lost.x, r.lost.y), top = py - FH - 10, sx = px - FW / 2;
+    if (px < -60 || px > W + 60 || top < -60 || top > H + 60) continue;
+    ctx.globalAlpha = 0.55 * (1 - age / 10);
+    ctx.fillStyle = 'rgba(30,20,10,.85)'; ctx.fillRect(sx - 1, top - 2, 2, FH + 8);
+    ctx.fillStyle = armyPal(r).banner; ctx.fillRect(sx, top, FW, FH);
+    ctx.setLineDash([3, 2]); ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 1; ctx.strokeRect(sx + 0.5, top + 0.5, FW - 1, FH - 1); ctx.setLineDash([]);
+    const icon = bannerIcon(r);
+    if (icon.complete && icon.naturalWidth) ctx.drawImage(icon, sx + (FW - IC) / 2, top + (FH - IC) / 2, IC, IC);
+  }
+  ctx.globalAlpha = 1;
   for (const r of regs) {
     if (!r.alive || r.wait || !seen(r)) continue;
     const [px, py] = toScreen(r.x, r.y);
@@ -2500,6 +2591,7 @@ function render() {
   // popups
   ctx.font = 'bold 14px Georgia, serif';
   for (const p of popups) {
+    if (p.u && !seen(p.u)) continue;
     const [sx, sy] = toScreen(p.x, p.y);
     ctx.globalAlpha = 1 - p.t / 2;
     ctx.fillStyle = '#000'; ctx.fillText(p.text, sx + 1, sy - 40 - p.t * 20 + 1);
@@ -3020,6 +3112,7 @@ function startBattle(m, armies, side) {
   document.getElementById('help').classList.remove('hidden');
   resetBattleExtras();
   setupBattle(armies.mac, armies.per); fitCam(); started = true; countdown = 3; fightT = 0;
+  updateFog();   // fog of war from the first frame, not a quarter of a second later
   if (m === 'solo') for (const r of regs) if (ARMIES[r.army].owner === 'ai') r.morale *= LEVELS[level].morale;
   banner(`You command the ${facName(side)}${m === 'solo' ? '' : ', your friend the ' + facName(other(side))}. ` +
     (obj ? `Hold the standards and guard your camp: ${rules.clock} minutes on the clock.` : goalText(side)));
@@ -3144,7 +3237,7 @@ function renderRulesPrefs() {
     : KIND === 'ffa' ? 'Off: the last army that has not fled wins, with no clock.' : 'Off: rout the enemy to win, with no clock.';
   const notes = [];
   if (x & EX.ab) notes.push('each King has an ability (key Q), and a routing unit that reaches its commander can rally once');
-  if (x & EX.fog) notes.push('enemies far from your troops are hidden (between friends this is on trust: every page still receives every position)');
+  if (x & EX.fog) notes.push('enemies far from your troops are hidden, and the computer sees only what its own troops see (between friends this is on trust: every page still receives every position)');
   if (x & EX.ammo) notes.push(`missile units carry ${AMMO} volleys`);
   document.getElementById('exNote').textContent = notes.length ? 'On: ' + notes.join('; ') + '.' : 'No extras: the battle plays as in Classic.';
 }
@@ -3831,8 +3924,8 @@ function applySnap(sn) {
     while (r.n > n) visualKill(r);
     r.morale = Number(e[5]); r.fatigue = Number(e[6]) / 100;
     const fl = Number(e[7]) | 0, alive = !!(fl & 2), charge = !!(fl & 4);
-    if ((fl & 16) && !r.broken) { r.broken = true; if (alive) popup(r.x, r.y, 'Routing!', r.team === myTeam() ? '#ff9b8a' : '#f1d48a'); heroBanner(r); }
-    if (r.flee && !(fl & 1) && alive) popup(r.x, r.y, 'Rallied!', r.team === myTeam() ? '#bfe39a' : '#f1d48a');
+    if ((fl & 16) && !r.broken) { r.broken = true; if (alive) popup(r.x, r.y, 'Routing!', r.team === myTeam() ? '#ff9b8a' : '#f1d48a', r); heroBanner(r); }
+    if (r.flee && !(fl & 1) && alive) popup(r.x, r.y, 'Rallied!', r.team === myTeam() ? '#bfe39a' : '#f1d48a', r);
     r.boostT = fl & 1024 ? 1 : 0; r.abReady = !!(fl & 2048); r.stakes = !!(fl & 4096);
     const waited = r.wait; r.wait = fl & 8192 ? (r.wait || 1) : 0;
     if (waited && !r.wait) {   // a flank march has arrived: show it where it is, not sliding in from its old place
@@ -3875,7 +3968,7 @@ function volley(r, tgt) {
     if (!s || !ts) continue;
     const d = Math.hypot(ts.x - s.x, ts.y - s.y);
     arrows.push({ x0: s.x, y0: s.y, x1: ts.x + (Math.random() - .5) * 14, y1: ts.y + (Math.random() - .5) * 14,
-      t: -Math.random() * 0.3, T: d / 420 + 0.2, tgt: null, dmg: 0, h: Math.min(60, d * 0.18) });
+      t: -Math.random() * 0.3, T: d / 420 + 0.2, tgt: null, dmg: 0, h: Math.min(60, d * 0.18), src: r, to: tgt });
   }
 }
 // guest: where a unit is now, by the host's news: carried on from its last place at its last speed for up to half a second
@@ -4419,6 +4512,11 @@ function drawMini() {
   if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h); mctx.restore(); }
   else mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h);
   mctx.fillStyle = 'rgba(20,15,10,.18)'; mctx.fillRect(0, 0, WORLD.w, WORLD.h);
+  if (fogShown()) {   // the fog, turned with the view like the ground
+    const fw = fogCvs.width * 16, fh = fogCvs.height * 16;
+    if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(fogCvs, 0, 0, fw, fh); mctx.restore(); }
+    else mctx.drawImage(fogCvs, 0, 0, fw, fh);
+  }
   if (obj) {
     for (const c of obj.camps) { const [x, y] = V(c.x, c.y); mctx.fillStyle = c.sacked ? '#5f5850' : teamPal(c.team).banner; mctx.fillRect(x - 3.5 * k, y - 3.5 * k, 7 * k, 7 * k); }
     for (const p of obj.points) {
@@ -4435,6 +4533,13 @@ function drawMini() {
     if (r.hero && !r.flee) { mctx.strokeStyle = '#f5d27a'; mctx.lineWidth = k; mctx.strokeRect(x - d / 2, y - d / 2, d, d); }
     else if (selected.has(r)) { mctx.strokeStyle = '#fff3d0'; mctx.lineWidth = k; mctx.strokeRect(x - d / 2, y - d / 2, d, d); }
   }
+  if (ex(EX.fog)) for (const r of regs) {   // where hidden enemies were last seen: a fading outline
+    if (!r.lost || !r.alive || r.wait || seen(r) || time - r.lost.t > 10) continue;
+    const [x, y] = V(r.lost.x, r.lost.y), d = 4 * k;
+    mctx.globalAlpha = Math.max(0, 0.8 * (1 - (time - r.lost.t) / 10)); mctx.strokeStyle = armyPal(r).bar; mctx.lineWidth = k;
+    mctx.strokeRect(x - d / 2, y - d / 2, d, d);
+  }
+  mctx.globalAlpha = 1;
   for (const p of pings) { const [x, y] = V(p.x, p.y); mctx.strokeStyle = hexA(p.col, Math.max(0, 1 - p.t / 4).toFixed(3)); mctx.lineWidth = 1.5 * k; mctx.beginPath(); mctx.arc(x, y, (4 + (p.t * 8) % 8) * k, 0, 7); mctx.stroke(); }
   const [ax, ay] = toView(0, 0), [bx, by] = toView(W, H);
   mctx.strokeStyle = '#f5d27a'; mctx.lineWidth = 1.3 * k; mctx.strokeRect(ax, ay, bx - ax, by - ay);

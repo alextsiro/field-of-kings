@@ -220,6 +220,8 @@ Same tools as Phase 2 (wrangler 4.170.0 `wrangler dev`, Node 24.14, window-less 
 
 ### Online play: `npm run test:online`
 
+**Fog of war online (`--fog`), 4 Dec 2026, after the fog fixes, local relay, good line.** Duel and 2 v 2: everything passed; fog on and drawn on all 4 pages of the 2 v 2 (20 enemy units hidden on each at the check); T4.1 0.5 map units median, T4.3 150 ms for 95 in 100, no script errors, rematches start. The duel's first run failed T4.6 once: the report's chart ended "0:41" on the host's page and "0:42" on the friend's, all numbers equal; three runs after it (two with fog, one without) passed. An occasional rounding of the end time on a friend's page, there before the fog work; not fixed.
+
 **Six and seven people (new games `team6` and `ffa7`), 3 Dec 2026, version 0.1.0+783d3dc, local relay.** `team6` is 3 v 3 (6 armies, 54 units, the large field); `ffa7` is all against all of seven (7 armies, 49 units, Crossroads, large field). All checks passed on both lines, rematches included, no script errors.
 
 | | 3 v 3, good | 3 v 3, average | 7 all against all, good | 7 all against all, average | Target |
