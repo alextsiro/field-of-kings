@@ -83,12 +83,14 @@ const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { t
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
 const RECORDER = () => {
-  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], prev: new Map(), t: performance.now(), bytesIn: [] };
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [] };
   let lastB = 0;
   (function loop() {
     const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
     if (started && !over && countdown === 0) {
       R.frames++;
+      const dot = document.getElementById('netDot').className; if (dot === 'bad') R.red++; else if (dot === 'slow') R.yellow++;   // the connection sign (step 3.6)
+      if (/slow/.test(document.getElementById('speed').textContent)) R.slowText++;
       if (window.__stats.snapAge != null) R.ages.push(window.__stats.snapAge);
       if (now - lastB > 1000) { lastB = now; R.bytesIn.push(window.__stats.bytesIn); }
       for (const r of regs) {
@@ -125,13 +127,14 @@ async function watch(scn, host, friends, seconds) {
     }
     await sleep(250);
   }
-  const recs = await Promise.all(friends.map(f => E(f, () => { const R = window.__rec; return { frames: R.frames, ages: R.ages, worst: R.worst, worstAt: R.worstAt, jumps: R.jumps, back: R.back, backs: R.backs, bytesIn: R.bytesIn }; })));
+  const recs = await Promise.all(friends.map(f => E(f, () => { const R = window.__rec; return { frames: R.frames, ages: R.ages, worst: R.worst, worstAt: R.worstAt, red: R.red, yellow: R.yellow, slowText: R.slowText, jumps: R.jumps, back: R.back, backs: R.backs, bytesIn: R.bytesIn }; })));
   const gaps = recs.flatMap(r => r.ages), ages = age, bytes = recs.flatMap(r => r.bytesIn.slice(2));
   const R = {
     t41: { samples: lag.length, median: r1(pct(lag, 0.5)), p95: r1(pct(lag, 0.95)), max: r1(lag.reduce((m, d) => d > m ? d : m, 0)) },
     t42: { frames: recs.reduce((s, r) => s + r.frames, 0), worstRatio: r1(Math.max(...recs.map(r => r.worst))), over3: recs.reduce((s, r) => s + r.jumps, 0), backwards: recs.reduce((s, r) => s + r.back, 0), backs: recs.flatMap(r => r.backs), worstAt: recs.map(r => r.worstAt) },
     t43: { samples: ages.length, median: pct(ages, 0.5), p95: pct(ages, 0.95), max: ages.reduce((m, d) => d > m ? d : m, 0),
       sinceArrival: { median: pct(gaps, 0.5), p95: pct(gaps, 0.95), max: gaps.reduce((m, d) => d > m ? d : m, 0) } },
+    sign: { frames: recs.reduce((s, r) => s + r.frames, 0), yellow: recs.reduce((s, r) => s + r.yellow, 0), red: recs.reduce((s, r) => s + r.red, 0), slowText: recs.reduce((s, r) => s + r.slowText, 0) },
     t47: { medianBytesPerSecond: pct(bytes, 0.5), maxBytesPerSecond: bytes.reduce((m, d) => d > m ? d : m, 0) },
   };
   // T4.3 must not grow: the last quarter of the watch against the first
@@ -142,6 +145,9 @@ async function watch(scn, host, friends, seconds) {
   check(scn, R.t41.median != null && (T.t41 == null || R.t41.median <= T.t41), `T4.1 a moving unit drawn ${R.t41.median} map units from its place (median; 1 in 20 ${R.t41.p95}, worst ${R.t41.max}; target ${T.t41 == null ? 'playable' : 'median ' + T.t41 + ' or less'})`, R.t41);
   check(scn, R.t42.over3 === 0 && R.t42.backwards === 0, `T4.2 largest move between frames ${R.t42.worstRatio} times top speed; ${R.t42.over3} moves over 3 times, ${R.t42.backwards} backwards, in ${R.t42.frames} frames (target none)`, R.t42);
   check(scn, R.t43.p95 != null && (T.t43 == null || R.t43.p95 < T.t43) && !growing, `T4.3 newest news on a friend's page ${R.t43.median} ms behind the host's battle (median, ${R.t43.p95} ms for 95 in 100, ${R.t43.max} worst; time since a snapshot arrived ${R.t43.sinceArrival.median} median, ${R.t43.sinceArrival.p95} for 95 in 100; ${R.t43.firstQuarter} ms on average in the first quarter of the watch, ${R.t43.lastQuarter} in the last; target ${T.t43 == null ? '' : '95 in 100 under ' + T.t43 + ', '}not growing)`, R.t43);
+  const sg = R.sign, share = x => (100 * x / Math.max(1, sg.frames)).toFixed(1) + '%';
+  if (T.t41 == null) check(scn, sg.red > 0, `T4.1 on a bad line the connection sign shows red (red in ${share(sg.red)} of frames, yellow ${share(sg.yellow)}, "Connection is slow" ${share(sg.slowText)})`, sg);
+  else note(scn, `connection sign: yellow in ${share(sg.yellow)} of frames, red ${share(sg.red)}, "Connection is slow" ${share(sg.slowText)}`);
   check(scn, R.t47.maxBytesPerSecond <= 40000, `T4.7 into a friend's page ${R.t47.medianBytesPerSecond} bytes a second (median), ${R.t47.maxBytesPerSecond} at most (target 40,000)`, R.t47);
   return R;
 }

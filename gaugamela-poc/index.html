@@ -16,6 +16,8 @@
   #perBar{background:#cf5444}
   #clock{text-align:center;letter-spacing:.05em;flex:none;padding:0 12px}
   #clock small{display:block;opacity:.7;font-size:11px}
+  #netDot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px;background:#7fc66b}
+  #netDot.slow{background:#e8c34f} #netDot.bad{background:#e0614f}
   #panel{position:fixed;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));min-width:270px;background:#1b1712ee;border:1px solid #9c7f48;padding:10px 14px;border-radius:4px;font-size:13px;display:none;line-height:1.5}
   #panel b{color:#e8c77a;font-size:15px}
   .stat{display:flex;align-items:center;gap:8px}
@@ -276,7 +278,7 @@
 
 <div id="hud">
   <div class="army"><span class="nm"><span id="macName">Macedonians</span> <span class="you" id="macYou"></span></span><div class="bar"><i id="macBar"></i></div><span id="macN"></span><b class="score hidden" id="macScore" title="Score"></b></div>
-  <div id="clock"><span id="time">0:00</span><small id="speed">1×</small></div>
+  <div id="clock"><span id="time">0:00</span><small><i id="netDot" class="hidden"></i><span id="speed">1×</span></small></div>
   <div class="army right"><b class="score hidden" id="perScore" title="Score"></b><span id="perN"></span><div class="bar"><i id="perBar"></i></div><span class="nm"><span class="you" id="perYou"></span> <span id="perName">Persians</span></span></div>
 </div>
 <button id="helpBtn" aria-expanded="false" aria-controls="help">Keys ?</button>
@@ -2623,7 +2625,13 @@ function updateHud() {
   const left = obj ? Math.max(0, rules.clock * 60 - time) : 0;
   document.getElementById('time').textContent = obj ? fmtTime(Math.ceil(left)) : fmtTime(time);
   document.getElementById('time').style.color = obj && left < 60 && !over ? '#ff9b8a' : '';
-  document.getElementById('speed').textContent = (obj ? 'left · ' : '') + (mode !== 'solo' ? 'online' : paused ? 'paused' : speed + '× speed');
+  // a friend's page: a dot for how fresh the host's news is (green, yellow, red), and after 3 s of red, "Connection is slow"
+  const dot = document.getElementById('netDot'), age = mode === 'guest' && started && !over ? STAT.snapAge || 0 : -1;
+  const ns = age < 0 ? '' : age < 400 ? 'ok' : age < 1200 ? 'slow' : 'bad';
+  netRedT = ns === 'bad' ? netRedT + 0.15 : 0;
+  dot.className = ns && ns !== 'ok' ? ns : ns ? '' : 'hidden';
+  dot.title = ns === 'bad' ? 'No news from the host for over a second' : ns === 'slow' ? 'News from the host is late' : 'Connected';
+  document.getElementById('speed').textContent = (obj ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? 'online' : paused ? 'paused' : speed + '× speed');
   for (const [id, t] of [['macScore', 0], ['perScore', 1]]) {
     const el = document.getElementById(id);
     el.classList.toggle('hidden', !obj);
@@ -2889,6 +2897,7 @@ function statFrame(now, gap, upMs, reMs) {
 }
 
 // ---------- loop ----------
+let netRedT = 0;   // seconds the connection dot has been red
 let started = false, last = performance.now(), hudT = 0, animClock = 0, countdown = 0, fightT = 0;
 // zoom below which soldiers are drawn as dots; raised automatically if drawing figures makes frames slow
 let dotZoom = 0.8, renderAvg = 0, slowT = 0, fogT = 0, pings = [];
