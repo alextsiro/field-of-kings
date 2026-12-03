@@ -1,6 +1,6 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -34,7 +34,10 @@ const TARGET = { good: { t41: 15, t43: 250 }, average: { t41: 15, t43: 350 }, po
 const SECONDS = Number(opt('seconds', 40));
 // --fog: the host turns on fog of war before hosting (every friend's page then draws its own fog)
 const FOG = args.includes('--fog');
+// --flood: the host picks the fast flood before hosting (rules travel to every page)
+const FLOOD = args.includes('--flood');
 async function fogOn(host) {
+  if (FLOOD) await host.locator('#floodSeg button[data-fl="3"]').click();
   if (!FOG) return;
   const b = host.locator('#exSeg button[data-ex="2"]');
   if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click();
@@ -278,6 +281,10 @@ async function team(S, size, kind = 'team') {
   if (FOG) {
     const fogs = await Promise.all([host, ...friends].map(p => E(p, () => ({ fog: ex(EX.fog), drawn: !!fogOn, hidden: regs.filter(r => r.alive && r.team !== myTeam() && !seen(r)).length }))));
     check(S, fogs.every(f => f.fog && f.drawn), `fog of war is on and drawn on every page (enemies hidden per page: ${fogs.map(f => f.hidden).join(', ')})`);
+  }
+  if (FLOOD) {
+    const fl = await Promise.all([host, ...friends].map(p => E(p, () => rules.fl || 0)));
+    check(S, fl.every(f => f === 3), `the fast flood is on every page (${fl.join(', ')})`);
   }
   const field = await E(host, () => ({ armies: ARMIES.length, units: regs.filter(r => !r.ghost).length, map: mapId, fs: FS }));
   note(S, `${field.armies} armies, ${field.units} units, map ${field.map}, field scale ${field.fs}`);

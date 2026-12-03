@@ -363,6 +363,10 @@
       <div class="seg" role="group" aria-label="Extras" id="exSeg"><button data-ex="1" aria-pressed="false">Abilities &amp; rally</button><button data-ex="2" aria-pressed="false">Fog of war</button><button data-ex="4" aria-pressed="false">Limited arrows</button></div>
     </div>
     <p class="note" id="exNote" style="margin:-6px 0 14px"></p>
+    <div class="sidepick"><span class="label" style="margin:0">Flood</span>
+      <div class="seg" role="group" aria-label="Flood" id="floodSeg"><button data-fl="0" aria-pressed="true">Off</button><button data-fl="1" aria-pressed="false">Slow</button><button data-fl="2" aria-pressed="false">Normal</button><button data-fl="3" aria-pressed="false">Fast</button></div>
+    </div>
+    <p class="note" id="floodNote" style="margin:-6px 0 14px"></p>
     <div class="sidepick"><span class="label" style="margin:0">Sound</span>
       <div class="seg" role="group" aria-label="Sound" id="sndSeg"><button data-snd="1" aria-pressed="true">Battle</button><button data-snd="2" aria-pressed="true">Background</button></div>
       <span class="note" style="margin:0">N turns it off in battle</span>
@@ -688,7 +692,7 @@ function humanArmies() { return ARMIES.filter(A => A.owner === 'local' || (A.own
 // ---------- state ----------
 let dust = [];
 // winner: the winning team, -1 for a draw (objectives only) · endByClock: the battle clock ran out
-let regs, corpses, arrows, popups, selected, time, speed, paused, over, nextId, stats, collapsed, byId, winner, endByClock = false;
+let regs, corpses, arrows, popups, selected, time, speed, paused, over, nextId, stats, collapsed, byId, winner, endByClock = false, endByFlood = false;
 
 function mkReg(army, type, x, y, opts = {}) {
   const t = T[type], n = t.cols * t.rows, A = ARMIES[army];
@@ -748,22 +752,22 @@ const LEVELS = {
 let level = 'major';
 // battle rules, the same on every page of one battle (the host sends them with the start):
 //   obj: objectives on (hold-points, camps, King kills, battle clock) · clock: minutes · hc: budget % per position (Classic)
-//   x: extras, bits of EX (abilities and rally, fog of war, limited arrows)
+//   x: extras, bits of EX (abilities and rally, fog of war, limited arrows); fl: flood speed (0 off, 1 slow, 2 normal, 3 fast; absent = off)
 let rules = { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0 };
 const HANDICAPS = [100, 90, 80], CLOCKS = [8, 12, 16];
 // a Classic position's budget follows rules.hc; an army of the new modes carries its share (bk) and handicap (hc)
 const budgetOf = (side, fac) => side && typeof side === 'object' ? Math.round(FACTIONS[fac].budget * side.bk * side.hc / 100)
   : Math.round(FACTIONS[fac].budget * ((typeof side === 'string' && rules.hc[side]) || 100) / 100);
-const packRules = () => ({ o: rules.obj ? 1 : 0, c: rules.clock, h: [rules.hc.mac, rules.hc.per], x: rules.x });
+const packRules = () => ({ o: rules.obj ? 1 : 0, c: rules.clock, h: [rules.hc.mac, rules.hc.per], x: rules.x, f: rules.fl || 0 });
 function cleanRules(ru) {   // rules sent by another page, checked
   const pct = v => HANDICAPS.includes(Number(v)) ? Number(v) : 100, h = ru && Array.isArray(ru.h) ? ru.h : [];
-  return { obj: !!(ru && ru.o), clock: ru && CLOCKS.includes(Number(ru.c)) ? Number(ru.c) : 12, hc: { mac: pct(h[0]), per: pct(h[1]) }, x: (Number(ru && ru.x) | 0) & 7 };
+  return { obj: !!(ru && ru.o), clock: ru && CLOCKS.includes(Number(ru.c)) ? Number(ru.c) : 12, hc: { mac: pct(h[0]), per: pct(h[1]) }, x: (Number(ru && ru.x) | 0) & 7, fl: [1, 2, 3].includes(Number(ru && ru.f)) ? Number(ru.f) : 0 };
 }
 // the main menu's choices; the handicaps follow the players, so they are placed by position when a battle is set up
 // xc / xn: the extras chosen for Classic and for the new modes (abilities and rally start on in the new modes)
-const pref = { obj: false, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1 };
-function rulesFor(side) { rules = { obj: pref.obj, clock: pref.clock, hc: { [side]: pref.hcMe, [side === 'mac' ? 'per' : 'mac']: pref.hcFoe }, x: pref.xc }; }
-const rulesN = () => { rules = { obj: pref.obj, clock: pref.clock, hc: { mac: 100, per: 100 }, x: pref.xn }; };
+const pref = { obj: false, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1, fl: 0 };
+function rulesFor(side) { rules = { obj: pref.obj, clock: pref.clock, hc: { [side]: pref.hcMe, [side === 'mac' ? 'per' : 'mac']: pref.hcFoe }, x: pref.xc, fl: pref.fl }; }
+const rulesN = () => { rules = { obj: pref.obj, clock: pref.clock, hc: { mac: 100, per: 100 }, x: pref.xn, fl: pref.fl }; };
 const ROSTER = {
   macedon: [
     { type: 'phalanx',    cost: 100, role: 'inf',     note: 'Pike block. Nothing breaks it from the front, but it turns slowly.' },
@@ -1077,7 +1081,7 @@ let lastArmies = null;   // the specs of the battle last set up, by position (fo
 function setupBattle(macSpec, perSpec) {
   regs = []; corpses = []; arrows = []; popups = []; dust = []; selected = new Set();
   time = 0; speed = 1; paused = false; over = false; nextId = 1;
-  winner = null; endByClock = false;
+  winner = null; endByClock = false; endByFlood = false;
   const ms = validateSpec('mac', macSpec), ps = validateSpec('per', perSpec);
   lastArmies = { mac: ms, per: ps };
   setFactions(ms.faction, ps.faction);
@@ -1095,7 +1099,7 @@ function setupBattle(macSpec, perSpec) {
 function setupBattleN(armies, specs) {
   regs = []; corpses = []; arrows = []; popups = []; dust = []; selected = new Set();
   time = 0; speed = 1; paused = false; over = false; nextId = 1;
-  winner = null; endByClock = false;
+  winner = null; endByClock = false; endByFlood = false;
   ARMIES = armies; myArmy = Math.max(0, armies.findIndex(A => A.owner === 'local'));
   const sp = armies.map((A, i) => validateSpec(A, specs[i]));
   lastArmies = sp;
@@ -1182,9 +1186,85 @@ function waterAt(x, y) {
   if (!R || Math.abs(y - riverY(x)) > R.w / 2) return 0;
   return R.fords.some(fx => Math.abs(x - fx) < R.fordR) ? 2 : 1;   // a ford is a shallow strip across the whole river
 }
+// ---------- the flood (rules.fl; off in Classic unless chosen) ----------
+// Water rises from the four corners of the field and closes in on the centre. Dry land is an ellipse shaped like the field:
+// from just beyond the corners (radius 1.42 in half-widths) at a, down to FLOOD_MIN at b, the end time: then the battle ends
+// and the side that kept the larger share of its men still fighting wins. Troops in the water wade slowly and drown.
+const FLOODS = [null, { name: 'Slow', a: 360, b: 960 }, { name: 'Normal', a: 240, b: 720 }, { name: 'Fast', a: 120, b: 480 }];
+const FLOOD_MIN = 0.3;
+const floodOf = () => rules.fl ? FLOODS[rules.fl] || null : null;
+function dryR(t) {
+  const Fl = floodOf();
+  if (!Fl) return 9;
+  // fast through the empty corners at first, slower as the dry land grows small
+  return t <= Fl.a ? 1.5 : t >= Fl.b ? FLOOD_MIN : 1.42 - (1.42 - FLOOD_MIN) * (1 - Math.pow(1 - (t - Fl.a) / (Fl.b - Fl.a), 1.5));
+}
+const floodD = (x, y) => Math.hypot((x - WORLD.w / 2) / (WORLD.w / 2), (y - WORLD.h / 2) / (WORLD.h / 2));
+const wetAt = (x, y) => !!rules.fl && floodD(x, y) > dryR(time);
+// a point pulled straight in toward the centre until it lies within dry land of radius k
+function dryPoint(x, y, k) {
+  const d = floodD(x, y);
+  if (d <= k) return [x, y];
+  const f = k / d;
+  return [WORLD.w / 2 + (x - WORLD.w / 2) * f, WORLD.h / 2 + (y - WORLD.h / 2) * f];
+}
+// the computer keeps its units out of the rising water: off flooded ground, away from targets standing in it
+function floodSteer(r) {
+  const Fl = floodOf();
+  if (!Fl || r.flee || r.engaged.length || time < Fl.a - 30) return;
+  const soon = dryR(time + 20) * 0.92;
+  if (floodD(r.x, r.y) > soon) { r.target = null; [r.tx, r.ty] = dryPoint(r.x, r.y, soon * 0.75); r.tfacing = null; return; }
+  if (r.target) {
+    if (floodD(r.target.x, r.target.y) <= soon || (r.t.range && dist(r, r.target) < rangeOf(r))) return;
+    r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null;
+    return;
+  }
+  if (floodD(r.tx, r.ty) > soon) [r.tx, r.ty] = dryPoint(r.tx, r.ty, soon * 0.9);
+}
+// on the host (or solo): every unit standing in the water loses a fiftieth of its men a second (at least one in two seconds)
+function floodDrown(live, dt) {
+  const Fl = floodOf();
+  if (!Fl || time <= Fl.a) return;
+  for (const r of live) {
+    if (!r.alive || !wetAt(r.x, r.y)) { r.drown = 0; continue; }
+    r.drown = (r.drown || 0) + dt * Math.max(0.5, r.n0 * 0.02);
+    while (r.drown >= 1 && r.alive) { r.drown -= 1; killOne(r); }
+  }
+}
+// banners on every page: a warning, the start, and the last minute
+let floodSaid = 0;
+function floodTick() {
+  const Fl = floodOf();
+  if (!Fl || !started || deploying) { floodSaid = 0; return; }
+  if (time < Fl.a - 30) floodSaid = 0;
+  const say = (k, m) => { if (floodSaid < k && !over) { floodSaid = k; banner(m); } };
+  if (time >= Fl.b - 60) say(3, 'One minute until the waters close over the field.');
+  else if (time >= Fl.a) say(2, 'The flood: water rises from the corners of the field.');
+  else if (time >= Fl.a - 30) say(1, 'The waters will rise in 30 seconds.');
+}
+// the water outside dry land, its edge, and the last dry ground as a dashed ring (field and minimap, both in map units)
+function drawFlood(c, lw) {
+  const Fl = floodOf();
+  if (!Fl || !(started || deploying)) return;
+  const R = dryR(time), cx = WORLD.w / 2, cy = WORLD.h / 2;
+  c.save();
+  if (R < 1.45) {
+    c.beginPath(); c.rect(0, 0, WORLD.w, WORLD.h); c.ellipse(cx, cy, cx * R, cy * R, 0, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(44,88,118,0.66)'; c.fill('evenodd');
+    c.strokeStyle = 'rgba(205,228,236,0.6)'; c.lineWidth = lw * 1.6;
+    c.beginPath(); c.ellipse(cx, cy, cx * R, cy * R, 0, 0, Math.PI * 2); c.stroke();
+    const w = R - 0.012 - 0.006 * Math.sin(performance.now() / 600);
+    c.strokeStyle = 'rgba(205,228,236,0.22)'; c.lineWidth = lw;
+    c.beginPath(); c.ellipse(cx, cy, cx * Math.max(0.01, w), cy * Math.max(0.01, w), 0, 0, Math.PI * 2); c.stroke();
+  }
+  c.setLineDash([lw * 5, lw * 4]); c.strokeStyle = 'rgba(170,210,228,0.55)'; c.lineWidth = lw;
+  c.beginPath(); c.ellipse(cx, cy, cx * FLOOD_MIN, cy * FLOOD_MIN, 0, 0, Math.PI * 2); c.stroke();
+  c.restore();
+}
 function terrainSpeed(x, y, hx, hy) {
   const w = waterAt(x, y);
   let m = w === 1 ? 0.35 : w === 2 ? 0.8 : 1;
+  if (rules.fl && wetAt(x, y)) m *= 0.55;
   const dh = heightAt(x + hx * 30, y + hy * 30) - heightAt(x, y);
   if (dh > 0) m *= Math.max(0.6, 1 - dh * 2.5);
   return m;
@@ -1305,8 +1385,9 @@ function commanderPoints(B) {
 // at the clock: highest score among the teams still in the field, then the larger share of men fighting; -1 is a draw
 function clockWinner(up) {
   const share = t => { const [n, n0] = teamStrength(t); return n0 ? n / n0 : 0; };
-  const c = [...up].sort((a, b) => obj.score[b] - obj.score[a] || share(b) - share(a));
-  return c.length > 1 && obj.score[c[0]] === obj.score[c[1]] && share(c[0]) === share(c[1]) ? -1 : c[0];
+  const sc = t => obj ? obj.score[t] : 0;
+  const c = [...up].sort((a, b) => sc(b) - sc(a) || share(b) - share(a));
+  return c.length > 1 && sc(c[0]) === sc(c[1]) && share(c[0]) === share(c[1]) ? -1 : c[0];
 }
 // computer: an idle foot unit near a point its team does not hold goes to take it (at most two per point)
 function pointToTake(r) {
@@ -1960,6 +2041,7 @@ function update(dt) {
     }
   }
 
+  if (rules.fl) floodDrown(live, dt);
   // rally (with abilities on): a routing unit that reaches its own commander, clear of the enemy, turns back once
   if (ex(EX.ab)) for (const r of live) if (r.alive && r.flee) tryRally(r);
   // an army reduced to its last quarter loses heart
@@ -1977,7 +2059,7 @@ function update(dt) {
   for (const r of live) {
     if (!r.alive || human.includes(r.army) || (tut && tut.calm)) continue;
     r.aiT -= dt;
-    if (r.aiT <= 0) { r.aiT = (0.8 + Math.random() * 0.4) * thinkK(r.army); if (r.hero && ex(EX.ab)) aiAbility(r); aiThink(r); }
+    if (r.aiT <= 0) { r.aiT = (0.8 + Math.random() * 0.4) * thinkK(r.army); if (r.hero && ex(EX.ab)) aiAbility(r); aiThink(r); if (rules.fl) floodSteer(r); }
   }
   // player units without orders defend themselves
   for (const r of live) {
@@ -2056,9 +2138,10 @@ function checkEnd() {
   const up = new Set();
   for (const r of regs) if (r.alive && !r.flee && !r.wait) up.add(r.team);
   if (up.size > 1) {
-    // with objectives on, the battle clock ends it too
-    if (!obj || time < rules.clock * 60) return;
-    over = true; endByClock = true;
+    // with objectives on, the battle clock ends it too; with the flood, its end time
+    const Fl = floodOf(), byClock = !!obj && time >= rules.clock * 60, byFlood = !!Fl && time >= Fl.b;
+    if (!byClock && !byFlood) return;
+    over = true; endByClock = byClock; endByFlood = byFlood && !byClock;
     winner = clockWinner(up);
     setTimeout(() => showEnd(winner === myTeam()), 1500);
     return;
@@ -2083,6 +2166,11 @@ function showEnd(win, title, sub) {
     const my = obj.score[myTeam()] || 0, best = Math.max(0, ...obj.score.filter((v, i) => i !== myTeam()));
     t = draw ? 'A draw' : win ? 'Victory on points' : 'Defeat on points';
     s = 'Time is up: ' + (my !== best ? `${pl(my, 'point')} to ${best}` : draw ? `${pl(my, 'point')} each, and as many men left` : `${pl(my, 'point')} each, and ${win ? 'you have' : 'the enemy has'} more men left`);
+  }
+  if (!title && endByFlood) {
+    t = draw ? 'A draw' : win ? 'Victory' : 'Defeat';
+    const us = N && KIND === 'ffa' ? 'your army' : 'your side';
+    s = 'The waters have closed: ' + (draw ? 'both sides kept as large a share of their men' : win ? us + ' kept the largest share of its men' : us + ' kept a smaller share of its men');
   }
   if (!title) { if (draw) match.draw++; else if (win) match.me++; else match.foe++; }
   document.getElementById('endTitle').textContent = title || t;
@@ -2370,6 +2458,7 @@ function render() {
 
   // corpses
   for (const c of corpses) { ctx.fillStyle = c.c; ctx.fillRect(c.x - 1.4, c.y - 1.4, 2.8, 2.8); }
+  if (rules.fl) drawFlood(ctx, 1.6 / z);
   if (fogShown()) ctx.drawImage(fogCvs, 0, 0, fogCvs.width * 16, fogCvs.height * 16);   // fog of war: dark where your team cannot see
   drawObjectives();
 
@@ -2736,16 +2825,18 @@ function updateHud() {
   document.getElementById('macN').textContent = mn;
   document.getElementById('perN').textContent = pn;
   // with objectives on: the time left on the battle clock and each team's score
-  const left = obj ? Math.max(0, rules.clock * 60 - time) : 0;
-  document.getElementById('time').textContent = obj ? fmtTime(Math.ceil(left)) : fmtTime(time);
-  document.getElementById('time').style.color = obj && left < 60 && !over ? '#ff9b8a' : '';
+  // with the flood, the time left until its end time (whichever end comes first)
+  const fl = floodOf(), timed = !!obj || !!fl, endAt = Math.min(obj ? rules.clock * 60 : Infinity, fl ? fl.b : Infinity);
+  const left = timed ? Math.max(0, endAt - time) : 0;
+  document.getElementById('time').textContent = timed ? fmtTime(Math.ceil(left)) : fmtTime(time);
+  document.getElementById('time').style.color = timed && left < 60 && !over ? '#ff9b8a' : '';
   // a friend's page: a dot for how fresh the host's news is (green, yellow, red), and after 3 s of red, "Connection is slow"
   const dot = document.getElementById('netDot'), age = mode === 'guest' && started && !over ? STAT.snapAge || 0 : -1;
   const ns = age < 0 ? '' : age < 400 ? 'ok' : age < 1200 ? 'slow' : 'bad';
   netRedT = ns === 'bad' ? netRedT + 0.15 : 0;
   dot.className = ns && ns !== 'ok' ? ns : ns ? '' : 'hidden';
   dot.title = ns === 'bad' ? 'No news from the host for over a second' : ns === 'slow' ? 'News from the host is late' : 'Connected';
-  document.getElementById('speed').textContent = (obj ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? 'online' : paused ? 'paused' : speed + '× speed');
+  document.getElementById('speed').textContent = (timed ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? 'online' : paused ? 'paused' : speed + '× speed');
   for (const [id, t] of [['macScore', 0], ['perScore', 1]]) {
     const el = document.getElementById(id);
     el.classList.toggle('hidden', !obj);
@@ -3021,7 +3112,7 @@ function frame(now) {
   if (now < last) now = last;   // the host's timer (hiddenTicker) may already have stepped past this frame's start
   const gap = now - last;
   const real = Math.min(0.05, (now - last) / 1000); last = now;
-  fogT -= real; if (fogT <= 0 && (started || deploying)) { fogT = 0.25; updateFog(); }
+  fogT -= real; if (fogT <= 0 && (started || deploying)) { fogT = 0.25; updateFog(); floodTick(); }
   for (const p of pings) p.t += real;
   if (pings.length) pings = pings.filter(p => p.t < 4);
   const panSp = 700 / cam.z * real;
@@ -3236,7 +3327,12 @@ function renderRulesPrefs() {
   const xk = KIND === 'classic' ? 'xc' : 'xn', x = pref[xk];
   document.querySelectorAll('#exSeg button').forEach(b => b.setAttribute('aria-pressed', String(!!(x & Number(b.dataset.ex)))));
   const lock = net.v2 && (net.role === 'guest' || net.ph !== 'lobby');
-  document.querySelectorAll('#objSeg button, #exSeg button').forEach(b => { b.disabled = lock; });
+  press('#floodSeg button', 'fl', pref.fl);
+  document.querySelectorAll('#objSeg button, #exSeg button, #floodSeg button').forEach(b => { b.disabled = lock; });
+  const Fd = FLOODS[pref.fl];
+  document.getElementById('floodNote').textContent = Fd
+    ? `Water rises from the corners at ${fmtTime(Fd.a)} and covers all but the dashed ring in the centre by ${fmtTime(Fd.b)}, when the battle ends: the side that kept the larger share of its men wins. Troops in the water wade slowly and drown.`
+    : 'Off: no end time' + (pref.obj ? ' but the battle clock.' : '.');
   document.querySelectorAll('#clockSeg button').forEach(b => { b.disabled = !pref.obj || lock; });
   const m = KIND === 'classic' ? prefMap : LINEUP ? LINEUP.map : 'plain';
   const dbl = m === 'hills' ? '; the great hill counts double' : m === 'crossroads' ? '; the centre counts double' : '';
@@ -3262,6 +3358,7 @@ document.getElementById('exSeg').addEventListener('click', e => {
 });
 document.getElementById('clockSeg').innerHTML = CLOCKS.map(c => `<button data-clock="${c}" aria-pressed="false">${c} min</button>`).join('');
 for (const id of ['hcMeSeg', 'hcFoeSeg']) document.getElementById(id).innerHTML = HANDICAPS.map(h => `<button data-hc="${h}" aria-pressed="false">${h}%</button>`).join('');
+document.getElementById('floodSeg').addEventListener('click', e => { const b = e.target.closest('button[data-fl]'); if (b && !b.disabled) setRulePref('fl', Number(b.dataset.fl)); });
 document.getElementById('objSeg').addEventListener('click', e => { const b = e.target.closest('button[data-obj]'); if (b) setRulePref('obj', b.dataset.obj === '1'); });
 document.getElementById('clockSeg').addEventListener('click', e => { const b = e.target.closest('button[data-clock]'); if (b) setRulePref('clock', Number(b.dataset.clock)); });
 document.getElementById('hcMeSeg').addEventListener('click', e => { const b = e.target.closest('button[data-hc]'); if (b) setRulePref('hcMe', Number(b.dataset.hc)); });
@@ -3959,6 +4056,7 @@ function applySnap(sn) {
   if (sn.o && !over) {
     over = true; winner = Number(sn.o) < 0 ? -1 : Number(sn.o) - 1;
     endByClock = !!obj && time >= rules.clock * 60;
+    endByFlood = !endByClock && !!floodOf() && time >= floodOf().b - 1;
     setTimeout(() => showEnd(winner === myTeam()), 1500);
   }
 }
@@ -4024,7 +4122,7 @@ function replicaUpdate(dt) {
 // a short description of the rules for one player: ', objectives, 12-minute clock, your budget 90%'
 function rulesText(ru, side) {
   const o = other(side);
-  return (ru.obj ? `, objectives, ${ru.clock}-minute clock` : '') + (ru.hc[side] < 100 ? `, your budget ${ru.hc[side]}%` : '') + (ru.hc[o] < 100 ? `, opponent's budget ${ru.hc[o]}%` : '');
+  return (ru.obj ? `, objectives, ${ru.clock}-minute clock` : '') + (ru.fl ? `, ${FLOODS[ru.fl].name.toLowerCase()} flood` : '') + (ru.hc[side] < 100 ? `, your budget ${ru.hc[side]}%` : '') + (ru.hc[o] < 100 ? `, opponent's budget ${ru.hc[o]}%` : '');
 }
 function renderMp(msg) {
   const box = document.getElementById('mp');
@@ -4042,7 +4140,7 @@ function renderMp(msg) {
     const classicB = p => { const hs = p.presence.g.side === 'per' ? 'per' : 'mac'; return `<button class="ghost" data-code="${esc(p.presence.g.code)}" data-peer="${esc(p.peer)}" data-side="${hs}">Join game ${esc(p.presence.g.code)} · Classic · against the ${esc((FACTIONS[p.presence.g.faction] || FACTIONS.macedon).name)} · ${esc((MAPS[p.presence.g.map] || MAPS.plain).name)}${esc(rulesText(cleanRules(p.presence.g.ru), other(hs)))}</button>`; };
     const lobbyB = p => {
       const g = p.presence.g, sl = cleanSlots(g.sl), kind = KINDS[g.kind] && g.kind !== 'classic' ? g.kind : 'team', n = sl.filter(x => x.k !== 'x').length;
-      return sl.map((x, i) => x.k !== 'o' ? '' : `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}">Join game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc(placeName(kind, sl, i))} · ${esc((MAPS[g.map] || MAPS.plain).name)}${cleanRules(g.ru).obj ? ' · objectives' : ''}</button>`).join('');
+      return sl.map((x, i) => x.k !== 'o' ? '' : `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}">Join game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc(placeName(kind, sl, i))} · ${esc((MAPS[g.map] || MAPS.plain).name)}${cleanRules(g.ru).obj ? ' · objectives' : ''}${cleanRules(g.ru).fl ? ', flood' : ''}</button>`).join('');
     };
     const oldB = p => `<p class="note">Game ${esc(p.presence.g.code)} was hosted from another version of this page. Reload the page to play together (your friend may need to reload too).</p><button class="ghost" data-reload="1">Reload the page</button>`;
     // games under way, or with every place taken: said plainly, so a friend who opens the link late knows why (T5.7)
@@ -4374,7 +4472,7 @@ function onPeersN(peers) {
   if (net.state === 'lobby') {
     KIND = KINDS[hg.kind] && hg.kind !== 'classic' ? hg.kind : 'team'; rules = cleanRules(hg.ru);
     LINEUP = { kind: KIND, map: MAPS[hg.map] ? hg.map : 'plain', sl, sw: Number(hg.sw) | 0 }; net.slot = mine;
-    pref.obj = rules.obj; pref.clock = rules.clock; pref.xn = rules.x;
+    pref.obj = rules.obj; pref.clock = rules.clock; pref.xn = rules.x; pref.fl = rules.fl;
     if (hg.ph === 'muster' || hg.ph === 'battle') { net.state = 'setup'; openSetupN(); return; }
     const key = JSON.stringify([hg.sl, hg.map, hg.ru, hg.kind]);
     if (key !== net.lobbyKey) { net.lobbyKey = key; previewN(); applyKindUI(); renderMp(); }
@@ -4520,6 +4618,7 @@ function drawMini() {
   if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h); mctx.restore(); }
   else mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h);
   mctx.fillStyle = 'rgba(20,15,10,.18)'; mctx.fillRect(0, 0, WORLD.w, WORLD.h);
+  if (rules.fl) drawFlood(mctx, k);   // symmetric about the centre, so the turned view needs nothing more
   if (fogShown()) {   // the fog, turned with the view like the ground
     const fw = fogCvs.width * 16, fh = fogCvs.height * 16;
     if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(fogCvs, 0, 0, fw, fh); mctx.restore(); }
@@ -4613,7 +4712,7 @@ function concedeArmy(id) {
 function endAsDefeat() {
   if (over) return;
   const foes = [...new Set(ARMIES.filter(A => A.team !== myTeam()).map(A => A.team))].sort((a, b) => teamStrength(b)[0] - teamStrength(a)[0]);
-  over = true; endByClock = false; winner = foes.length ? foes[0] : -1;
+  over = true; endByClock = false; endByFlood = false; winner = foes.length ? foes[0] : -1;
   setTimeout(() => showEnd(false), 1200);
 }
 function concede() {
@@ -5164,7 +5263,7 @@ function savePrefs() {
   if (!prefsLoaded) return;
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
-      obj: pref.obj, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, mm: showMini, snd: pref.snd }));
+      obj: pref.obj, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, fl: pref.fl, mm: showMini, snd: pref.snd }));
   } catch (e) { /* storage blocked or full: nothing to do */ }
 }
 // read the saved choices into the menu's variables; returns the saved mode, or null
@@ -5183,6 +5282,7 @@ function loadPrefs() {
   if (HANDICAPS.includes(d.hcFoe)) pref.hcFoe = d.hcFoe;
   if (bits(d.xc)) pref.xc = d.xc;
   if (bits(d.xn)) pref.xn = d.xn;
+  if ([0, 1, 2, 3].includes(d.fl)) pref.fl = d.fl;
   if (typeof d.mm === 'boolean') showMini = d.mm;
   if (Number.isInteger(d.snd) && d.snd >= 0 && d.snd <= 3) pref.snd = d.snd;
   return KINDS[d.kind] ? d.kind : null;
