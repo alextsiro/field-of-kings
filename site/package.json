@@ -13,7 +13,8 @@
     "test:e2e": "node tests/e2e.mjs && node tests/online.mjs",
     "test:online": "node tests/online.mjs",
     "test:soak": "node tests/soak.mjs",
-    "test:trouble": "node tests/trouble.mjs"
+    "test:trouble": "node tests/trouble.mjs",
+    "test:live": "node tests/t8.mjs"
   },
   "devDependencies": {
     "playwright": "1.65.2",

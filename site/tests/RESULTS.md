@@ -2,6 +2,24 @@
 
 Every run that counts is written here with its date, the build's version and the measured numbers. The newest run comes first within each test. Computer: AMD Ryzen 7 5700X (8 cores, 16 threads), Windows 11, Node 24.14.
 
+## T8 The real site
+
+### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
+
+https://field-of-kings.fieldofkings.workers.dev, run from this computer right after the first deploy. All passed.
+
+| Check | Result |
+|---|---|
+| Page | HTTP 200, 341,428 bytes in 173 ms; content policy by script hash; no framing (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) |
+| Files | favicon, preview image, fonts.css and both fonts: HTTP 200, sizes as built |
+| Relay and another site's page | refused (no hello, connection closed) |
+| The page in window-less Chromium | Host and Join shown; note "Online play: host a game and send your friends the link."; a solo Classic battle ran 5.0 s of battle in 5 s; no script errors |
+| Two scripted players in one room | met; 1,000 messages (500 there and back) in 24 s, none lost, both connections still open |
+| Round trip to the relay (ping, answered without waking the room) | 31 ms median, 16 best, 36 worst |
+| A message to the other player and the answer back (through the room twice) | 47 ms median, 61 for 95 in 100, 77 worst |
+
+T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.4 (the day after: requests on Cloudflare's dashboard) need people and are still to do.
+
 ## T1 The battle itself (Node, no browser): `npm test`
 
 ### Run of 2 Dec 2026, game at commit e7d50e1 plus the `__stats` code (step 1.3): all passed, 253 s
