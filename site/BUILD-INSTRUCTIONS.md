@@ -32,7 +32,7 @@ Ask at the step named, not earlier, and one thing at a time.
 |---|---|---|---|
 | O1 | Each heavy test run | every phase | Run only the quick tests; list what was not run. |
 | O2 | Download the font files (Cinzel, Inter; under 1 MB) | 1.5 | The site keeps the Google Fonts link; say so. |
-| O3 | Install Playwright and its browsers (about 400 MB, from Microsoft) | 1.10 | Test in the built-in browser; list what stays untested. Phases 2 and 3 cannot finish T4 to T7 without it. |
+| O3 | Install Playwright and its browsers (1.27 GB on disk, from Microsoft) | 1.10 | Test in the built-in browser; list what stays untested. Phases 2 and 3 cannot finish T4 to T7 without it. *Done 2 Dec 2026: Playwright 1.65.2 in `site/node_modules`. Smart App Control on this computer blocks Playwright's Firefox and its full Chromium; window-less Chromium and WebKit run; real-window tests use the installed Edge (`channel: 'msedge'`). The browsers' folder is stored inside the Claude app's own storage, so Defender cannot scan it in place; scan a copy.* |
 | O4 | Install `wrangler`, Cloudflare's tool, with npm (about 100 MB) | 2.1 | Phase 2 cannot start. |
 | O5 | Create a free Cloudflare account | before the first deploy | Nothing is deployed; everything else can still be built and tested on this computer. |
 | O6 | Approve `wrangler login` in their browser | first deploy | As O5. |
@@ -95,6 +95,10 @@ Two rules follow from this table. The network messages never change, so an artif
 | W6 battle depends on the frame rate | **it does not**, beyond chance (540 battles) | 3.3 is not needed | T1.2, T6.3 |
 
 ## Where things stand on 2 Dec 2026
+
+**Update, 3 Dec 2026: Phase 2 is built and tested on this computer up to Stop B** (relay `site/worker.js` under `wrangler dev`, stand-in `site/room-shim.js`, invite link in the game, tests `t2.mjs` and `online.mjs`; results in `site/tests/RESULTS.md`). Fails left for Phase 3, as expected: T2.5 (for 3.5), T2.6 (for 3.7), T4.4 (for 3.4/3.5). Nothing deployed: the owner has no Cloudflare account yet.
+
+**Update, end of 2 Dec 2026: Phase 1 is built and tested up to Stop A** (steps 1.3 to 1.10 committed; results in `site/tests/RESULTS.md`; the section of `CLAUDE.md` called "Website"). Open: 1.1's Cloudflare account and 1.11's deploy (owner, O4 to O7), the name check (O10), Firefox (blocked by Smart App Control). The table below is how the first chat left things and is kept for the record.
 
 Step 1.2 is done and committed. Step 1.3 is built but **not committed and not finished**. Check `git status` first; expected: ` M .gitignore`, ` M gaugamela-poc/index.html`, `?? site/`.
 

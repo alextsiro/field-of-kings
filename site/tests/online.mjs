@@ -118,10 +118,10 @@ async function watch(scn, host, friends, seconds) {
   const recs = await Promise.all(friends.map(f => E(f, () => { const R = window.__rec; return { frames: R.frames, ages: R.ages, worst: R.worst, jumps: R.jumps, back: R.back, bytesIn: R.bytesIn }; })));
   const ages = recs.flatMap(r => r.ages), bytes = recs.flatMap(r => r.bytesIn.slice(2));
   const R = {
-    t41: { samples: lag.length, median: r1(pct(lag, 0.5)), p95: r1(pct(lag, 0.95)), max: r1(Math.max(0, ...lag)) },
+    t41: { samples: lag.length, median: r1(pct(lag, 0.5)), p95: r1(pct(lag, 0.95)), max: r1(lag.reduce((m, d) => d > m ? d : m, 0)) },
     t42: { frames: recs.reduce((s, r) => s + r.frames, 0), worstRatio: r1(Math.max(...recs.map(r => r.worst))), over3: recs.reduce((s, r) => s + r.jumps, 0), backwards: recs.reduce((s, r) => s + r.back, 0) },
-    t43: { samples: ages.length, median: pct(ages, 0.5), p95: pct(ages, 0.95), max: Math.max(0, ...ages) },
-    t47: { medianBytesPerSecond: pct(bytes, 0.5), maxBytesPerSecond: Math.max(0, ...bytes) },
+    t43: { samples: ages.length, median: pct(ages, 0.5), p95: pct(ages, 0.95), max: ages.reduce((m, d) => d > m ? d : m, 0) },
+    t47: { medianBytesPerSecond: pct(bytes, 0.5), maxBytesPerSecond: bytes.reduce((m, d) => d > m ? d : m, 0) },
   };
   check(scn, R.t41.median != null && R.t41.median <= 15, `T4.1 a moving unit drawn ${R.t41.median} map units from its place (median; 1 in 20 ${R.t41.p95}, worst ${R.t41.max}; target median 15 or less)`, R.t41);
   check(scn, R.t42.over3 === 0 && R.t42.backwards === 0, `T4.2 largest move between frames ${R.t42.worstRatio} times top speed; ${R.t42.over3} moves over 3 times, ${R.t42.backwards} backwards, in ${R.t42.frames} frames (target none)`, R.t42);

@@ -50,6 +50,49 @@ The plan asked for each battle, with the same seed, to come out within 10% in le
 
 Opened with `?debug=1` through `tests/serve.mjs` in the built-in browser (1024 × 768), Classic solo battle: the overlay showed 31-34 frames a second (the built-in browser's pane draws at about 30), battle 0.5-1.0 ms and drawing 0.7-1.2 ms a frame, 37 units, zoom 0.39, 0 errors, version `dev`. It sits at the left edge from 38% of the height down and covers neither the help, the minimap, the Concede button nor the unit panel (bottom left, above the order bar). `window.__stats` filled with the same numbers. A forced error was counted (`errors 1` and the message).
 
+## Browser tests (step 1.10): `npm run test:e2e`, 2 Dec 2026, version 0.1.0+87bcebf
+
+Playwright 1.65.2: Chromium 159 (window-less), WebKit 27.2; the speed tests (T3) in **Microsoft Edge 158** in real windows. The screen of this computer runs at about 175 frames a second.
+
+**Firefox did not run.** Windows' Smart App Control is on and blocks Playwright's own Firefox build (not signed; `spawn UNKNOWN`, Code Integrity events in the Windows log). It also blocks Playwright's full Chromium (the one with a window); its window-less Chromium and its WebKit run. Turning Smart App Control off is the owner's choice and cannot be undone without resetting Windows; not recommended for this. Firefox stays untested until another way is found (Phase 2 needs it for T6.1 mixed browsers).
+
+| | Test | Chromium | WebKit | Target |
+|---|---|---|---|---|
+| T6.1 | Every mode from the menu through muster and deploy to the end screen and back, the computer playing every army to the end | Classic 161 s, Team 390 s, Friends vs computer 96 s, All against all (4 armies) 231 s, lesson (all six steps) 90 s; battle report shown; no errors | Classic 126 s, Team 319 s, Friends vs computer 97 s, All against all 344 s, lesson 87 s; no errors | all complete, no script errors |
+| T6.2 | Right-click (unit ordered 100 away, browser menu stopped), right-drag (3 units in a line 220 long facing the drag), wheel (zoom 1.20 to 0.84, page does not scroll), Ctrl + wheel (page zoom stopped, scale 1), Space (pause and resume, page does not scroll), Alt-click (no error), Shift + 1 / 1 (group of 2, selected), double-click (5 units of the clicked type) | all pass | all pass | each does its job; the browser does nothing of its own |
+| T6.4 | Storage allowed (a nation chosen is kept after a reload), blocked (reading throws: defaults, no error), full (writing throws: no error) | all pass | all pass | kept when allowed; defaults and no errors otherwise |
+| T6.5 | Touch-only phone, 375 × 812 | notice, preview image loaded, a tap on Play does nothing | the same | the notice, not a menu that cannot be used |
+| T6.3 | Frame timer replaced by one at 30, 60, 144 a second (Chromium) | battle at 1.004 / 1.001 / 1.001 of real time; camera 676 / 672 / 710 map units a second | | same battle speed (with T1.2), same camera speed |
+
+T3, an eight-army battle of 72 units (one nation, every army at its cap) on the large field, 45 s in, Edge:
+
+| | Test | Result | Target |
+|---|---|---|---|
+| T3.1 | 1920 × 1080, starting zoom / zoomed fully in on the melee | 174 / 180 frames a second (the screen's rate); slowest 1% of frames 5.7 ms; battle + drawing 1.4 / 1.3 ms a frame (99%: 2.1 / 2.4); battle 0.4 ms, drawing 1.0-1.1 ms | 55 or more; slowest 1% no slower than 30 a second; 8 ms or less |
+| T3.2 | Processor slowed 4 times / 6 times | 131 / 80 frames a second; battle + drawing 5.3 / 8.9 ms (drawing 3.9 / 7.0 ms); the battle runs at true speed (1.00) both times | 4×: 30 or more, see below; 6×: true speed |
+| T3.3 | 2560 × 1440 at pixel ratio 2 | 180 frames a second; battle + drawing 2.5 ms | 45 or more |
+| T3.4 | 1366 × 768 and 1024 × 768 | 180 frames a second both; battle + drawing 1.5 / 1.9 ms; no panels overlap (the all-against-all list, unit panel, order bar, help, minimap, Concede) | 55 or more; no overlaps |
+| T3.5 | Fog of war on, minimap off | fog changes battle + drawing by -0.2 ms, the minimap by 0.0 ms (1.1 ms in all) | 2 ms or less each |
+| T3.6 | Loading on a fast line / on 1.6 Mbit/s | menu usable after 1.4 / 1.8 s; 78 KB sent for the menu; **152 KB with both fonts** | 2 s / 5 s; 150 KB or less, fonts included: **missed by 2 KB** |
+
+- **T3.2, soldiers switching to dots:** the target asked for it at 4 times slower. The game switches only when drawing takes over 16 ms a frame for 1.5 s; here drawing took 3.9 ms at 4× and 7.0 ms at 6×, so there was nothing to switch for. The test now requires the switch only when drawing is that slow (changed 2 Dec 2026, numbers above). The 6× run in solo play ran at true speed because frames stayed far under the 0.05 s cap; W2 is still a weak point for slower computers, fixed for hosts in step 3.2.
+- **T3.6, 152 KB:** the menu itself is 78 KB (the page, brotli). The two fonts (74 KB) load only when a screen first shows text in them (muster screen, some panels), never on the menu, so a first visit to the menu sends 78 KB. Counting both fonts it is 2 KB over. Possible fixes, for the owner to choose: leave it (the menu loads in 1.4 s); or load only the weights of Inter in use as a static font (smaller than the variable file). Not changed.
+- First run of the speed tests: three mistakes in the tests, not the game: frames counted only up to 600 (so 75-100 a second were reported), the dots check as above, and the full-width top bar compared as one box with the Concede button under it. Fixed and run again (numbers above).
+- Not covered in Phase 1: Firefox (above); T3 in Chromium proper (Edge is Chromium with Microsoft's changes); a real screen of 30 or 144 Hz (T6.3 replaces the timer); team bars in T3.4 (the speed battle is all against all, which shows a list in their place).
+
+### T7.2 Soak: `npm run test:soak`, 2-3 Dec 2026, version 0.1.0+87bcebf, Edge in a real window
+
+A solo battle played to its end (187 s), then the end screen left open for 30 minutes, sampled every minute.
+
+| Check | Result | Target |
+|---|---|---|
+| Memory | 3.76 MB after the first minute, 4.11 MB at the end (+9.3%); it moves between 3.8 and 4.1 MB the whole time, with no climb | under 10% growth: **passed** |
+| Page nodes | 1,274 at the start and at the end (once 1,282) | steady: passed |
+| Script errors | none | none: passed |
+| Processor | **32.6% of one core on average** (29-35% most minutes; 44-52% in minutes 23-25, while other tests ran on this computer) | under 15%: **failed** |
+
+- Why the processor: behind the end screen the game goes on drawing the field every frame at the screen's rate (about 175 a second on this computer's screen), and the battle keeps animating at half speed. On a 60 Hz screen that would be about a third as much. A fix would draw less often once the end screen is open (for example 15 frames a second, or only when the view changes); it touches `frame()` only for drawing, so Classic battles would not change. Not changed: for the owner to decide (it is a game change, which also reaches the artifact page on its next publish).
+
 ## Fonts (step 1.5), 2 Dec 2026
 
 Downloaded with the owner's yes into an empty folder, checked, then copied to `site/static/fonts/`. Microsoft Defender: no threats. Both font files start with `wOF2` and match the sizes Google's server gave; one variable file per family covers all the weights the game asks for. Latin subset; the game's other characters (Greek letters on the field, drawn in Georgia; → ★ ✓) are not in these fonts' Google files either.
@@ -79,3 +122,55 @@ In the built page the fonts come from the site (`/fonts/...`), with no request t
 - About dialog opens and closes; the note under the menu buttons reads "Online play is not on this site yet."
 - At 375 × 812 (phone): the notice covers the page; the menu behind it can be neither clicked nor focused.
 - A forced error in the drawing code: the message with Reload and Close shows, and `__stats.errors` is 1.
+
+## Phase 2: online play on the site (steps 2.1 to 2.5), 3 Dec 2026
+
+wrangler 4.170.0 (`wrangler dev`, Cloudflare's workerd on this computer, no account); Node 24.14; Playwright's window-less Chromium for the browser tests. Smart App Control allows wrangler's workerd and esbuild.
+
+### T2 The relay: `npm run test:relay` (`tests/t2.mjs`)
+
+| | Test | Result | Target |
+|---|---|---|---|
+| T2.1 | The real stand-in (`room-shim.js`, run in Node) and relay, call by call against `lib/room.mjs`: two pages join, writes reach the other page, `null` and `undefined` clear a key, a key is replaced whole, a late joiner gets everyone's presence, an unchanged peer comes back as the same object and a changed one as a new object, a presence over 4,096 bytes is refused by both, exactly 4,096 is accepted, a page leaves, a page clears all its keys | 15 of 15 checks the same as the in-memory room | exactly what the artifact's room does |
+| T2.2 | Eight scripted players, the host sending a 3.4 KB snapshot every 0.1 s, friends an order every 0.7 to 1.3 s | 1 minute: 6,958 messages, nothing lost or out of order; the host's snapshots delayed 1.3 ms median, 2.2 ms for 95 in 100, 4.1 ms worst. 20 minutes: 141,071 messages, nothing lost or out of order, nobody dropped; 0.9 ms median, 2.0 ms for 95 in 100, 12.2 ms worst | nothing lost or out of order; 30 ms or less for 95 in 100 |
+| T2.3 | Ten rooms at once, eight players each | 1 minute: 70,140 messages, nothing lost, out of order or in the wrong room; 5.9 ms median, 9.0 ms for 95 in 100, 17.8 ms worst. 5 minutes: 353,360 messages, nothing lost, out of order or in the wrong room, nobody dropped; 4.9 ms median, 8.2 ms for 95 in 100, 23.0 ms worst | same; nothing in the wrong room |
+| T2.4 | A presence over 4,096 bytes; a message over 8,192; 100 messages at once; a 13th connection; a connection from another website | refused with a message, connection kept, nothing passed on; closed (1009); closed (4003) after 60 had been passed on (the burst allowance); closed (4001), nobody told of it; 403 (the site's own address 101). Meanwhile the host's stream reached a friend whole and in order | each refused; the others notice nothing |
+| T2.5 | One friend reading at 20 KB a second while the host sends 34 KB a second | the other friends: 1.6 ms for 95 in 100. **The slow friend's newest snapshot: 1.2 s old after the first seconds, 13.5 s after 40 s, growing** | others within target; the slow friend gets the newest snapshot, not a queue. **Fails: for 3.5** |
+| T2.6 | The relay restarted with two pages in a room (1.7 s) | **Both pages are told the room closed (the game then hides online play); they do not come back** | back within 10 s, same peer ids. **Fails: for 3.7** |
+| T2.7 | A room left empty | a page joining it 1.5 s later finds nobody and no presence; the rooms' database files on disk hold no rows of data | gone within a minute; nothing stored |
+
+- T2.7 on disk: `wrangler dev` makes one small SQLite file per room under `site/.wrangler/` (ignored by git) holding only its own note of the room's name (`__miniflare_do_name`, local only); the room itself never writes. Whether Cloudflare evicts the empty room within a minute cannot be seen locally; nothing of it is kept either way.
+- First runs found four problems, all fixed: the stand-in sent a key cleared with `undefined` as nothing (JSON drops it), so the relay kept it; the relay closed a 13th connection before handing it over, so the close never arrived (now it is refused outside hibernation, where the close is queued); the flood test spread its 100 messages over 1.5 s; and a timer in the test crashed the run.
+- Hibernation was not forced in these tests (the local runtime decides when a quiet room sleeps), so "a woken room keeps everyone's presence" rests on the documented behaviour of `serializeAttachment`, not on a measurement.
+
+### Online play in the browser: `npm run test:online` (`tests/online.mjs`)
+
+Real game pages against `wrangler dev`, a test build with the bad-connection settings, every page on the plan's **good** connection (`?net=delay:20`, each way). Friends join only by opening the host's invite link and clicking. 20 s of each battle are watched.
+
+| | Classic duel | 2 v 2, four people | 4 v 4, eight people | Target |
+|---|---|---|---|---|
+| Menu note, link, Copy | "Online play: host a game and send your friends the link."; hosting shows the link (`/#BTK9FS`) and puts it in the address bar; Copy copies | | | |
+| Join by link | the friend's page goes straight to the room's games and lists the host's | 3 friends seated | 7 friends seated | |
+| Muster, deploy, battle | both pages | all 4 | all 8 | |
+| T4.1 moving unit drawn from its place | 1.7 map units median (1 in 20: 5.4, worst 5.5) | 1.7 (5.5, 5.6) | 1.1 (5.8, 6.1) | median 15 or less |
+| T4.2 largest move between frames | 1.0 × top speed; none over 3×, none backwards (1,227 frames) | 1.1×; none (2,416 frames) | 1.9×; none (2,130 frames) | none over 3×, none backwards |
+| T4.3 snapshot age | 63 ms median, 98 for 95 in 100, 115 worst | 63, 113, 131 | 52, 109, 152 | 95 in 100 under 250 ms |
+| T4.4 a friend's order | reached the host in 80 ms; **the unit turned on the friend's page after 360 ms** | 94 ms; **387 ms** | 86 ms; **394 ms** | turns within twice the delay + 200 ms = 240 ms. **Fails: for 3.4/3.5** |
+| T4.6 end screen and report | same winner and losses; report identical | same | same | equal on every page |
+| T4.7 into a friend's page | 15.5 KB a second (most 15.8) | 18.1 (18.5) | 23.3 (25.9); the host sends 25.5 KB a second | 40 KB a second or less |
+| Rematch | round 2 starts on both | on all 4 | on all 8 | |
+| Script errors | none | none | none | none |
+
+- **T4.4:** the order itself is fast (80-94 ms to the host). The friend's own unit turns only when the host's next snapshot comes back with it, and with 7.5 snapshot parts a second (W4, T1.4) that adds up to about 0.1-0.13 s, plus the trip back. Step 3.4 (draw between snapshots, carry units on toward their target) and step 3.5's timer fix (10 parts a second) both bear on it; the target counts the turn from the order, so turning the friend's unit on its own page at once would meet it.
+- T4.6 compares the report's text without the marks each page puts on its own army and team ("(you)", "(your team)").
+- The battles here end early (one side concedes after 20 s), so these are the numbers of an opening, before the big melee; T4.1's median of 1-2 map units is for units marching. T1.5's perfect-connection numbers for a whole 8-army battle (5.5 median, 33.4 worst) stay the measure for step 3.4.
+- WebKit: two pages on the normal build (content policy `connect-src 'self'`) connect through the relay and see each other's games; round trip 17 ms. Firefox: still blocked by Smart App Control.
+
+### Other checks after the changes
+
+- `node tests/build-check.mjs`: 19 of 19 (now four scripts, the stand-in just before the game; no bad-connection settings in the normal build, kept in a `--test` build).
+- T1.1: 6 of 6 Classic battles identical to `classic.html`, with the invite-link changes in the game file.
+- T1.4 and T1.5: as in Phase 1 (largest presence 3,874 bytes, a unit's news every 0.267 s; the friend's page ends with 0 differences).
+- In the built-in browser under `wrangler dev`: the hosting panel shows the link box and Copy button in the game's style; the address bar carries the room.
+- The first 20-minute run lost its numbers: the test computed the worst delay with `Math.max(...list)`, which overflows the call stack at about 84,000 values. Fixed (here and in `online.mjs`) and run again.
+- `npm install` of wrangler reported an advisory for `ws` inside miniflare (wrangler's local runtime). It is a development tool on this computer only and is not part of the site; nothing was changed for it.

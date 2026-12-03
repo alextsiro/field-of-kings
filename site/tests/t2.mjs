@@ -283,7 +283,7 @@ async function load(id, rooms, minutes) {
       if (p !== host) sent += (p.got.filter(x => x.m.t === 'p' && x.m.peer === host.id).length);
     }
   }
-  const p95 = pct(delays, 0.95), p50 = pct(delays, 0.5), worst = Math.max(...delays);
+  const p95 = pct(delays, 0.95), p50 = pct(delays, 0.5), worst = delays.reduce((m, d) => d > m ? d : m, -Infinity);
   const data = { rooms, minutes, messagesReceived: got, snapshotsReceived: delays.length, lost, disorder, wrongRoom, closed,
     delayMs: { median: +p50.toFixed(1), p95: +p95.toFixed(1), worst: +worst.toFixed(1) } };
   check(id, lost === 0 && disorder === 0 && wrongRoom === 0 && closed === 0 && p95 <= 30,
