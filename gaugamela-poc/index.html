@@ -367,6 +367,10 @@
       <div class="seg" role="group" aria-label="Flood" id="floodSeg"><button data-fl="0" aria-pressed="true">Off</button><button data-fl="1" aria-pressed="false">Slow</button><button data-fl="2" aria-pressed="false">Normal</button><button data-fl="3" aria-pressed="false">Fast</button></div>
     </div>
     <p class="note" id="floodNote" style="margin:-6px 0 14px"></p>
+    <div class="sidepick"><span class="label" style="margin:0">Party</span>
+      <div class="seg" role="group" aria-label="Party mode" id="partySeg"><button id="partyBtn" aria-pressed="false">Party mode</button></div>
+      <span class="note" id="partyNote" style="margin:0">Everything on: fast flood, fog, abilities, limited arrows</span>
+    </div>
     <div class="sidepick"><span class="label" style="margin:0">Sound</span>
       <div class="seg" role="group" aria-label="Sound" id="sndSeg"><button data-snd="1" aria-pressed="true">Battle</button><button data-snd="2" aria-pressed="true">Background</button></div>
       <span class="note" style="margin:0">N turns it off in battle</span>
@@ -1190,7 +1194,7 @@ function waterAt(x, y) {
 // Water rises from the four corners of the field and closes in on the centre. Dry land is an ellipse shaped like the field:
 // from just beyond the corners (radius 1.42 in half-widths) at a, down to FLOOD_MIN at b, the end time: then the battle ends
 // and the side that kept the larger share of its men still fighting wins. Troops in the water wade slowly and drown.
-const FLOODS = [null, { name: 'Slow', a: 360, b: 960 }, { name: 'Normal', a: 240, b: 720 }, { name: 'Fast', a: 120, b: 480 }];
+const FLOODS = [null, { name: 'Slow', a: 180, b: 960 }, { name: 'Normal', a: 120, b: 720 }, { name: 'Fast', a: 60, b: 480 }];
 const FLOOD_MIN = 0.3;
 const floodOf = () => rules.fl ? FLOODS[rules.fl] || null : null;
 function dryR(t) {
@@ -3328,7 +3332,8 @@ function renderRulesPrefs() {
   document.querySelectorAll('#exSeg button').forEach(b => b.setAttribute('aria-pressed', String(!!(x & Number(b.dataset.ex)))));
   const lock = net.v2 && (net.role === 'guest' || net.ph !== 'lobby');
   press('#floodSeg button', 'fl', pref.fl);
-  document.querySelectorAll('#objSeg button, #exSeg button, #floodSeg button').forEach(b => { b.disabled = lock; });
+  document.getElementById('partyBtn').setAttribute('aria-pressed', String(partyOn()));
+  document.querySelectorAll('#objSeg button, #exSeg button, #floodSeg button, #partyBtn').forEach(b => { b.disabled = lock; });
   const Fd = FLOODS[pref.fl];
   document.getElementById('floodNote').textContent = Fd
     ? `Water rises from the corners at ${fmtTime(Fd.a)} and covers all but the dashed ring in the centre by ${fmtTime(Fd.b)}, when the battle ends: the side that kept the larger share of its men wins. Troops in the water wade slowly and drown.`
@@ -3358,6 +3363,15 @@ document.getElementById('exSeg').addEventListener('click', e => {
 });
 document.getElementById('clockSeg').innerHTML = CLOCKS.map(c => `<button data-clock="${c}" aria-pressed="false">${c} min</button>`).join('');
 for (const id of ['hcMeSeg', 'hcFoeSeg']) document.getElementById(id).innerHTML = HANDICAPS.map(h => `<button data-hc="${h}" aria-pressed="false">${h}%</button>`).join('');
+// party mode: one click turns every extra on with the fast flood; a second click turns them all off again
+const PARTY_X = EX.ab | EX.fog | EX.ammo;
+const partyOn = () => pref[KIND === 'classic' ? 'xc' : 'xn'] === PARTY_X && pref.fl === 3;
+document.getElementById('partyBtn').addEventListener('click', e => {
+  if (e.currentTarget.disabled) return;
+  const xk = KIND === 'classic' ? 'xc' : 'xn', on = partyOn();
+  pref.fl = on ? 0 : 3;
+  setRulePref(xk, on ? (KIND === 'classic' ? 0 : EX.ab) : PARTY_X);
+});
 document.getElementById('floodSeg').addEventListener('click', e => { const b = e.target.closest('button[data-fl]'); if (b && !b.disabled) setRulePref('fl', Number(b.dataset.fl)); });
 document.getElementById('objSeg').addEventListener('click', e => { const b = e.target.closest('button[data-obj]'); if (b) setRulePref('obj', b.dataset.obj === '1'); });
 document.getElementById('clockSeg').addEventListener('click', e => { const b = e.target.closest('button[data-clock]'); if (b) setRulePref('clock', Number(b.dataset.clock)); });
