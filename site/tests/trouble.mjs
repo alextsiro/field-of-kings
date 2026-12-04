@@ -47,6 +47,7 @@ async function open(br, url, init) {
   page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
   await page.goto(url);
   await page.waitForFunction(() => typeof net === 'object', null, { timeout: 15000 });
+  await page.evaluate(n => { if (typeof pref === 'object') pref.nick = n; }, 'Player ' + (pages.length + 1));   // a name is asked for before hosting or joining
   pages.push(page);
   return page;
 }

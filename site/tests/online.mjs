@@ -68,6 +68,7 @@ async function open(hash = '', net = hash ? NET : HOST_NET) {
   page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
   await page.goto(relay.url + '/?net=' + net + (hash ? '#' + hash : ''));
   await page.waitForFunction(() => typeof net === 'object' && !!net.room, null, { timeout: 15000 });
+  await page.fill('#nickIn', 'Player ' + (pages.length + 1));   // a name is asked for before hosting or joining
   pages.push(page);
   return page;
 }
@@ -242,6 +243,8 @@ async function duel() {
   await Promise.all([host.click('#rematchBtn'), friend.click('#rematchBtn')]);
   const re = await Promise.all([toBattle(host, 2), toBattle(friend, 2)]);
   check(S, re.every(Boolean), 'the rematch starts on both pages (round 2)');
+  const hud = await Promise.all([host, friend].map(p => E(p, () => document.getElementById('macName').textContent + ' / ' + document.getElementById('perName').textContent)));
+  check(S, hud.every(h => /Player 1/.test(h) && /Player 2/.test(h)), `both players' names on both pages (${hud.join(' | ')})`);
   await noErrors(S, [host, friend]);
   for (const p of [host, friend]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
@@ -300,6 +303,26 @@ async function team(S, size, kind = 'team') {
   const st = re.every(Boolean) ? undefined : await Promise.all([host, ...friends].map(p => E(p, () => ({ s: net.state, started, round: net.round, ph: net.ph, over, re: net.wantRe,
     vis: ['setup', 'deploy', 'end', 'intro'].filter(id => !document.getElementById(id).classList.contains('hidden')), status: (document.getElementById('status') || {}).textContent }))));
   check(S, re.every(Boolean), `the rematch starts on all ${n} pages (round 2)`, st);
+  if (!re.every(Boolean)) return;
+  // players' names: every page names every person's army with the name typed before hosting or joining
+  const names = await Promise.all([host, ...friends].map(p => E(p, () => ARMIES.map(A => armyNick(A)))));
+  const want = names[0].filter(Boolean).length;
+  check(S, want === n && names.every(a => JSON.stringify(a) === JSON.stringify(names[0])), `every page shows the ${n} players' names (${names[0].join(', ')})`);
+  // party play: after the battle the host takes everyone back to the lobby, friends keep their places, a new battle on another field
+  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
+  const ended = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 20000)));
+  if (!ended.every(Boolean)) { check(S, false, 'the second battle ends on every page'); return; }
+  await waitFor(host, () => !document.getElementById('lobbyBtn').classList.contains('hidden'), null, 5000);
+  await host.click('#lobbyBtn');
+  const back = await Promise.all([host, ...friends].map(p => waitFor(p, () => net.state === 'lobby' && !document.getElementById('intro').classList.contains('hidden'), null, 10000)));
+  const kept = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
+  check(S, back.every(Boolean) && kept === n - 1, `back to the lobby on all ${n} pages, ${kept} friends still seated`);
+  if (kind !== 'ffa') await host.click('#mapSeg button[data-map="river"]');
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  const third = await Promise.all([host, ...friends].map(p => toBattle(p, 3)));
+  const maps = await Promise.all([host, ...friends].map(p => E(p, () => mapId)));
+  check(S, third.every(Boolean) && maps.every(m => m === maps[0]), `a new battle from the lobby starts on all ${n} pages (map ${maps[0]})`);
   await noErrors(S, [host, ...friends]);
   for (const p of [host, ...friends]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
