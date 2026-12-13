@@ -9,7 +9,7 @@ All commands run in `site/` after `npm ci`.
 | When | Command | Time | What it proves |
 |---|---|---|---|
 | After every change to `gaugamela-poc/index.html` | `node tests/t1.mjs 1.1` | about 10 s | Classic battles are identical to `classic.html` (seeded, six battles) |
-| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4` | about 15 s | Friends' pages still follow the host |
+| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4 1.6` | about 15 s | Friends' pages still follow the host, and their battle report ends when the host's does (T1.6) |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
 
 GitHub runs build-check and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
