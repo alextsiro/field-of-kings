@@ -15,6 +15,32 @@ GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm 
 
 The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
 
+## Seeded scenarios (issue 5): `npm run test:scenarios`, 13 Dec 2026
+
+Linux cloud session (4 shared cores, Node 22.23), game file unchanged (as at 598ce19). 15 seeded computer-only battles on 3 worker threads, compared with `tests/scenarios.json`. Runs in a row: 31 s, 43 s, 29 s (inside the coverage run), and 46 s with `--workers=1`: all 15 passed every time with identical results. A deliberately altered stored hash made the run fail (exit 1, the field named with both values). Windows not checked (no Windows machine in this session).
+
+| Battle | Winner | Length | Reached |
+|---|---|---|---|
+| Classic, plain, objectives, Macedon v Persia, flank march | team 1 | 171.3 s | objectives, flank march arrived |
+| Classic, river, objectives, Persia v Sparta at General, veterans + stakes | team 1 | 134.6 s | objectives, veterans, stakes |
+| Classic, hills, objectives, India v Qin at Captain, forward camp, abilities | team 0 | 115.1 s | objectives, 1 ability, 7 rallies, forward camp |
+| Classic, plain, limited arrows, Persia v Athens | team 0 | 208.1 s | 7 missile units out of arrows |
+| 2 v 2 plain, abilities | team 0 | 311.4 s | 4 abilities, 1 rally |
+| 3 v 3 river, abilities + limited arrows | team 1 | 323.6 s | 11 units out of arrows |
+| 2 v 2 hills, fog | team 1 | 255.2 s | fog seen, fog lifted at 3:00 |
+| 2 v 2 river, all four stratagems | team 1 | 265.2 s | flank march in, stakes broke a charge, veterans, forward camp |
+| 2 v 2 plain, army 0 concedes at 60 s | team 1 | 125.7 s | concession |
+| Friends vs computer, Captain, hills, objectives | team 0 | 139.6 s | objectives |
+| Friends vs computer, General, plain | team 1 | 119.2 s | |
+| All against all, 4, Crossroads | army 3 | 269.8 s | 2 armies out |
+| All against all, 7, Crossroads, fog | army 5 | 498.8 s | fog lifted, 5 armies out |
+| All against all, 6, Crossroads, Fast flood | army 0 | 413.4 s | 721 men drowned |
+| 1 v 1 plain, Fast flood, two idle armies on the last dry ground | team 0 | 480.0 s, the flood | 2,082 men drowned, ended by the waters |
+
+Finding: in 14 seeded computer battles with the Fast flood (all against all of 6, 7 and 8 armies, 4 v 4, with and without objectives and fog) none lasted to 8:00, so a battle the waters close needs idle armies. One trial (all against all of 6 at Fast, seed 302, not kept) had a Persian chariot that was not routing drive off the north edge to y = -127 at 44-47 s and come back: the "no unit leaves the field" check caught it. Not fixed here (outside this issue).
+
+Coverage, `npm run coverage -- --quick`, same session, before (the scenarios suite left out) and after: game script 80.8% to 83.9% (3,226 to 3,348 of 3,991 lines), overall 79.4% to 82.1%; stand-in 96.4% and build 97.4% unchanged. Lines of the cover list reached only by the scenarios: `flankArrive`, `applyStratagem` veterans and stakes, the stakes breaking a charge, `floodDrown`, `updateObjectives`, `updateSight`. Both runs: e2e failed only T6.3 camera speed (the known busy-machine timing check).
+
 ## Build tests (issue 8): `node tests/unit-build.mjs`, 13 Dec 2026
 
 Linux cloud session (Node 22.23). 53 of 53 checks passed in under a second: 23 refusals of altered copies of the game file written to a temporary folder (doctype, doctype in capitals, `<html>` with and without attributes, `<head>`, `<HEAD>`, `<body>` with and without attributes, a second `<script>` at the end, a second `<script src>` before the game, `<SCRIPT>` in capitals, each test word `mock`, `srcdoc`, `harness`, `__test`, `_mp-test` and two in other cases, a test word in the page HTML, no `</style>`, an unexpected tag before the style, no title, no description, the script before the style), each with the right message and no output written; an unaltered copy accepted; normal and `--test` builds into temporary folders: four inline scripts, each one's sha256 after CRLF to LF in `script-src` in page order and nothing else there, the CRLF game script not allowed by its raw hash, an LF copy giving the same policy; the normal stand-in is `room-shim.js` minus its 3 `/*TT3*/` blocks, the `--test` one keeps them byte for byte and is the only difference; `window.__BUILD` in a throwaway git repository with a copy of the build: `0.1.0+<commit>` clean, `-changed` after a change to the game file, `wrapper/head.js`, `wrapper/wrapper.css`, a new wrapper file and `room-shim.js`, no `-changed` for an unrelated file, `0.1.0` alone without git. Two deliberate breaks were caught (hash taken on raw bytes: 4 checks failed; TT3 not cut: the build refused). Coverage of `site/build.mjs` from this test alone: 114 of 117 lines (97.4%); the three left are the command-line lines at the end (they run in the copies, which coverage does not count). `npm run coverage -- --quick`: build 97.4% (114 / 117, 4 Node reports); build-check passed, T1.1 6/6.

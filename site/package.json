@@ -17,6 +17,7 @@
     "test:soak": "node tests/soak.mjs",
     "test:trouble": "node tests/trouble.mjs",
     "test:live": "node tests/t8.mjs",
+    "test:scenarios": "node tests/scenarios.mjs",
     "coverage": "node tests/coverage.mjs"
   },
   "devDependencies": {
