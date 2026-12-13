@@ -1,8 +1,8 @@
 // npm run coverage: line coverage of the four parts (game script, relay, stand-in, build), measured while the tests run.
-//   npm run coverage -- --quick    the short suites only (about 4 minutes): build-check, unit-build, T1.1 and T1.4/T1.5, the short
+//   npm run coverage -- --quick    the short suites only (about 4 minutes): build-check, unit-build, the unit tests, T1.1 and T1.4/T1.5, the short
 //                                  T2 relay checks, the browser groups solo/input/storage/touch/refresh in Chromium and
 //                                  the online duel
-//   npm run coverage               the full form: npm test (all of T1), all of T2 (25 minutes), every e2e group and every
+//   npm run coverage               the full form: npm test (all of T1), the unit tests, all of T2 (25 minutes), every e2e group and every
 //                                  online game
 //   npm run coverage -- --report   no tests: the report again from the last run's raw coverage
 // How it is measured:
@@ -26,6 +26,7 @@ const NODE_RAW = path.join(RAW, 'node'), BROWSER_RAW = path.join(RAW, 'browser')
 const SUITES = QUICK ? [
   ['build-check', ['tests/build-check.mjs']],
   ['unit-build', ['tests/unit-build.mjs']],
+  ['unit', ['tests/unit-game.mjs']],
   ['t1 1.1 1.4', ['tests/t1.mjs', '1.1', '1.4']],
   ['t2 short', ['--no-warnings', 'tests/t2.mjs', '2.1', '2.4', '2.6', '2.7', '2.8', '2.9']],
   ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', '--browsers=chromium']],
@@ -33,6 +34,7 @@ const SUITES = QUICK ? [
 ] : [
   ['build-check', ['tests/build-check.mjs']],
   ['unit-build', ['tests/unit-build.mjs']],
+  ['unit', ['tests/unit-game.mjs']],
   ['t1', ['tests/t1.mjs']],
   ['t2', ['--no-warnings', 'tests/t2.mjs']],
   ['e2e', ['tests/e2e.mjs']],

@@ -12,8 +12,9 @@ All commands run in `site/` after `npm ci`.
 | After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4 1.6` | about 15 s | Friends' pages still follow the host, and their battle report ends when the host's does (T1.6) |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
 | After any change to `site/build.mjs`, `site/wrapper/` or `site/room-shim.js` | `node tests/unit-build.mjs` | about a second | The build refuses every forbidden tag, a second script and each test word (altered copies in a temporary folder); script hashes after CRLF to LF; `window.__BUILD` with `-changed`; the `/*TT3*/` cut (issue 8) |
+| After any change to the game file | `npm run test:unit` (`tests/unit-game.mjs`) | under a second | The pure helpers (rules, army building, specs, field, flood, names, lineups) give their exact results |
 
-GitHub runs build-check, unit-build and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check, unit-build, the unit tests and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 
@@ -72,7 +73,7 @@ Rules for every pull request:
 
 Status: the 70% gate is built by issue 9 of the milestone **M1 Test foundation and 70% coverage**. The report exists (issue 3):
 
-- **Command**: `npm run coverage -- --quick` in `site/` (about 4 minutes: build-check, unit-build, T1.1 and T1.4/T1.5, T2.1, T2.4, T2.6 to T2.9, the e2e groups solo, input, storage, touch and refresh in Chromium, the online duel). `npm run coverage` is the full form (all of T1 and T2, every e2e group, every online game; T2 alone takes about 25 minutes). `npm run coverage -- --report` prints the report again without running tests.
+- **Command**: `npm run coverage -- --quick` in `site/` (about 4 minutes: build-check, unit-build, the unit tests, T1.1 and T1.4/T1.5, T2.1, T2.4, T2.6 to T2.9, the e2e groups solo, input, storage, touch and refresh in Chromium, the online duel). `npm run coverage` is the full form (all of T1 and T2, every e2e group, every online game; T2 alone takes about 25 minutes). `npm run coverage -- --report` prints the report again without running tests.
 - **Output**: a table on the console (part, lines, covered, percent, overall, and the ten largest gaps in the game script), `site/coverage/summary.json`, `site/coverage/lcov.info` (open with any lcov viewer) and each suite's log in `site/coverage/logs/`. `site/coverage/` is not committed.
 - **How**: Node tests run under `NODE_V8_COVERAGE`; `tests/lib/load.mjs` and `tests/lib/players.mjs` give the game's script and the stand-in a source name (`//# sourceURL=`, added by the loader, never in the game file) so V8 reports them by name. Browser tests run with `COVERAGE=1`: every Chromium page records Playwright's `page.coverage` (`coverPage` in `tests/e2e/lib.mjs`; Firefox and WebKit have no such report). All reports are joined: a line is covered when any test reached it. A line counts when it has code: blank lines, comment-only lines and lines of only closing brackets do not. A suite whose checks fail still counts for coverage, and the runner lists it.
 - **The relay** (`site/worker.js`) runs inside `wrangler dev`'s own runtime, which neither kind of coverage sees; it counts only what Node tests reach by loading it, none yet (issue 7).
