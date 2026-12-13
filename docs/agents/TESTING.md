@@ -76,15 +76,15 @@ Status: the 70% gate is built by issue 9 of the milestone **M1 Test foundation a
 - **How**: Node tests run under `NODE_V8_COVERAGE`; `tests/lib/load.mjs` and `tests/lib/players.mjs` give the game's script and the stand-in a source name (`//# sourceURL=`, added by the loader, never in the game file) so V8 reports them by name. Browser tests run with `COVERAGE=1`: every Chromium page records Playwright's `page.coverage` (`coverPage` in `tests/e2e/lib.mjs`; Firefox and WebKit have no such report). All reports are joined: a line is covered when any test reached it. A line counts when it has code: blank lines, comment-only lines and lines of only closing brackets do not. A suite whose checks fail still counts for coverage, and the runner lists it.
 - **The relay** (`site/worker.js`) runs inside `wrangler dev`'s own runtime, which neither kind of coverage sees; it counts only what Node tests reach by loading it, none yet (issue 7).
 
-Baseline, 13 Dec 2026, commit 50aa25f (main, with T1.6) plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
+Baseline, 13 Dec 2026, commit 0b99101 (main) plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
 
 | Part | Lines with code | Covered | Percent (run 1 / run 2) |
 |---|---|---|---|
-| Game (`gaugamela-poc/index.html` script) | 3,949 | 3,140 / 3,169 | 79.5% / 80.2% |
+| Game (`gaugamela-poc/index.html` script) | 3,950 | 3,153 / 3,170 | 79.8% / 80.3% |
 | Relay (`site/worker.js`) | 136 | 0 | 0.0% |
 | Stand-in (`site/room-shim.js`) | 168 | 162 | 96.4% |
 | Build (`site/build.mjs`) | 117 | 114 | 97.4% |
-| **Overall** | 4,370 | 3,416 / 3,445 | **78.2% / 78.8%** |
+| **Overall** | 4,371 | 3,429 / 3,446 | **78.4% / 78.8%** |
 
 Reports joined in both runs (Node / browser pages): game 3 / 11, stand-in 2 / 11, build 3 / 0. Every browser page runs both the game and the stand-in, so the two browser counts must be equal; the runner prints a warning when they are not. (A first measurement had game 9 against stand-in 11 and 75%: `startRelay` had found another checkout's relay on the online test's port and the duel's pages ran that checkout's game. `startRelay` now takes the next free port and waits for this checkout's own page.) The browser suites bring most of the game's figure; the relay is the part below 70%. Ten largest gaps in the game script (run 2; uncovered lines counted in the innermost named function):
 
