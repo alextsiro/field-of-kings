@@ -1,10 +1,13 @@
 // Test group T2: the relay (site/worker.js) under `wrangler dev`, with scripted players (TT6). Run from site/ after
 // `npm run build`:  node tests/t2.mjs [2.1 2.2 ...] [--minutes=N (T2.2, default 20)] [--rooms-minutes=N (T2.3, default 5)]
+// [--port=N (the relay's first port, default 8793; the next free one is taken if it is busy)]
 // Writes tests/out/t2.json.
 import fs from 'node:fs';
 import http from 'node:http';
+import netMod from 'node:net';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
 import { startRelay } from './lib/relay.mjs';
 import { shimPage, rawPlayer, bigPatch, sleep, pct } from './lib/players.mjs';
 process.removeAllListeners('warning');
@@ -25,7 +28,7 @@ function check(id, ok, text, data) {
 let roomN = 0;
 const roomName = () => 'T' + Date.now().toString(36).toUpperCase().slice(-6) + (roomN++);
 
-let relay = await startRelay(8793);
+let relay = await startRelay(opt('port', 8793));
 console.log('relay up at ' + relay.url);
 try {
   if (want('2.1')) await t21();
@@ -227,9 +230,10 @@ async function t26() {
   await a.room.presence({ g: { role: 'host', code: 'ABCD' } }); await b.room.presence({ g: { role: 'guest', code: 'ABCD' } });
   await until(() => a.room.peers().length === 2 && b.room.peers().length === 2 && b.room.peers().some(p => !p.sameTab && p.presence.g));
   const ids = [a, b].map(x => x.room.peers().find(p => p.sameTab).peer);
-  const t0 = Date.now();
+  const t0 = Date.now(), port = relay.port;
   await relay.stop();
-  relay = await startRelay(8793);
+  // the pages still point at this port: the relay comes back on it or the test stops with an error naming it
+  relay = await startRelay(port, { strict: true });
   const restartMs = Date.now() - t0;
   const back = await until(() => {
     const pa = a.room.peers(), pb = b.room.peers();
@@ -237,8 +241,25 @@ async function t26() {
       && pb.some(p => p.peer === ids[0] && p.presence.g) && pa.some(p => p.peer === ids[1] && p.presence.g);
   }, 10000);
   check('2.6', back && !closed.a && !closed.b,
-    `after a relay restart (${(restartMs / 1000).toFixed(1)} s) both pages are back in the room within 10 s with the same peer ids and presence: ${back ? 'yes' : 'no'}; pages told the room closed: ${closed.a + closed.b}`,
-    { restartMs, back, closed });
+    `after a relay restart on the same port ${port} (${(restartMs / 1000).toFixed(1)} s) both pages are back in the room within 10 s with the same peer ids and presence: ${back ? 'yes' : 'no'}; pages told the room closed: ${closed.a + closed.b}`,
+    { port, restartMs, back, closed });
+  // a restart on a port another program holds stops with an error naming that port (instead of another port)
+  const holder = netMod.createServer();
+  await new Promise(r => holder.listen(0, '127.0.0.1', r));
+  const held = holder.address().port;
+  let err = null;
+  try { const other = await startRelay(held, { strict: true }); await other.stop(); } catch (e) { err = String(e && e.message || e); }
+  holder.close();
+  check('2.6', err !== null && err.includes(`port ${held}`), `a restart on a port another program holds fails and names it: ${err || 'it started'}`);
+  // while this run's relay is down for a restart, another test run asking for its port is given another one
+  await relay.stop();
+  const lib = pathToFileURL(path.join(HERE, 'lib', 'relay.mjs')).href;
+  const code = `import { startRelay } from ${JSON.stringify(lib)}; const r = await startRelay(${port}); console.log('PORT ' + r.port); await r.stop(); process.exit(0);`;
+  const out = await new Promise(res => execFile(process.execPath, ['--input-type=module', '-e', code], { timeout: 90000 }, (e, so, se) => res(String(so) + (e ? '\n' + se : ''))));
+  const got = Number((/PORT (\d+)/.exec(out) || [])[1]) || 0;
+  relay = await startRelay(port, { strict: true });
+  check('2.6', got > 0 && got !== port && relay.port === port,
+    `while this run's relay is stopped, another run asking for port ${port} gets ${got || out.trim().slice(0, 300)}; this run restarts on ${relay.port}`);
 }
 
 // ---------- T2.8: drop-outs (step 3.7; not in the plan's list, the relay's half of T5.3 to T5.5) ----------
@@ -292,14 +313,15 @@ async function t28() {
 
 // ---------- T2.9: the daily allowance used up (step 3.9; the relay told to pretend) ----------
 async function t29() {
+  const port = relay.port;
   await relay.stop();
-  const full = await startRelay(8793, { vars: { PRETEND_FULL: '1' } });
+  const full = await startRelay(port, { strict: true, vars: { PRETEND_FULL: '1' } });
   try {
     const p = await rawPlayer(full.ws, roomName()).ready;
     const page = await fetch(full.url + '/');
     check('2.9', p.closed && p.closed.code === 4002 && page.status === 200, `with the allowance used up a page's connection is closed with 4002 (${p.closed && p.closed.code}); the page itself still loads (${page.status})`);
   } finally { await full.stop(); }
-  relay = await startRelay(8793);
+  relay = await startRelay(port, { strict: true });
 }
 
 // ---------- T2.2 and T2.3: load ----------

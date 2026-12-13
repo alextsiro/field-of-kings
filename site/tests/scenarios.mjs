@@ -1,0 +1,246 @@
+// npm run test:scenarios (issue 5): seeded computer-only battles that walk through every mode and every extra, each with a
+// stored result in tests/scenarios.json. T1.1 guards Classic against classic.html; these guard the new modes (and Classic's
+// objectives, stratagems and extras) against unintended change.
+//   node tests/scenarios.mjs            run every battle, compare with scenarios.json, fail on any difference
+//   node tests/scenarios.mjs --update   rewrite scenarios.json from this run. Only right when the change was MEANT to alter
+//                                       battles; the pull request must then say so and why.
+//   node tests/scenarios.mjs --workers=N   worker threads (default: cores - 1, at most 4)
+//   node tests/scenarios.mjs name ...   only the battles named (no update allowed then)
+// Every battle also checks general truths: it ends; no unit leaves the field (a unit still fighting stays inside it, a
+// routing one is gone once 150 beyond the edge); no number is NaN; losses never exceed the men an army had and equal
+// the men its units lost; checkEnd's winner is a team that exists (or -1, a draw on points); and each battle reaches what
+// it is there for (a flank march arrives, an ability is used, the flood ends it, ...).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const STORE = path.join(HERE, 'scenarios.json');
+
+// x: extras bits (1 abilities and rally, 2 fog of war, 4 limited arrows); fl: flood (3 = Fast); st: stratagems by army index
+// need: what the battle must reach (checked from its counters)
+export const SCENARIOS = [
+  { name: 'classic-plain-obj-flank', kind: 'classic', map: 'plain', facs: ['macedon', 'persia'], lvl: 'major', obj: 1, clock: 8, x: 0,
+    st: { 0: { k: 'flank', s: 'r' } }, seed: 101, need: ['obj', 'flankIn'] },
+  { name: 'classic-river-obj-stakes-vet', kind: 'classic', map: 'river', facs: ['persia', 'sparta'], lvl: 'general', obj: 1, clock: 8, x: 0,
+    st: { 0: { k: 'vet' }, 1: { k: 'stakes' } }, seed: 102, need: ['obj', 'vet', 'stakes'] },
+  { name: 'classic-hills-obj-fwd-abilities', kind: 'classic', map: 'hills', facs: ['india', 'qin'], lvl: 'captain', obj: 1, clock: 8, x: 1,
+    st: { 0: { k: 'fwd' } }, seed: 103, need: ['obj', 'fwd', 'ability'] },
+  { name: 'classic-plain-arrows', kind: 'classic', map: 'plain', facs: ['persia', 'athens'], lvl: 'major', x: 4, seed: 104, need: ['outOfArrows'] },
+  { name: 'team-2v2-plain-abilities', kind: 'team', map: 'plain', facs: ['rome', 'vikings', 'macedon', 'athens'], teams: [0, 0, 1, 1], x: 1,
+    seed: 105, need: ['ability', 'rally'] },
+  { name: 'team-3v3-river-arrows', kind: 'team', map: 'river', facs: ['athens', 'india', 'qin', 'sparta', 'rome', 'vikings'], teams: [0, 0, 0, 1, 1, 1],
+    x: 5, seed: 106, need: ['ability', 'outOfArrows'] },
+  { name: 'team-2v2-hills-fog', kind: 'team', map: 'hills', facs: ['qin', 'persia', 'sparta', 'india'], teams: [0, 0, 1, 1], x: 3,
+    seed: 202, need: ['fog', 'fogLifted'] },
+  { name: 'team-2v2-river-stratagems', kind: 'team', map: 'river', facs: ['macedon', 'sparta', 'persia', 'vikings'], teams: [0, 0, 1, 1], x: 1,
+    st: { 0: { k: 'flank', s: 'l' }, 1: { k: 'stakes' }, 2: { k: 'fwd' }, 3: { k: 'vet' } }, seed: 108, need: ['flankIn', 'stakes', 'fwd', 'vet'] },
+  { name: 'team-2v2-plain-concede', kind: 'team', map: 'plain', facs: ['athens', 'qin', 'rome', 'india'], teams: [0, 0, 1, 1], x: 1,
+    concede: { army: 0, at: 60 }, seed: 109, need: ['conceded'] },
+  { name: 'bots-captain-hills', kind: 'bots', map: 'hills', facs: ['macedon', 'macedon', 'persia', 'persia'], teams: [0, 0, 1, 1], lvl: 'captain',
+    x: 1, obj: 1, clock: 12, seed: 110, need: ['obj'] },
+  { name: 'bots-general-plain', kind: 'bots', map: 'plain', facs: ['vikings', 'vikings', 'rome', 'rome'], teams: [0, 0, 1, 1], lvl: 'general',
+    x: 1, seed: 111 },
+  { name: 'ffa-4-crossroads', kind: 'ffa', map: 'crossroads', facs: ['india', 'rome', 'qin', 'vikings'], x: 1, seed: 112, need: ['armyOut'] },
+  { name: 'ffa-7-crossroads-fog', kind: 'ffa', map: 'crossroads', facs: ['macedon', 'persia', 'athens', 'india', 'qin', 'sparta', 'rome'],
+    x: 3, seed: 113, need: ['fog', 'fogLifted', 'armyOut'] },
+  { name: 'ffa-6-crossroads-fast-flood', kind: 'ffa', map: 'crossroads', facs: ['vikings', 'athens', 'persia', 'sparta', 'macedon', 'india'],
+    x: 1, fl: 3, seed: 114, need: ['drowned', 'armyOut'] },
+  // computer battles end before a Fast flood closes (8:00), so here two idle armies stand on the last dry ground
+  { name: 'team-1v1-plain-flood-ends-it', kind: 'team', map: 'plain', facs: ['vikings', 'persia'], teams: [0, 1], x: 0, fl: 3, stand: 1,
+    seed: 115, need: ['byFlood', 'drowned'] },
+];
+
+// code run inside the game's scope (after tests/lib/harness.mjs): set up, run and check one scenario
+const SC = String.raw`
+var __cnt;
+(function () {
+  // count what the battle reaches, without changing it: each wrapper calls the game's own function unchanged
+  const _ab = useAbility, _rally = tryRally, _flank = flankArrive, _kill = killOne, _drown = floodDrown;
+  useAbility = function (r) { const ok = _ab(r); if (ok) __cnt.ability++; return ok; };
+  tryRally = function (r) { const f = r.flee; _rally(r); if (f && !r.flee) __cnt.rally++; };
+  flankArrive = function (r) { __cnt.flankIn++; return _flank(r); };
+  floodDrown = function (live, dt) { __cnt.inFlood = true; _drown(live, dt); __cnt.inFlood = false; };
+  killOne = function (B) { if (__cnt.inFlood) __cnt.drowned++; return _kill(B); };
+})();
+var __round = v => Math.round(v * 1000) / 1000;
+var __bad = [];
+var __truths = function (W, H) {
+  for (const r of regs) {
+    for (const k of ['x', 'y', 'n', 'n0', 'morale', 'facing', 'dmg', 'fatigue', 'tx', 'ty'])
+      if (r[k] !== undefined && r[k] !== null && typeof r[k] === 'number' && !Number.isFinite(r[k])) __bad.push('unit ' + r.id + ' ' + k + ' is ' + r[k] + ' at ' + time.toFixed(1));
+    if (r.n < 0 || r.n > r.n0) __bad.push('unit ' + r.id + ' has ' + r.n + ' of ' + r.n0 + ' men');
+    if (!r.alive || r.wait) continue;
+    const m = r.flee ? 150 : 0;
+    if (r.x < -m || r.x > W + m || r.y < -m || r.y > H + m) __bad.push('unit ' + r.id + (r.flee ? ' (routing)' : '') + ' at ' + r.x.toFixed(0) + ',' + r.y.toFixed(0) + ' is off the field at ' + time.toFixed(1));
+  }
+  if (!Number.isFinite(time)) __bad.push('time is ' + time);
+};
+var runScenario = function (s) {
+  __cnt = { ability: 0, rally: 0, flankIn: 0, drowned: 0, inFlood: false };
+  __bad = [];
+  const rl = { obj: !!s.obj, clock: s.clock || 12, hc: { mac: 100, per: 100 }, x: s.x || 0, fl: s.fl || 0 };
+  const withSt = (side, spec, i) => s.st && s.st[i] ? validateSpec(side, { ...spec, st: { u: 0, ...s.st[i] } }) : spec;
+  let specs;
+  if (s.kind === 'classic') {
+    KIND = 'classic'; LINEUP = null; rules = rl; level = s.lvl || 'major';
+    setFactions(s.facs[0], s.facs[1]); setMap(s.map);
+    specs = [withSt('mac', defaultSpec('mac', s.facs[0]), 0), withSt('per', defaultSpec('per', s.facs[1]), 1)];
+    startBattle('solo', { mac: specs[0], per: specs[1] }, 'mac'); paused = true;
+    humanArmies = () => []; mode = 'none'; for (const r of regs) r.morale = r.mmax || r.t.morale;
+  } else {
+    KIND = s.kind; rules = rl;
+    // the people's places are unhandicapped stand-ins commanded by the computer ('p'); in Friends vs computer the computer's
+    // own armies ('a') play at the scenario's level, with its handicaps; ai: every army is the computer's
+    const kinds = s.facs.map((f, i) => s.ai || s.kind === 'bots' && s.teams[i] === 1 ? ['a', 0] : ['p', 'p' + i]);
+    const sl = __slots(s.facs, s.teams, kinds);
+    for (const x of sl) if (x.k === 'a') x.lvl = s.lvl || 'major';
+    LINEUP = { kind: s.kind, map: s.map, sw: 0, sl };
+    const A = buildArmies(LINEUP, -1);
+    specs = A.map((a, i) => withSt(a, defaultSpec(a), i));
+    // stand: every army is a person who gives no orders, drawn up on its zone's inner edge in a line wider than the last
+    // dry ground, so the flood drowns its wings while the centres stand until the waters close
+    if (s.stand) specs = A.map((a, i) => {
+      const n = specUnits(a, specs[i]) + 1, inner = a.zone.y0 > WORLD.h / 2 ? a.zone.y0 + 20 : a.zone.y1 - 20;
+      const pos = []; for (let k = 0; k < n; k++) pos.push([Math.round(WORLD.w / 2 + (k - (n - 1) / 2) * 110), inner]);
+      return validateSpec(a, { ...specs[i], f: 'custom', pos });
+    });
+    setupBattleN(A, specs);
+    for (const r of regs) if (ARMIES[r.army].owner === 'ai') r.morale *= aiLevel(r.army).morale;
+    humanArmies = s.stand ? () => ARMIES.map(B => B.id) : () => []; mode = 'none'; paused = true; started = true; countdown = 0;
+  }
+  if (rl.x & 2) updateFog();
+  const W = WORLD.w, H = WORLD.h, men0 = ARMIES.map(A => regs.filter(r => r.army === A.id).reduce((t, r) => t + r.n0, 0));
+  const dt = 1 / 30, max = 1200;
+  let steps = 0, fogSeen = false, outMax = 0;
+  const flankers = regs.filter(r => r.wait).map(r => r.id), stakers = regs.filter(r => r.stakes).map(r => r.id);
+  const vets = regs.filter(r => r.mmax).length;
+  while (!over && time < max) {
+    if (s.concede && time >= s.concede.at && !ARMIES[s.concede.army].conceded) concedeArmy(s.concede.army);
+    update(dt); steps++;
+    if (steps % 30 === 0) {
+      __truths(W, H);
+      if (fogLive() && regs.some(r => r.seenBy !== undefined && r.alive)) fogSeen = true;
+      outMax = Math.max(outMax, ARMIES.filter(A => !regs.some(r => r.army === A.id && r.alive && !r.flee && !r.wait)).length);
+    }
+  }
+  __truths(W, H);
+  const lost = stats.lost.slice();
+  ARMIES.forEach((A, i) => {
+    const gone = regs.filter(r => r.army === A.id).reduce((t, r) => t + r.n0 - r.n, 0);
+    if (!(lost[i] >= 0 && lost[i] <= men0[i])) __bad.push('army ' + i + ' lost ' + lost[i] + ' of ' + men0[i] + ' men');
+    if (lost[i] !== gone) __bad.push('army ' + i + ' counted ' + lost[i] + ' lost but its units lost ' + gone);
+  });
+  if (!over) __bad.push('the battle did not end within ' + max + ' s');
+  else if (!(winner === -1 || ARMIES.some(A => A.team === winner))) __bad.push('winner ' + winner + ' is no team of this battle');
+  const out = {
+    w: over ? winner : null, t: __round(time), lost, h: __hash(), units: regs.length, men: men0,
+    byClock: !!endByClock, byFlood: !!endByFlood,
+    reached: {
+      obj: !!obj && obj.score.some(v => v > 0), ability: __cnt.ability, rally: __cnt.rally,
+      flankIn: flankers.length ? __cnt.flankIn : 0, stakes: stakers.length, stakesBroke: stakers.filter(id => !byId.get(id).stakes).length,
+      vet: vets, fwd: specs.filter(p => p.st && p.st.k === 'fwd').length,
+      outOfArrows: regs.filter(r => r.t.range && !canShoot(r)).length,
+      fog: fogSeen, fogLifted: ex(EX.fog) && time > FOG_LIFT && !fogLive(), armyOut: outMax,
+      conceded: ARMIES.filter(A => A.conceded).length, drowned: __cnt.drowned,
+    },
+  };
+  return { out, bad: __bad.slice(0, 20) };
+};
+`;
+
+if (!isMainThread) {
+  const { load, mulberry32, GAME } = await import('./lib/load.mjs');
+  const { HARNESS } = await import('./lib/harness.mjs');
+  const E = load(GAME, { extra: HARNESS + SC });
+  parentPort.on('message', ({ i, s }) => {
+    let r;
+    try {
+      Math.random = mulberry32(s.seed);
+      const t0 = performance.now();
+      r = E(`runScenario(${JSON.stringify(s)})`);
+      r.ms = Math.round(performance.now() - t0);
+    } catch (e) { r = { err: String(e && e.stack || e) }; }
+    parentPort.postMessage({ i, r });
+  });
+} else if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2), update = args.includes('--update');
+  const wArg = args.find(a => a.startsWith('--workers='));
+  const workers = wArg ? Math.max(1, +wArg.split('=')[1] || 1) : Math.max(1, Math.min(os.cpus().length - 1, 4));
+  const only = args.filter(a => !a.startsWith('--'));
+  const list = only.length ? SCENARIOS.filter(s => only.includes(s.name)) : SCENARIOS;
+  if (only.length && list.length !== only.length) { console.error('Unknown battle: ' + only.filter(n => !SCENARIOS.some(s => s.name === n)).join(', ')); process.exit(2); }
+  if (update && only.length) { console.error('--update rewrites every stored result: run it without names.'); process.exit(2); }
+
+  const t0 = Date.now();
+  console.log(`Scenarios: ${list.length} seeded battles on ${workers} worker thread${workers > 1 ? 's' : ''}${update ? ' (--update: results will be rewritten)' : ''}`);
+  const results = await new Promise((resolve, reject) => {
+    const out = new Array(list.length);
+    let next = 0, done = 0;
+    for (let w = 0; w < Math.min(workers, list.length); w++) {
+      const W = new Worker(fileURLToPath(import.meta.url));
+      const give = () => { if (next < list.length) { const i = next++; W.postMessage({ i, s: list[i] }); } else W.terminate(); };
+      W.on('message', m => { out[m.i] = m.r; if (++done === list.length) resolve(out); give(); });
+      W.on('error', reject);
+      give();
+    }
+  });
+
+  let stored = {};
+  try { stored = JSON.parse(fs.readFileSync(STORE, 'utf8')).battles || {}; } catch { /* none yet */ }
+  const fails = [];
+  list.forEach((s, i) => {
+    const r = results[i], why = [];
+    if (r.err) why.push('error: ' + r.err.split('\n').slice(0, 3).join(' | '));
+    else {
+      why.push(...r.bad);
+      for (const k of s.need || []) if (!(r.out.reached[k] ?? r.out[k])) why.push(`did not reach "${k}"`);
+      if (!update) {
+        const want = stored[s.name];
+        if (!want) why.push('no stored result (run with --update once the battle is new)');
+        else if (JSON.stringify(want) !== JSON.stringify(r.out)) {
+          for (const k of new Set([...Object.keys(want), ...Object.keys(r.out)]))
+            if (JSON.stringify(want[k]) !== JSON.stringify(r.out[k])) why.push(`${k}: stored ${JSON.stringify(want[k])}, now ${JSON.stringify(r.out[k])}`);
+        }
+      }
+    }
+    const o = r.out || {}, rc = o.reached || {};
+    const end = o.byFlood ? ', the flood' : o.byClock ? ', the clock' : '';
+    const notes = Object.entries(rc).filter(([, v]) => v && v !== 0).map(([k, v]) => v === true ? k : `${k} ${v}`).join(', ');
+    console.log(`  ${why.length ? 'FAIL' : 'pass'}  ${s.name.padEnd(34)} ${r.err ? '' : `winner ${o.w}, ${o.t} s${end}, lost ${o.lost.join('/')}  (${(r.ms / 1000).toFixed(1)} s)`}`);
+    if (notes) console.log(`        reached: ${notes}`);
+    for (const w of why) console.log('        ' + w);
+    if (why.length) fails.push(s.name);
+  });
+
+  // the issue's cover list, across the whole set (only when every battle ran)
+  if (!only.length) {
+    const has = (f) => SCENARIOS.some(f), needs = k => SCENARIOS.some(s => (s.need || []).includes(k));
+    const cover = {
+      'Classic on each map with objectives': ['plain', 'river', 'hills'].every(m => has(s => s.kind === 'classic' && s.map === m && s.obj)),
+      '2 v 2 and 3 v 3': has(s => s.kind === 'team' && s.facs.length === 4) && has(s => s.kind === 'team' && s.facs.length === 6),
+      'Friends vs computer at Captain and General': has(s => s.kind === 'bots' && s.lvl === 'captain') && has(s => s.kind === 'bots' && s.lvl === 'general'),
+      'all against all, 4 and 7 armies on Crossroads': [4, 7].every(n => has(s => s.kind === 'ffa' && s.map === 'crossroads' && s.facs.length === n)),
+      'every stratagem': ['flankIn', 'stakes', 'fwd', 'vet'].every(needs),
+      'abilities and rally': needs('ability') && needs('rally'),
+      'fog past 3:00': needs('fogLifted'), 'limited arrows': needs('outOfArrows'),
+      'Fast flood ending a battle': has(s => s.fl === 3 && (s.need || []).includes('byFlood')), 'a concession': needs('conceded'),
+      'every nation': new Set(SCENARIOS.flatMap(s => s.facs)).size === 8,
+    };
+    for (const [k, v] of Object.entries(cover)) if (!v) { console.log(`  FAIL  cover list: ${k} missing`); fails.push('cover: ' + k); }
+  }
+
+  const secs = Math.round((Date.now() - t0) / 1000);
+  if (update) {
+    if (fails.length) { console.log(`\nNot rewritten: ${fails.length} battle(s) break a general truth or miss what they must reach.`); process.exit(1); }
+    const battles = Object.fromEntries(list.map((s, i) => [s.name, results[i].out]));
+    const note = 'Written by node tests/scenarios.mjs --update. Rewrite only when a change was meant to alter battles, and say so in the pull request.';
+    fs.writeFileSync(STORE, JSON.stringify({ note, battles }, null, 1) + '\n');
+    console.log(`\nScenarios: ${list.length} results written to tests/scenarios.json (${secs} s)`);
+    process.exit(0);
+  }
+  console.log(fails.length ? `\nScenarios: FAILED ${fails.length} of ${list.length} (${secs} s)` : `\nScenarios: all ${list.length} passed (${secs} s)`);
+  process.exit(fails.length ? 1 : 0);
+}

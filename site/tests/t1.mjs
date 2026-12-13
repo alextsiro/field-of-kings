@@ -3,6 +3,7 @@
 //   node tests/t1.mjs --deep     T1.2 with 6 seeds (540 battles, about eight minutes), for RESULTS.md
 //   node tests/t1.mjs 1.1 1.3    only the tests named
 //   node tests/t1.mjs 1.6        the battle report's length on a friend's page (issue 38, seconds)
+//   node tests/t1.mjs 1.7        the end screen's battle time on a friend's page (issue 44, seconds)
 // The numbers of the last run are written to tests/out/t1.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +13,7 @@ import { runT12, printT12 } from './t1-2-framerate.mjs';
 import { runT13, printT13 } from './t1-3-update-cost.mjs';
 import { runT145, printT145 } from './t1-4-5-online.mjs';
 import { runT16, printT16 } from './t1-6-report-end.mjs';
+import { runT17, printT17 } from './t1-7-end-screen.mjs';
 
 const args = process.argv.slice(2), deep = args.includes('--deep'), only = args.filter(a => /^\d\.\d$/.test(a));
 const want = id => !only.length || only.includes(id);
@@ -27,6 +29,7 @@ if (want('1.4') || want('1.5')) {
   console.log('');
 }
 if (want('1.6')) { out.t16 = await runT16(); printT16(out.t16); if (!out.t16.pass) fails.push('T1.6'); console.log(''); }
+if (want('1.7')) { out.t17 = await runT17(); printT17(out.t17); if (!out.t17.pass) fails.push('T1.7'); console.log(''); }
 if (want('1.2')) {
   const R = out.t12 = await runT12({ seeds: deep ? 6 : 3, log: s => console.log(s) });
   // Target (changed 2 Dec 2026, see RESULTS.md): the plan's battle-by-battle target cannot be met by any step size, because the

@@ -70,6 +70,36 @@ On GitHub (Chromium 159 under xvfb, `PERF_REPORT_ONLY=1`; the switch checks are 
 
 The forced step switched in all five, so the switch was really exercised in every run; at 4 and 6 times slower the runner's drawing was sometimes slow enough for the rule and sometimes not, and the game matched the replayed rule on every frame either way. Not part of this issue: online WebKit failed in every run (#46), and online Firefox failed once (run 49176752301: team4, one jump of 3.19 times top speed after a resume, the game is unchanged here).
 
+## Seeded scenarios (issue 5): `npm run test:scenarios`, 13 Dec 2026
+
+Linux cloud session (4 shared cores, Node 22.23), game file unchanged (as at 598ce19). 15 seeded computer-only battles on 3 worker threads, compared with `tests/scenarios.json`. Runs in a row: 31 s, 43 s, 29 s (inside the coverage run), and 46 s with `--workers=1`: all 15 passed every time with identical results. A deliberately altered stored hash made the run fail (exit 1, the field named with both values). Windows not checked (no Windows machine in this session).
+
+| Battle | Winner | Length | Reached |
+|---|---|---|---|
+| Classic, plain, objectives, Macedon v Persia, flank march | team 1 | 171.3 s | objectives, flank march arrived |
+| Classic, river, objectives, Persia v Sparta at General, veterans + stakes | team 1 | 134.6 s | objectives, veterans, stakes |
+| Classic, hills, objectives, India v Qin at Captain, forward camp, abilities | team 0 | 115.1 s | objectives, 1 ability, 7 rallies, forward camp |
+| Classic, plain, limited arrows, Persia v Athens | team 0 | 208.1 s | 7 missile units out of arrows |
+| 2 v 2 plain, abilities | team 0 | 311.4 s | 4 abilities, 1 rally |
+| 3 v 3 river, abilities + limited arrows | team 1 | 323.6 s | 11 units out of arrows |
+| 2 v 2 hills, fog | team 1 | 255.2 s | fog seen, fog lifted at 3:00 |
+| 2 v 2 river, all four stratagems | team 1 | 265.2 s | flank march in, stakes broke a charge, veterans, forward camp |
+| 2 v 2 plain, army 0 concedes at 60 s | team 1 | 125.7 s | concession |
+| Friends vs computer, Captain, hills, objectives | team 0 | 139.6 s | objectives |
+| Friends vs computer, General, plain | team 1 | 119.2 s | |
+| All against all, 4, Crossroads | army 3 | 269.8 s | 2 armies out |
+| All against all, 7, Crossroads, fog | army 5 | 498.8 s | fog lifted, 5 armies out |
+| All against all, 6, Crossroads, Fast flood | army 0 | 413.4 s | 721 men drowned |
+| 1 v 1 plain, Fast flood, two idle armies on the last dry ground | team 0 | 480.0 s, the flood | 2,082 men drowned, ended by the waters |
+
+Finding: in 14 seeded computer battles with the Fast flood (all against all of 6, 7 and 8 armies, 4 v 4, with and without objectives and fog) none lasted to 8:00, so a battle the waters close needs idle armies. One trial (all against all of 6 at Fast, seed 302, not kept) had a Persian chariot that was not routing drive off the north edge to y = -127 at 44-47 s and come back: the "no unit leaves the field" check caught it. Not fixed here (outside this issue).
+
+Coverage, `npm run coverage -- --quick`, same session, before (the scenarios suite left out) and after: game script 80.8% to 83.9% (3,226 to 3,348 of 3,991 lines), overall 79.4% to 82.1%; stand-in 96.4% and build 97.4% unchanged. Lines of the cover list reached only by the scenarios: `flankArrive`, `applyStratagem` veterans and stakes, the stakes breaking a charge, `floodDrown`, `updateObjectives`, `updateSight`. Both runs: e2e failed only T6.3 camera speed (the known busy-machine timing check).
+
+## Build tests (issue 8): `node tests/unit-build.mjs`, 13 Dec 2026
+
+Linux cloud session (Node 22.23). 53 of 53 checks passed in under a second: 23 refusals of altered copies of the game file written to a temporary folder (doctype, doctype in capitals, `<html>` with and without attributes, `<head>`, `<HEAD>`, `<body>` with and without attributes, a second `<script>` at the end, a second `<script src>` before the game, `<SCRIPT>` in capitals, each test word `mock`, `srcdoc`, `harness`, `__test`, `_mp-test` and two in other cases, a test word in the page HTML, no `</style>`, an unexpected tag before the style, no title, no description, the script before the style), each with the right message and no output written; an unaltered copy accepted; normal and `--test` builds into temporary folders: four inline scripts, each one's sha256 after CRLF to LF in `script-src` in page order and nothing else there, the CRLF game script not allowed by its raw hash, an LF copy giving the same policy; the normal stand-in is `room-shim.js` minus its 3 `/*TT3*/` blocks, the `--test` one keeps them byte for byte and is the only difference; `window.__BUILD` in a throwaway git repository with a copy of the build: `0.1.0+<commit>` clean, `-changed` after a change to the game file, `wrapper/head.js`, `wrapper/wrapper.css`, a new wrapper file and `room-shim.js`, no `-changed` for an unrelated file, `0.1.0` alone without git. Two deliberate breaks were caught (hash taken on raw bytes: 4 checks failed; TT3 not cut: the build refused). Coverage of `site/build.mjs` from this test alone: 114 of 117 lines (97.4%); the three left are the command-line lines at the end (they run in the copies, which coverage does not count). `npm run coverage -- --quick`: build 97.4% (114 / 117, 4 Node reports); build-check passed, T1.1 6/6.
+
 ## T8 The real site
 
 ### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
@@ -124,11 +154,43 @@ Ten largest gaps in the game script (run 2; run 1 had `render` at 52): `render` 
 
 The full form (`npm run coverage`) was not run here: it takes over 30 minutes and the cores were shared.
 
+## Unit tests of the game's pure helpers: `npm run test:unit` (issue 4), 13 Dec 2026, branch issue-4-pure-helpers on 03997e3
+
+`tests/unit-game.mjs` loads the game's script through `lib/load.mjs` and checks exact results: 44 checks in six groups (rules 6, armies 9, specs 12, field 9, names 3, lineups 5), each with many assertions (for example every one of the 1,728 rule combinations packed and cleaned back, every nation at 1 v 1 to 4 v 4 and all against all of 3 to 8). All pass in 0.6-0.9 s (Linux cloud session, Node 22). Game file unchanged.
+
+Deliberate faults, tried locally and not committed: `validateSpec` without its budget trim turns 2 checks red (over budget, over cap); `validateSpec` without the unit cap turns 1 red ("sparta 4: 19 !== 17").
+
+Coverage, quick form, same machine and session (4 shared cores, other builders running), before and after adding the unit suite:
+
+| Part | Before | After |
+|---|---|---|
+| Game script (3,991 lines with code) | 3,179 (79.7%) | 3,216 (80.6%) |
+| Relay | 0 (0.0%) | 0 (0.0%) |
+| Stand-in | 162 (96.4%) | 162 (96.4%) |
+| Build | 114 (97.4%) | 114 (97.4%) |
+| Overall (4,412) | 3,455 (78.3%) | 3,492 (79.1%) |
+
+The functions the issue lists (36 counted, 246 lines with code) are covered in full after (203 of 246 before: `moveSpec`, `dryR`, `dryPoint`, `setLobbySize`, `syncBots`, `fitZone` never ran, and the custom-position and stratagem branches of `validateSpec`). Timing checks failed in the browser suites of these runs, as in the baseline: the online duel's T4.3 (before) and T4.2 (after, 3.4 times top speed once in 2,035 frames), and T6.3 camera speed (after: 588 / 684 / 695).
+
+Finding (not changed here, out of scope): with eight armies of the Macedonians, or eight of the Vikings, `assignPals` finds no spare tint left for the eighth (each of the eight tints clashes with the nation's colours or an earlier army's; for the Macedonians the teal and the light blue are too close to their blue), falls back to `TINTS[0]` (teal) and the eighth army clashes with the first. The test states this exact behaviour, so a fix will show up there.
+
+### Relay and stand-in unit tests (issue 7), 13 Dec 2026, branch issue-7-relay-unit-tests on 03997e3
+
+`npm run test:relay-unit` (`tests/unit-relay.mjs`, new): 114 checks, all passed (121 after review round 1: every limit pinned; the relay's 10 s grace and 15 s silence and the stand-in's 15 s silence and 8 KB receipt at their edges, each shown to fail when its number moves: window 33,000, relay grace 11,000 and silence 16,000, stand-in silence 16,000, receipt at 8,000), 0.1-0.2 s (Linux cloud session, Node 22.23.5). The relay (`worker.js`) and the stand-in (`room-shim.js`) run in plain Node on a fake clock; see `CLAUDE.md`, Website, Tests. To be sure the checks bite, ten single changes were each tried on a copy of the two files: the relay's 12 connections to 13, the burst 60 to 70, the 32 KB window to 64 KB, the 10 s grace to 1 s, the presence limit 4,096 to 5,000, `PRETEND_FULL`'s 4002 to 4001; the stand-in's 10 s grace to 20 s, 4002 read as 'full', `undefined` sent as is, and the receipt every 16 KB instead of 8. Each turned 1 to 3 checks red.
+
+`npm run test:relay -- --minutes=1 --rooms-minutes=1` (T2.1 to T2.9 against `wrangler dev`, port 8794 as 8793 was held by another checkout): 35 checks, all passed, about 4 minutes. The real relay behaves as before (no change to `worker.js` or `room-shim.js`).
+
+`npm run coverage -- --quick`, with the unit tests added to both forms: relay 136 of 136 lines (100.0%, was 0.0%), stand-in 168 of 168 (100.0%, was 96.4%), game script 3,165 of 3,991 (79.3%), build 114 of 117 (97.4%), overall 3,583 of 4,412 (81.2%, was 78.4-78.8%). The unit tests alone reach 100% of both files. Suites: build-check, relay unit, T1.1/T1.4, short T2 and the online duel passed; e2e failed only T6.3 "camera speed the same at every rate" (609 / 635 / 697; again alone without coverage: 616 / 694 / 698), the busy-machine failure recorded above, not this change.
+
 ## T1 The battle itself (Node, no browser): `npm test`
 
 ### T1.6 The battle report's length on a friend's page (issue 38), 13 Dec 2026: `node tests/t1.mjs 1.6`
 
 A host and a friend in Node (1 v 1 team battle), the host's battle made to end at 49.99 s. Before the fix (game of `main`): FAIL, host's report 0:49, friend's 0:50 (the end time went in tenths, 500). After (end time in milliseconds, the host's own last sample rounded the same way): PASS, both 0:49, last sample 49.99 s on both pages, report text the same; host's largest presence 2,114 bytes. With the fix: T1.1 6 of 6 identical, T1.4 largest presence 3,874 bytes, T1.5 0 differences, build-check passed; `online.mjs team4` T4.6 passed (report identical on 4 pages); T4.2 and T4.3 failed in the same run and also on plain `main` in the same shared, busy cloud machine (main: T4.2 3.3 times top speed, T4.3 340 ms for 95 in 100), so they are load, not this change.
+
+### T1.7 The end screen's battle time on a friend's page (issue 44), 13 Dec 2026: `node tests/t1.mjs 1.7`
+
+T1.6's battle (a host and a friend in Node, 1 v 1), ended at 49.95, 49.99, 49.24 and 47.5 s; each page runs the game file's own `showEnd` 1.5 s (45 frames) after it saw the end, as its timer would. Before the fix (game of `main`, b641e33): FAIL in all four, end screens host / friend 0:50 / 0:50, 0:50 / 0:50, **0:49 / 0:50**, 0:48 / 0:48, while both reports said 0:49, 0:49, 0:49, 0:47 (the host's clock runs on at half speed after the end, +0.75 s at the end screen; the friend's is snapshot time in tenths). After (`showEnd` shows the report's last sample): PASS, both pages 0:49, 0:49, 0:49, 0:47, the same as the reports. With the fix, in a Linux cloud session (4 cores shared with other builders, load average 18): T1.1 6 of 6 identical, T1.4 largest presence 3,874 bytes and the pause passes, T1.5 0 differences, T1.6 passes (both 0:49); `build-check.mjs` and `unit-build.mjs` (53) passed; `npm run test:unit` 44 checks passed; `npm run test:scenarios` 15 of 15 passed (42 s, no stored result changed); `online.mjs team4` T4.6 passed (winner and losses, report identical on 4 pages, 318 characters), T4.1, T4.4, T4.7 passed; T4.3 (502 ms for 95 in 100) and the pause's 500 ms target (327-592 ms) failed, and failed worse on plain `main` in the same machine right after (T4.3 735 ms, pause 718-1,267 ms, T4.2 3.7 times top speed), so they are load, not this change.
 
 ### Run of 2 Dec 2026, game at commit e7d50e1 plus the `__stats` code (step 1.3): all passed, 253 s
 
@@ -420,3 +482,22 @@ Cloud session (Linux, 4 cores shared with other builders; load average 11 to 17 
 Finding outside this issue: the report chart's last time comes from the host's end time rounded to tenths (`E` in the snapshot), so a battle that ends at x.95 s or later shows one second more on friends' pages than on the host's (T4.6 compares the text).
 
 After merging main (review round 1): a fifth pause check writes a third request straight into the friend's presence, past its own count; the host ignores it (no page paused, that army's pauses used 2). `build-check` passes, T1.1 6 of 6, T1.4 pass (3,874 bytes). `online.mjs team4` twice with load average 12-13: every pause check passes (shown on every page after 237-487 ms; resumed after 341-562 ms, no jumps; automatic end after 60.0-60.2 s; host's largest presence 2,415 bytes); T4.3 failed both times in the watch before any pause (95 in 100 at 283 and 333 ms against 250), as in the loaded runs above.
+
+## Relay restarts keep their port (issue 45), 13 Dec 2026, branch issue-45-t2-6-port on 598ce19
+
+Cloud session (Linux, 4 cores shared with other builders; load average 4 to 8 during the runs). Test helpers only; the game file, relay and stand-in are unchanged.
+
+What changed in `tests/lib/relay.mjs`: each run claims its relay ports in `<tmp>/field-of-kings-relay-ports/<port>` (its process id; the file is created only if missing, so two runs starting together cannot both take a port; kept until the run exits, a claim of a process that has ended is taken over). Other runs skip a claimed port even while its relay is stopped for a restart. `startRelay(port, { strict: true })` starts on exactly that port or throws an error naming it (claimed by another run: at once; held by another program: after 10 s). T2.6 and T2.9 restart with `strict` on `relay.port`. Wrangler now gets `--inspector-port 0`: two wranglers starting at the same moment both took the debugger port 9229 and one stopped with "Address already in use", seen twice in the side-by-side runs before this. `t2.mjs`, `online.mjs` and `trouble.mjs` take `--port=N`.
+
+| Run | Result |
+|---|---|
+| `node tests/build-check.mjs` | all build checks pass |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:relay -- --minutes=1 --rooms-minutes=1` (twice) | all T2 checks pass both times; 8793 was held by another builder in the second run, so it ran on 8794 and restarted there. T2.6 restart 3.2 s and 2.2 s; T2.2 7,301 messages, 0 lost, 7.4 / 5.5 ms for 95 in 100; T2.3 72,849 / 73,010 messages, 0 lost, 20.6 / 8.7 ms for 95 in 100 |
+| `node tests/t2.mjs 2.6 --port=8893`, two runs side by side, started 0, 2 and 4 s apart (3 pairs) | all 6 runs pass all three T2.6 checks; each pair split over 8893 and 8894 and each restarted on its own port in 1.6 to 3.3 s; the claim files were gone afterwards |
+| New T2.6 check: while this run's relay is stopped, another run asking for its port | gets another port (8894 to 8896 seen) and this run restarts on its own. With the claim check turned off (old behaviour) the other run got 8893: the check fails |
+| New T2.6 check: a restart on a port another program holds | fails after 10 s with "port N is still taken after 10 s; the relay cannot restart there" |
+
+Before these changes, side by side (strict restarts but no claims yet): two runs started at the same moment both reported their relay up on 8893 (the second wrangler could not bind, and the page the first one served is the same checkout's), and one run then failed its strict restart with "port 8893 is claimed by another test run". One earlier pair under load average 8 also had a T2.6 restart (4.4 s) whose pages were not back within 10 s; not seen again in the 8 runs after the inspector-port change.
+
+Not run: `online.mjs` and `trouble.mjs` (no Playwright browsers in this session; their change is only the `--port=` option and the pretend-full relay asking for `relay.port + 1`), and the coverage report (it needs the browser suites). Coverage cannot change: no measured file (game script, `worker.js`, `room-shim.js`, `build.mjs`) was touched.

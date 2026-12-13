@@ -1,0 +1,684 @@
+// Unit tests for the game's pure helpers (issue 4): the functions that compute a result without a battle running.
+// Rules, army building, specs, the field and the flood, names and texts, lineups. Every page of an online battle must
+// get the same answers from these, so each check states the exact result it expects.
+//   node tests/unit-game.mjs          (npm run test:unit; a few seconds)
+// The game's script runs in Node through tests/lib/load.mjs; nothing is added to the game file.
+import assert from 'node:assert/strict';
+import { load } from './lib/load.mjs';
+
+const t0 = Date.now();
+const E = load();
+const G = new Proxy({}, { get: (_, k) => E(k) });   // G.name: the game's own variable or function of that name
+const set = (name, value) => { globalThis.__unitV = value; E(`${name} = globalThis.__unitV`); };   // assign one of the game's let variables
+
+let passed = 0, failed = 0;
+const groups = [];
+function group(name, fn) {
+  const before = { passed, failed };
+  try { fn(); } catch (e) { failed++; console.log(`  FAILED ${name}: threw ${e.stack.split('\n').slice(0, 3).join(' | ')}`); }
+  groups.push([name, passed - before.passed, failed - before.failed]);
+}
+function check(what, fn) {
+  try { fn(); passed++; } catch (e) { failed++; console.log(`  FAILED ${what}: ${String(e.message).split('\n').slice(0, 6).join(' ')}`); }
+}
+const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
+
+const { FACTIONS, ROSTER, PRESETS, PRESET_N, LEVELS, HEROES, HANDICAPS, CLOCKS, STRATAGEMS, FORMATIONS, MAPS, FLOODS, T } = G;
+const NATIONS = Object.keys(FACTIONS);
+const cost = (fac, c) => ROSTER[fac].reduce((t, e) => t + e.cost * (c[e.type] || 0), 0);
+const units = (fac, c) => ROSTER[fac].reduce((t, e) => t + (c[e.type] || 0), 0);
+const full = (fac, c) => Object.fromEntries(ROSTER[fac].map(e => [e.type, c[e.type] || 0]));
+const W = () => G.WORLD.w, H = () => G.WORLD.h;
+
+// a lineup of eight places: on = [[k, team, fac, lvl?], ...] for the first places, the rest closed
+function lineup(kind, on, map = 'plain', sw = 0) {
+  const sl = Array.from({ length: 8 }, (_, i) => ({ k: 'x', team: i < 4 ? 0 : 1, fac: 'macedon', lvl: 'major', hc: 100, peer: 0 }));
+  on.forEach(([i, k, team, fac, lvl, hc], j) => Object.assign(sl[i], { k, team, fac, lvl: lvl || 'major', hc: hc || 100, peer: k === 'p' ? 'peer' + j : 0 }));
+  return { kind, map, sl, sw };
+}
+// a team lineup of a v b armies (places 0.. south, 4.. north), all of nation fac (or facs by army)
+function teams(a, b, facs, kind = 'team', lvl = 'major') {
+  const f = i => Array.isArray(facs) ? facs[i % facs.length] : facs, on = [];
+  for (let i = 0; i < a; i++) on.push([i, i === 0 ? 'h' : 'a', 0, f(on.length)]);
+  for (let i = 0; i < b; i++) on.push([4 + i, 'a', 1, f(on.length), lvl]);
+  return lineup(kind, on);
+}
+const ffa = (n, facs) => lineup('ffa', Array.from({ length: n }, (_, i) => [i, i === 0 ? 'h' : 'a', i, Array.isArray(facs) ? facs[i % facs.length] : facs]), 'crossroads');
+
+// ---------------------------------------------------------------- rules
+group('rules', () => {
+  check('packRules/cleanRules round trip: every extras bit, flood speed, clock and handicap', () => {
+    let n = 0;
+    for (let x = 0; x < 8; x++) for (let fl = 0; fl < 4; fl++) for (const obj of [false, true]) for (const clock of CLOCKS)
+      for (const hm of HANDICAPS) for (const hp of HANDICAPS) {
+        const ru = { obj, clock, hc: { mac: hm, per: hp }, x, fl };
+        set('rules', ru);
+        const back = G.cleanRules(JSON.parse(JSON.stringify(G.packRules())));
+        assert.deepEqual(back, ru); n++;
+      }
+    assert.equal(n, 8 * 4 * 2 * 3 * 3 * 3);
+  });
+  check('packRules: a missing flood travels as 0', () => {
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0 });
+    assert.deepEqual(G.packRules(), { o: 0, c: 12, h: [100, 100], x: 0, f: 0 });
+  });
+  check('cleanRules: rubbish from another page falls back to the defaults', () => {
+    const dflt = { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 };
+    assert.deepEqual(G.cleanRules(null), dflt);
+    assert.deepEqual(G.cleanRules(undefined), dflt);
+    assert.deepEqual(G.cleanRules({ o: 0, c: 10, h: [50, 'x'], x: 15, f: 4 }), { ...dflt, x: 7 });
+    assert.deepEqual(G.cleanRules({ o: 'yes', c: '16', h: ['90', 80], x: '3', f: '2' }), { obj: true, clock: 16, hc: { mac: 90, per: 80 }, x: 3, fl: 2 });
+    assert.deepEqual(G.cleanRules({ h: 'no', x: -1, f: -2 }), { ...dflt, x: 7 });
+  });
+  check('rulesFor: the handicaps follow the player to either position, Classic extras and flood', () => {
+    Object.assign(G.pref, { obj: true, clock: 16, hcMe: 90, hcFoe: 80, xc: 6, xn: 1, fl: 3 });
+    G.rulesFor('mac');
+    assert.deepEqual(G.rules, { obj: true, clock: 16, hc: { mac: 90, per: 80 }, x: 6, fl: 3 });
+    G.rulesFor('per');
+    assert.deepEqual(G.rules, { obj: true, clock: 16, hc: { per: 90, mac: 80 }, x: 6, fl: 3 });
+  });
+  check('rulesN: no Classic handicaps, the new modes\' extras', () => {
+    Object.assign(G.pref, { obj: false, clock: 8, hcMe: 80, hcFoe: 90, xc: 0, xn: 5, fl: 1 });
+    G.rulesN();
+    assert.deepEqual(G.rules, { obj: false, clock: 8, hc: { mac: 100, per: 100 }, x: 5, fl: 1 });
+    Object.assign(G.pref, { obj: false, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1, fl: 0 });
+  });
+  check('budgetOf: Classic positions follow rules.hc, army objects their share and handicap', () => {
+    set('rules', { obj: false, clock: 12, hc: { mac: 80, per: 90 }, x: 0, fl: 0 });
+    assert.equal(G.budgetOf('mac', 'macedon'), 1120);
+    assert.equal(G.budgetOf('per', 'persia'), 1080);
+    assert.equal(G.budgetOf('per', 'athens'), 1530);
+    assert.equal(G.budgetOf(undefined, 'rome'), 1650);
+    for (const f of NATIONS) assert.equal(G.budgetOf(null, f), FACTIONS[f].budget);
+    assert.equal(G.budgetOf({ bk: 0.5, hc: 90 }, 'athens'), 765);
+    assert.equal(G.budgetOf({ bk: 0.41 * 1.13, hc: 100 }, 'persia'), Math.round(1200 * 0.41 * 1.13));
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 });
+    assert.deepEqual(Object.fromEntries(NATIONS.map(f => [f, FACTIONS[f].budget])),
+      { macedon: 1400, persia: 1200, athens: 1700, india: 1600, qin: 1500, sparta: 1600, rome: 1650, vikings: 1650 });
+  });
+});
+
+// ---------------------------------------------------------------- armies
+function checkArmies(L, me, label) {
+  const A = G.buildArmies(L, me), on = L.sl.map((s, i) => ({ ...s, i })).filter(s => s.k !== 'x'), n = on.length;
+  assert.equal(A.length, n, label + ': one army per open place');
+  assert.equal(G.FS, n > 4 ? 1.5 : 1, label + ': field scale');
+  assert.equal(W(), 3200 * G.FS); assert.equal(H(), 2000 * G.FS);
+  const nb = n <= 2 ? 2 : n <= 4 ? 4 : n <= 6 ? 6 : 8;
+  const size = t => A.filter(B => B.team === t).length, big = L.kind === 'ffa' ? 1 : Math.max(size(0), size(1));
+  A.forEach((B, j) => {
+    const s = on[j];
+    assert.equal(B.id, j); assert.equal(B.slot, s.i); assert.equal(B.faction, s.fac);
+    assert.equal(B.team, L.kind === 'ffa' ? j : s.team, label + ': team');
+    assert.equal(B.owner, s.i === me ? 'local' : s.k === 'h' || s.k === 'p' ? 'peer' : 'ai', label + ': owner');
+    assert.equal(B.nb, nb);
+    const bud = L.kind === 'bots' && B.team === 1 ? LEVELS[B.level].bud : 1;
+    close(B.bk, G.BK(n) * G.nkOf(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud, 1e-12);
+    assert.ok(B.cap >= 1, label + ': cap at least 1');
+    assert.ok(HEROES[B.hero], label + ': hero exists ' + B.hero);
+    // zones inside the field, the front centre inside its own zone
+    const Z = B.zone;
+    if (Z.shape === 'circle') {
+      assert.ok(Z.cx - Z.r >= 0 && Z.cx + Z.r <= W() && Z.cy - Z.r >= 0 && Z.cy + Z.r <= H(), label + ': circle inside the field');
+      assert.ok(Math.hypot(B.ox - Z.cx, B.oy - Z.cy) <= Z.r, label + ': front centre inside its circle');
+    } else {
+      assert.ok(Z.x0 >= 0 && Z.x1 <= W() && Z.y0 >= 0 && Z.y1 <= H() && Z.x0 < Z.x1 && Z.y0 < Z.y1, label + ': rect inside the field');
+      assert.ok(B.ox >= Z.x0 && B.ox <= Z.x1 && B.oy >= Z.y0 && B.oy <= Z.y1, label + ': front centre inside its rect');
+    }
+    assert.ok(B.pal && B.pal.inf, label + ': a palette');
+    assert.deepEqual(B.fwd, G.dirOf(B.facing));
+  });
+  // caps: every army's units plus its commander share the 72
+  assert.ok(A.reduce((t, B) => t + B.cap + 1, 0) <= G.MAX_UNITS, label + ': caps add up to at most 72');
+  // equal shares: equal caps
+  if (new Set(A.map(B => B.bk)).size === 1) assert.equal(new Set(A.map(B => B.cap)).size, 1, label + ': equal shares, equal caps');
+  // kings and lieutenants
+  if (L.kind === 'ffa') for (const B of A) assert.equal(B.hero, FACTIONS[B.faction].hero, label + ': every army its King');
+  else for (const t of [0, 1]) A.filter(B => B.team === t).forEach((B, k) => {
+    if (k === 0) assert.equal(B.hero, FACTIONS[B.faction].hero, label + ': first of the team has the King');
+    else { assert.match(B.hero, new RegExp('^lt_' + B.faction + '_[0-2]$'), label + ': lieutenant'); assert.ok(HEROES[B.hero].lieutenant); }
+  });
+  // zones do not overlap
+  for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
+    const a = A[i].zone, b = A[j].zone;
+    if (a.shape === 'circle') assert.ok(Math.hypot(a.cx - b.cx, a.cy - b.cy) >= a.r + b.r - 1e-6, label + ': circles apart');
+    else assert.ok(a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0, label + ': rects apart');
+  }
+  if (L.kind === 'ffa') {
+    const g = G.FFA_GEOM(n);
+    assert.equal(g.zr, G.FS === 1 ? 300 : n >= 7 ? 340 : 380);
+    assert.equal(g.ex, H() / 2 - g.zr - 60);
+    for (const B of A) {
+      assert.equal(B.zone.r, g.zr);
+      close(Math.hypot(B.zone.cx - W() / 2, B.zone.cy - H() / 2), g.ex, 1);
+      close(B.facing, Math.atan2(H() / 2 - B.zone.cy, W() / 2 - B.zone.cx), 1e-12);
+    }
+  } else {
+    for (const B of A) {
+      const south = B.zone.y0 > H() / 2;
+      close(B.facing, south ? -Math.PI / 2 : Math.PI / 2, 0);
+      assert.equal(south, (B.team === 0) === !((L.sw || 0) % 2), label + ': team 0 south unless swapped');
+    }
+  }
+  return A;
+}
+group('armies', () => {
+  check('BK and nkOf', () => {
+    assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(G.BK), [1, 1, 0.61, 0.54, 0.41, 0.41, 0.34, 0.34]);
+    for (const f of NATIONS) {
+      assert.equal(G.nkOf(f, 2), 1);
+      assert.equal(G.nkOf(f, 3), G.NK[4][f]); assert.equal(G.nkOf(f, 4), G.NK[4][f]);
+      assert.equal(G.nkOf(f, 5), G.NK[6][f]); assert.equal(G.nkOf(f, 6), G.NK[6][f]);
+      assert.equal(G.nkOf(f, 7), G.NK[8][f]); assert.equal(G.nkOf(f, 8), G.NK[8][f]);
+    }
+    assert.equal(G.nkOf('nowhere', 6), 1);
+  });
+  check('team battles: 1 v 1 to 4 v 4, even and uneven, every nation', () => {
+    for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) for (const f of NATIONS) checkArmies(teams(a, b, f), 0, `team ${a}v${b} ${f}`);
+    checkArmies(teams(4, 4, NATIONS), 0, 'team 4v4 mixed');
+    checkArmies(teams(3, 3, NATIONS.slice(2)), 0, 'team 3v3 mixed');
+  });
+  check('team battles: an uneven team\'s armies get the larger share', () => {
+    const A = G.buildArmies(teams(3, 1, 'macedon'), 0), solo = A.find(B => B.team === 1);
+    close(solo.bk, 3 * A[0].bk, 1e-12);
+    close(A.filter(B => B.team === 0).reduce((t, B) => t + B.bk, 0), solo.bk, 1e-12);
+  });
+  check('team battles: places swap ends on odd rematches', () => {
+    const L = teams(2, 2, 'rome'); L.sw = 1;
+    const A = checkArmies(L, 0, 'team 2v2 swapped');
+    assert.ok(A[0].zone.y0 < 1000 && A[2].zone.y0 > 1000);
+  });
+  check('Friends vs computer: 1 to 4 players at every level, the computer\'s budget factor', () => {
+    for (let a = 1; a <= 4; a++) for (const lvl of Object.keys(LEVELS)) for (const f of ['persia', 'india', 'vikings']) {
+      const A = checkArmies(teams(a, a, ['macedon', f].flatMap(x => Array(a).fill(x)), 'bots', lvl), 0, `bots ${a} ${lvl} ${f}`);
+      const me = A[0], bot = A.find(B => B.team === 1);
+      close(bot.bk / G.nkOf(bot.faction, 2 * a), me.bk / G.nkOf(me.faction, 2 * a) * LEVELS[lvl].bud, 1e-12);
+      assert.equal(bot.level, lvl);
+    }
+  });
+  check('all against all: 3 to 8 armies, round zones on a circle, rotated on rematches', () => {
+    for (let n = 3; n <= 8; n++) {
+      checkArmies(ffa(n, 'macedon'), 0, `ffa ${n} same`);
+      checkArmies(ffa(n, NATIONS), 2, `ffa ${n} mixed`);
+      const A0 = G.buildArmies(ffa(n, 'athens'), 0), L1 = ffa(n, 'athens'); L1.sw = 1;
+      const A1 = checkArmies(L1, 0, `ffa ${n} rematch`);
+      for (let j = 0; j < n; j++) { const k = (j + 1) % n; assert.equal(A1[j].zone.cx, A0[k].zone.cx); assert.equal(A1[j].zone.cy, A0[k].zone.cy); }
+    }
+  });
+  check('owners: this page local, friends peer, the computer ai, levels kept for the computer only', () => {
+    const L = lineup('team', [[0, 'h', 0, 'macedon'], [1, 'p', 0, 'athens'], [4, 'a', 1, 'persia', 'general'], [5, 'o', 1, 'qin', 'captain']]);
+    const A = G.buildArmies(L, 1);
+    assert.deepEqual(A.map(B => B.owner), ['peer', 'local', 'ai', 'ai'], 'an open place plays as the computer');
+    assert.deepEqual(A.map(B => B.level), ['major', 'major', 'general', 'major']);
+    const F = G.buildArmies(lineup('ffa', [[0, 'h', 0, 'nowhere'], [2, 'a', 0, 'rome', 'nope'], [5, 'a', 0, 'india', 'captain']], 'crossroads'), -1);
+    assert.equal(F[0].faction, 'macedon'); assert.equal(F[1].level, 'major'); assert.equal(F[2].level, 'captain');
+    assert.deepEqual(F.map(B => B.slot), [0, 2, 5]);
+    assert.ok(F.every(B => B.owner !== 'local'));
+  });
+  check('caps: 72 shared by weight, 9 each with eight equal armies', () => {
+    const A = G.buildArmies(ffa(8, 'macedon'), 0);
+    assert.deepEqual(A.map(B => B.cap), Array(8).fill(8));
+    const B2 = G.buildArmies(teams(1, 1, 'sparta'), 0);
+    assert.deepEqual(B2.map(B => B.cap), [35, 35]);
+  });
+  check('assignPals: clashing nations get distinct spare tints', () => {
+    const mk = facs => facs.map((faction, id) => ({ id, faction }));
+    // up to seven armies of one nation: every army a colour unlike every other
+    for (const f of NATIONS) for (let n = 2; n <= 7; n++) {
+      const same = mk(Array(n).fill(f));
+      G.assignPals(same);
+      assert.equal(same[0].pal, FACTIONS[f].pal, 'the first keeps its nation\'s colours');
+      assert.equal(new Set(same.map(B => B.pal.id)).size, n, `${n} ${f}: distinct colours`);
+      for (let i = 1; i < n; i++) assert.match(same[i].pal.id, /t\d$/);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) assert.equal(G.palClash(same[i].pal, same[j].pal), false, `${n} ${f}: armies ${i} and ${j} clash`);
+    }
+    // eight of one nation: eight distinct colours, no two clashing (issue 51, 13 Dec 2026: before the emerald and
+    // ultramarine tints the eighth Macedonian or Viking army fell back to the teal, which clashes with the first)
+    for (const f of NATIONS) {
+      const same = mk(Array(8).fill(f));
+      G.assignPals(same);
+      assert.equal(same[0].pal, FACTIONS[f].pal, 'the first keeps its nation\'s colours');
+      assert.equal(new Set(same.map(B => B.pal.id)).size, 8, `8 ${f}: distinct colours`);
+      for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) assert.equal(G.palClash(same[i].pal, same[j].pal), false, `8 ${f}: armies ${i} and ${j} clash`);
+    }
+    // every tint clashes with no other tint, and every nation has at least seven tints unlike its own colours
+    G.TINTS.forEach((t, i) => G.TINTS.forEach((u, j) => { if (i < j) assert.equal(G.palClash(t, u), false, `tints ${i} and ${j} clash`); }));
+    for (const f of NATIONS) assert.ok(G.TINTS.filter(t => !G.palClash(FACTIONS[f].pal, t)).length >= 7, f);
+    // any eight nations in any order (seeded sample of 2,000 lineups): no two armies clash
+    let seed = 51;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let k = 0; k < 2000; k++) {
+      const n = 2 + Math.floor(rnd() * 7), A = mk(Array.from({ length: n }, () => NATIONS[Math.floor(rnd() * NATIONS.length)]));
+      G.assignPals(A);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) assert.equal(G.palClash(A[i].pal, A[j].pal), false, `${A.map(B => B.faction)}: armies ${i} and ${j} clash`);
+    }
+    const two = mk(['macedon', 'macedon']);
+    G.assignPals(two);
+    assert.equal(two[1].pal.inf, G.TINTS.find(t => !G.palClash(FACTIONS.macedon.pal, t)).inf, 'the second of two alike wears the first spare tint unlike the first');
+    assert.equal(two[1].pal.inf, G.TINTS[1].inf, 'for the Macedonians the gold (the teal is too close to their blue)');
+    // nations that do not clash keep their own colours
+    for (const a of NATIONS) for (const b of NATIONS) {
+      const p = mk([a, b]); G.assignPals(p);
+      if (!G.palClash(FACTIONS[a].pal, FACTIONS[b].pal)) assert.equal(p[1].pal, FACTIONS[b].pal);
+      else assert.notEqual(p[1].pal.id, FACTIONS[b].pal.id);
+      assert.equal(G.palClash(p[0].pal, p[1].pal), false);
+    }
+  });
+});
+
+// ---------------------------------------------------------------- specs
+group('specs', () => {
+  set('KIND', 'team');
+  check('presetFor: Classic takes every preset as written', () => {
+    for (const f of NATIONS) for (const [name, c] of Object.entries(PRESETS[f])) {
+      assert.equal(G.presetFor('mac', f, name), c);
+      assert.ok(cost(f, c) <= FACTIONS[f].budget, `${f} ${name} within its budget`);
+    }
+  });
+  check('presetFor: every nation and preset, scaled within budget and cap, at 2 to 8 armies', () => {
+    let n = 0;
+    for (const f of NATIONS) for (const [a, b] of [[1, 1], [2, 2], [3, 3], [4, 4], [3, 1], [1, 2]]) {
+      const A = G.buildArmies(teams(a, b, f), 0);
+      for (const B of A) for (const [name, c0] of Object.entries(PRESETS[f])) {
+        const c = G.presetFor(B, f, name), bud = G.budgetOf(B, f);
+        assert.ok(cost(f, c) <= bud, `${f} ${name} ${a}v${b}: cost ${cost(f, c)} over ${bud}`);
+        assert.ok(units(f, c) <= B.cap, `${f} ${name} ${a}v${b}: ${units(f, c)} units over cap ${B.cap}`);
+        assert.ok(units(f, c) >= 1, `${f} ${name}: at least one unit`);
+        const pick = ((PRESET_N[B.nb] || {})[f] || {})[name] || c0;
+        for (const e of ROSTER[f]) {
+          if (!pick[e.type]) assert.equal(c[e.type], 0, `${f} ${name}: no ${e.type} the pick does not have`);
+          else assert.ok(c[e.type] <= pick[e.type] || units(f, c) <= B.cap, `${f} ${name}: ${e.type}`);
+        }
+        // nothing more of the pick's kinds fits: the scaling spends the budget it can
+        const more = ROSTER[f].filter(e => pick[e.type] && c[e.type] < pick[e.type] && cost(f, c) + e.cost <= bud && units(f, c) < B.cap);
+        assert.deepEqual(more.map(e => e.type), [], `${f} ${name} ${a}v${b}: a kind still fits`);
+        n++;
+      }
+    }
+    assert.ok(n > 300);
+  });
+  check('presetFor: the PRESET_N picks at five or six armies (Rome 3-1-1-3-1, Vikings 3-3-1-1-1, Persians 1-1-3-2-2)', () => {
+    for (const [a, b] of [[3, 3], [3, 2]]) for (const f of ['rome', 'vikings', 'persia']) {
+      const A = G.buildArmies(teams(a, b, f), 0);
+      for (const B of A.filter(B => B.team === 0)) {
+        assert.equal(B.nb, 6);
+        assert.deepEqual(full(f, G.presetFor(B, f, 'Historical')), full(f, PRESET_N[6][f].Historical), `${f} at ${a}v${b}`);
+      }
+    }
+    // at four armies they scale from their own pick again
+    const A4 = G.buildArmies(teams(2, 2, 'rome'), 0);
+    assert.notDeepEqual(full('rome', G.presetFor(A4[0], 'rome', 'Historical')), full('rome', PRESET_N[6].rome.Historical));
+  });
+  check('validateSpec accepts every preset unchanged, in every formation, Classic and scaled', () => {
+    const forms = FORMATIONS.map(x => x.id).filter(x => x !== 'custom');
+    for (const f of NATIONS) for (const name of Object.keys(PRESETS[f])) {
+      for (const pos of ['mac', 'per']) for (const fm of forms) {
+        const v = G.validateSpec(pos, { faction: f, f: fm, c: PRESETS[f][name] });
+        assert.deepEqual(v, { faction: f, f: fm, c: full(f, PRESETS[f][name]) });
+      }
+      for (const B of G.buildArmies(teams(3, 3, f), 0)) {
+        const c = G.presetFor(B, f, name), v = G.validateSpec(B, { faction: f, f: 'deep', c });
+        assert.deepEqual(v, { faction: f, f: 'deep', c: full(f, c) });
+      }
+      assert.deepEqual(G.defaultSpec('mac', f), { faction: f, f: 'line', c: full(f, PRESETS[f].Historical) });
+    }
+  });
+  check('validateSpec: unknown nation and formation fall back to the position\'s own', () => {
+    assert.equal(G.validateSpec('per', { faction: 'nowhere', c: {} }).faction, 'persia');
+    assert.equal(G.validateSpec('mac', null).faction, 'macedon');
+    assert.equal(G.validateSpec('mac', { faction: 'qin', f: 'zigzag', c: {} }).f, 'line');
+    const B = G.buildArmies(teams(2, 2, 'india'), 0)[0];
+    assert.equal(G.validateSpec(B, { faction: 'rome', c: {} }).faction, 'india', 'an army\'s nation is fixed by its place');
+  });
+  check('validateSpec rejects over budget: counts trimmed to fit, in roster order', () => {
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 80 }, x: 0, fl: 0 });
+    let v = G.validateSpec('mac', { faction: 'macedon', c: { phalanx: 20 } });
+    assert.equal(v.c.phalanx, 14); assert.equal(cost('macedon', v.c), 1400);
+    v = G.validateSpec('per', { faction: 'macedon', c: { phalanx: 20 } });
+    assert.equal(v.c.phalanx, 11, 'the 80% handicap');
+    v = G.validateSpec('mac', { faction: 'macedon', c: { phalanx: 10, hypaspist: 10, companion: 5 } });
+    assert.deepEqual([v.c.phalanx, v.c.hypaspist, v.c.companion], [10, 4, 0]);
+    for (const f of NATIONS) {
+      const huge = Object.fromEntries(ROSTER[f].map(e => [e.type, 99]));
+      const w = G.validateSpec('mac', { faction: f, c: huge });
+      assert.ok(cost(f, w.c) <= FACTIONS[f].budget && cost(f, w.c) > FACTIONS[f].budget - Math.max(...ROSTER[f].map(e => e.cost)));
+    }
+    v = G.validateSpec('mac', { faction: 'athens', c: { ath_hoplite: -3, peltast: 'x', ath_archer: 2.7, ath_cav: Infinity } });
+    assert.deepEqual([v.c.ath_hoplite, v.c.peltast, v.c.ath_archer], [0, 0, 2]);
+    assert.ok(cost('athens', v.c) <= 1700);
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 });
+  });
+  check('validateSpec rejects over the unit cap', () => {
+    for (const n of [4, 8]) for (const f of NATIONS) {
+      const B = G.buildArmies(ffa(n, f), 0)[0];
+      const cheap = ROSTER[f].reduce((b, e) => e.cost < b.cost ? e : b);
+      const v = G.validateSpec(B, { faction: f, c: { [cheap.type]: 50 } });
+      assert.equal(v.c[cheap.type], Math.min(B.cap, Math.floor(G.budgetOf(B, f) / cheap.cost)), `${f} ${n}`);
+      const all = G.validateSpec(B, { faction: f, c: Object.fromEntries(ROSTER[f].map(e => [e.type, 9])) });
+      assert.ok(units(f, all.c) <= B.cap && cost(f, all.c) <= G.budgetOf(B, f));
+    }
+  });
+  check('validateSpec: stratagems go to a unit that suits them, unknown ones are dropped', () => {
+    const c = PRESETS.macedon.Historical, list = G.unitList('macedon', c);
+    const firstInf = list.findIndex(u => STRATAGEMS.stakes.unit(u.type)), cavIdx = list.findIndex(u => T[u.type].cav);
+    assert.ok(firstInf >= 0 && cavIdx >= 0);
+    const vs = (st, side = 'mac') => G.validateSpec(side, { faction: 'macedon', c, st }).st;
+    assert.deepEqual(vs({ k: 'stakes', u: cavIdx }), { k: 'stakes', u: firstInf }, 'stakes on cavalry moved to infantry');
+    assert.deepEqual(vs({ k: 'stakes', u: 1 }), { k: 'stakes', u: 1 });
+    assert.deepEqual(vs({ k: 'flank', u: 0, s: 'l' }), { k: 'flank', u: cavIdx, s: 'l' }, 'flank march on infantry moved to cavalry');
+    assert.deepEqual(vs({ k: 'flank', u: cavIdx, s: 'up' }), { k: 'flank', u: cavIdx, s: 'r' });
+    assert.deepEqual(vs({ k: 'fwd', u: 3 }), { k: 'fwd' });
+    assert.deepEqual(vs({ k: 'vet', u: 999 }), { k: 'vet', u: 0 });
+    assert.equal(vs({ k: 'none' }), undefined);
+    assert.equal(vs({ k: 'poison' }), undefined);
+    const noCav = G.validateSpec('mac', { faction: 'macedon', c: { phalanx: 3 }, st: { k: 'flank', u: 0 } });
+    assert.equal(noCav.st, undefined, 'a flank march with no cavalry is dropped');
+  });
+  check('validateSpec: custom positions are fitted into the zone (rect and circle, forward camp), a wrong count drops them', () => {
+    const c = { phalanx: 2, companion: 1 }, Z = { ...G.ZONES.mac };
+    const pos = [[-500, -500], [99999, 99999], [Z.x0 + 10, Z.y0 + 10], [(Z.x0 + Z.x1) / 2, (Z.y0 + Z.y1) / 2]];
+    const v = G.validateSpec('mac', { faction: 'macedon', f: 'custom', c, pos });
+    assert.equal(v.f, 'custom');
+    assert.deepEqual(v.pos, [[Z.x0, Z.y0], [Z.x1, Z.y1], [Z.x0 + 10, Z.y0 + 10], [Math.round((Z.x0 + Z.x1) / 2), Math.round((Z.y0 + Z.y1) / 2)]]);
+    const short = G.validateSpec('mac', { faction: 'macedon', f: 'custom', c, pos: pos.slice(1) });
+    assert.equal(short.f, 'line'); assert.equal(short.pos, undefined);
+    // a forward camp: the zone reaches 150 further towards the enemy (north for 'mac')
+    const fw = G.validateSpec('mac', { faction: 'macedon', f: 'custom', c, pos, st: { k: 'fwd' } });
+    assert.deepEqual(fw.pos[0], [Z.x0, Z.y0 - 150]);
+    // a round zone of all against all
+    const B = G.buildArmies(ffa(5, 'qin'), 0)[1], R = B.zone;
+    const p5 = [[0, 0], [R.cx, R.cy], [R.cx + 3 * R.r, R.cy], [R.cx, R.cy - 2 * R.r]];
+    const vc = G.validateSpec(B, { faction: 'qin', f: 'custom', c: { [ROSTER.qin[0].type]: 3 }, pos: p5 });
+    assert.equal(vc.f, 'custom');
+    for (const [x, y] of vc.pos) assert.ok(Math.hypot(x - R.cx, y - R.cy) <= R.r + 1, 'inside the circle');
+    assert.deepEqual(vc.pos[1], [R.cx, R.cy]);
+    assert.deepEqual(vc.pos[2], [Math.round(R.cx + R.r), R.cy]);
+  });
+  check('packSpec/specFrom round trip, through JSON, with stratagem and custom positions', () => {
+    for (const f of NATIONS) for (const L of [teams(2, 2, f), ffa(6, f)]) for (const B of G.buildArmies(L, 0)) {
+      const d = G.defaultSpec(B);
+      const back = G.specFrom(B, JSON.parse(JSON.stringify(G.packSpec(d))));
+      assert.deepEqual(back, d);
+      const list = G.unitList(f, d.c), Z = B.zone;
+      const pos = Array.from({ length: list.length + 1 }, (_, i) => G.fitZone(Z, Math.round(Z.x0 + (i + 1) * 7), Math.round((Z.y0 + Z.y1) / 2)));
+      const s = G.validateSpec(B, { ...d, f: 'custom', pos, st: { k: 'vet', u: list.length - 1 } });
+      assert.equal(s.f, 'custom');
+      assert.deepEqual(G.specFrom(B, JSON.parse(JSON.stringify(G.packSpec(s)))), s);
+    }
+  });
+  check('specFrom: missing, rubbish or another nation\'s spec gives the default', () => {
+    const B = G.buildArmies(teams(2, 2, 'sparta'), 0)[1];
+    assert.deepEqual(G.specFrom(B, null), G.defaultSpec(B));
+    assert.deepEqual(G.specFrom(B, 'x'), G.defaultSpec(B));
+    assert.deepEqual(G.specFrom(B, ['athens', 'line', [9, 9, 9]]), G.defaultSpec(B));
+    const s = G.specFrom(B, ['sparta', 'right', 'nope', 0, 0]);
+    assert.equal(s.f, 'right'); assert.equal(units('sparta', s.c), 0);
+  });
+  check('moveSpec: custom positions keep their place in the army\'s own frame on another start', () => {
+    const L0 = teams(2, 2, 'macedon'), L1 = teams(2, 2, 'macedon'); L1.sw = 1;
+    const A0 = G.buildArmies(L0, 0), A1 = G.buildArmies(L1, 0);
+    const own = (A, [x, y]) => [(x - A.ox) * A.rgt[0] + (y - A.oy) * A.rgt[1], (x - A.ox) * A.fwd[0] + (y - A.oy) * A.fwd[1]];
+    for (let i = 0; i < 4; i++) {
+      const Z = A0[i].zone, pos = [[Z.x0 + 20, Z.y0 + 30], [Z.x1 - 40, Z.y1 - 5], [A0[i].ox, A0[i].oy]];
+      const s = { faction: 'macedon', f: 'custom', c: { phalanx: 2 }, pos };
+      const m = G.moveSpec(s, A0[i], A1[i]);
+      assert.notEqual(m, s); assert.equal(m.c, s.c);
+      m.pos.forEach((p, k) => assert.deepEqual(own(A1[i], p), own(A0[i], pos[k])));
+      assert.deepEqual(G.moveSpec(m, A1[i], A0[i]).pos, pos, 'and back again');
+    }
+    const plain = { faction: 'macedon', f: 'line', c: {} };
+    assert.equal(G.moveSpec(plain, A0[0], A1[0]), plain, 'no positions: the same spec');
+  });
+  set('KIND', 'classic');
+});
+
+// ---------------------------------------------------------------- field and flood
+group('field', () => {
+  check('setMap: the standard field, Classic maps only', () => {
+    G.setField('river', 8);
+    G.setMap('river');
+    assert.deepEqual([G.FS, W(), H(), G.mapId], [1, 3200, 2000, 'river']); assert.equal(G.MAP, MAPS.river);
+    G.setMap('crossroads'); assert.equal(G.mapId, 'plain'); assert.equal(G.MAP, MAPS.plain);
+    G.setMap('moon'); assert.equal(G.MAP, MAPS.plain);
+  });
+  check('setField: up to four armies the standard field, five to eight 1.5 times larger, every feature scaled', () => {
+    for (const n of [2, 3, 4]) { G.setField('river', n); assert.deepEqual([G.FS, W(), H()], [1, 3200, 2000]); assert.equal(G.MAP, MAPS.river); }
+    for (const n of [5, 6, 7, 8]) {
+      G.setField('river', n);
+      assert.deepEqual([G.FS, W(), H()], [1.5, 4800, 3000]);
+      const R = G.MAP.river, R0 = MAPS.river.river;
+      assert.equal(R.w, R0.w * 1.5); assert.equal(R.fordR, R0.fordR * 1.5);
+      assert.deepEqual(R.fords, R0.fords.map(x => x * 1.5));
+      assert.deepEqual(R.pts, R0.pts.map(([x, y]) => [x * 1.5, y * 1.5]));
+      assert.deepEqual(G.MAP.hills, MAPS.river.hills.map(h => ({ ...h, x: h.x * 1.5, y: h.y * 1.5, rx: h.rx * 1.5, ry: h.ry * 1.5 })));
+      assert.equal(MAPS.river.river.w, 84, 'the map itself is not changed');
+    }
+    G.setField('swamp', 6); assert.equal(G.mapId, 'plain');
+    for (const n of [3, 4, 5, 8]) {
+      G.setField('crossroads', n);
+      assert.equal(G.MAP.hills.length, n + 1); assert.equal(G.MAP.spots.length, n + 1);
+      assert.deepEqual(G.MAP.spots[0], [W() / 2, H() / 2, 2]);
+      assert.equal(G.MAP.hills[0].rx, 300 * G.FS);
+    }
+  });
+  check('heightAt: hill tops, open ground, capped at 1, scaled with the field', () => {
+    G.setMap('hills');
+    close(G.heightAt(1600, 1000), 0.9); assert.equal(G.heightAt(0, 0), 0); assert.equal(G.heightAt(1600, 20), 0);
+    close(G.heightAt(880, 1260), 0.6); close(G.heightAt(3200 - 880, 2000 - 1260), 0.6, 1e-9);
+    const half = G.heightAt(1600 + 330 * Math.SQRT1_2, 1000);   // d = 0.5: 0.9 * 0.5^2
+    close(half, 0.225);
+    G.setField('hills', 6); close(G.heightAt(2400, 1500), 0.9); close(G.heightAt(880 * 1.5, 1260 * 1.5), 0.6);
+    G.setMap('plain');
+    for (let x = 0; x <= 3200; x += 160) for (let y = 0; y <= 2000; y += 100) { const h = G.heightAt(x, y); assert.ok(h >= 0 && h <= 1); }
+  });
+  check('waterAt and riverY: dry ground, river, the fords', () => {
+    G.setMap('plain'); assert.equal(G.waterAt(1600, 1000), 0);
+    G.setMap('river');
+    assert.equal(G.riverY(1600), 1000); assert.equal(G.riverY(1000), 1060); assert.equal(G.riverY(750), 1010);
+    assert.equal(G.waterAt(1200, G.riverY(1200)), 1);
+    assert.equal(G.waterAt(1600, 1000), 2); assert.equal(G.waterAt(820 + 79, G.riverY(899)), 2); assert.equal(G.waterAt(820 + 81, G.riverY(901)), 1);
+    assert.equal(G.waterAt(1200, G.riverY(1200) + 41), 1); assert.equal(G.waterAt(1200, G.riverY(1200) + 43), 0);
+    assert.equal(G.waterAt(1200, 300), 0);
+    G.setField('river', 6); assert.equal(G.waterAt(2400, 1500), 2); assert.equal(G.waterAt(1800, G.riverY(1800)), 1);
+  });
+  check('terrainSpeed: river, ford, uphill, flood water', () => {
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }); set('time', 0);
+    G.setMap('river');
+    assert.equal(G.terrainSpeed(1600, 400, 0, 1), 1);
+    assert.equal(G.terrainSpeed(1200, G.riverY(1200), 0, 1), 0.35);
+    assert.equal(G.terrainSpeed(1600, 1000, 0, 1), 0.8);
+    G.setMap('hills');
+    const up = G.terrainSpeed(1600 - 250, 1000, 1, 0), down = G.terrainSpeed(1600 + 100, 1000, 1, 0);
+    assert.ok(up < 1 && up >= 0.6, 'uphill slower, at least 0.6: ' + up); assert.equal(down, 1, 'downhill not slowed');
+    close(up, Math.max(0.6, 1 - (G.heightAt(1380, 1000) - G.heightAt(1350, 1000)) * 2.5));
+    G.setMap('plain');
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 3 }); set('time', 480);
+    assert.equal(G.terrainSpeed(50, 1000, 0, 1), 0.55, 'flood water');
+    assert.equal(G.terrainSpeed(1600, 1000, 0, 1), 1, 'the dry centre');
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }); set('time', 0);
+  });
+  check('rangeOf: longer from high ground', () => {
+    G.setMap('hills');
+    assert.equal(G.rangeOf({ t: { range: 200 }, x: 100, y: 100 }), 200);
+    close(G.rangeOf({ t: { range: 200 }, x: 1600, y: 1000 }), 200 * 1.27);
+    assert.equal(G.rangeOf({ t: { range: 0 }, x: 1600, y: 1000 }), 0);
+    G.setMap('plain');
+  });
+  check('flood: dryR at start, middle and end for every speed; off means no water', () => {
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 });
+    assert.equal(G.dryR(0), 9); assert.equal(G.dryR(1e6), 9);
+    set('time', 1e6); assert.equal(G.wetAt(0, 0), false);
+    assert.deepEqual(FLOODS.slice(1).map(f => [f.a, f.b]), [[180, 960], [120, 720], [60, 480]]);
+    for (const fl of [1, 2, 3]) {
+      set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl });
+      const { a, b } = FLOODS[fl];
+      assert.equal(G.dryR(0), 1.5); assert.equal(G.dryR(a), 1.5);
+      assert.equal(G.dryR(b), G.FLOOD_MIN); assert.equal(G.dryR(b + 1000), 0.3);
+      close(G.dryR((a + b) / 2), 1.42 - 1.12 * (1 - Math.pow(0.5, 1.5)));
+      close(G.dryR(a + 1e-9), 1.42, 1e-6);
+      let last = 2;
+      for (let t = a; t <= b; t += (b - a) / 50) { const r = G.dryR(t); assert.ok(r <= last + 1e-12); last = r; }
+    }
+  });
+  check('flood: wetAt and floodD on the standard and the large field', () => {
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 2 });
+    for (const n of [2, 6]) {
+      G.setField('plain', n);
+      const cx = W() / 2, cy = H() / 2;
+      assert.equal(G.floodD(cx, cy), 0); close(G.floodD(W(), cy), 1); close(G.floodD(0, 0), Math.SQRT2);
+      set('time', 0); assert.equal(G.wetAt(0, 0), false, 'corners dry before the water starts');
+      set('time', 720);
+      assert.equal(G.wetAt(cx, cy), false); assert.equal(G.wetAt(0, 0), true);
+      assert.equal(G.wetAt(cx + 0.29 * cx, cy), false); assert.equal(G.wetAt(cx + 0.31 * cx, cy), true);
+      assert.equal(G.wetAt(cx, cy - 0.31 * cy), true);
+    }
+    set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }); set('time', 0); G.setMap('plain');
+  });
+  check('flood: dryPoint pulls a point straight in to the dry radius', () => {
+    for (const n of [2, 8]) {
+      G.setField('plain', n);
+      const cx = W() / 2, cy = H() / 2;
+      assert.deepEqual(G.dryPoint(cx + 10, cy - 20, 0.5), [cx + 10, cy - 20], 'already dry: unchanged');
+      for (const [x, y, k] of [[0, 0, 0.5], [W(), cy, 0.3], [cx + 5, 0, 1], [W() * 0.9, H() * 0.2, 0.75]]) {
+        const [px, py] = G.dryPoint(x, y, k);
+        close(G.floodD(px, py), k, 1e-9);
+        close((px - cx) * (y - cy), (py - cy) * (x - cx), 1e-6);   // on the same ray from the centre
+        assert.ok(Math.sign(px - cx) === Math.sign(x - cx) || px === cx);
+      }
+    }
+    G.setMap('plain');
+  });
+});
+
+// ---------------------------------------------------------------- names and texts
+group('names', () => {
+  check('cleanNick: letters, digits, space and _.\'- only, 16 at most', () => {
+    assert.equal(G.cleanNick("O'Neil-Smith_2.0"), "O'Neil-Smith_2.0");
+    assert.equal(G.cleanNick('<b>Al</b>'), 'bAlb');
+    assert.equal(G.cleanNick('  Ana   Maria\t\n'), 'Ana Maria');
+    assert.equal(G.cleanNick('Ζήνων ο Κιτιεύς'), 'Ζήνων ο Κιτιεύς');
+    assert.equal(G.cleanNick('Kim 🙂 Lee!'), 'Kim Lee');
+    assert.equal(G.cleanNick('abcdefghijklmnopqrstuvwxyz'), 'abcdefghijklmnop');
+    assert.equal(G.cleanNick('a'.repeat(15) + '  b'), 'a'.repeat(15) + ' ');
+    assert.equal(G.cleanNick('a;b,c"d`e$f'), 'abcdef');
+    for (const v of [null, undefined, 42, {}, ['x']]) assert.equal(G.cleanNick(v), '');
+    assert.equal(G.cleanNick('   '), '');
+  });
+  check('armyAdj: numbered only when the new modes field several armies of one nation', () => {
+    const mk = facs => facs.map((faction, id) => ({ id, faction }));
+    set('KIND', 'classic'); let A = mk(['macedon', 'macedon']); set('ARMIES', A);
+    assert.deepEqual(A.map(G.armyAdj), ['Macedonian', 'Macedonian']);
+    set('KIND', 'team'); A = mk(['macedon', 'persia', 'macedon', 'athens', 'macedon']); set('ARMIES', A);
+    assert.deepEqual(A.map(G.armyAdj), ['Macedonian 1', 'Persian', 'Macedonian 2', 'Athenian', 'Macedonian 3']);
+    for (const f of NATIONS) { set('ARMIES', mk([f])); assert.equal(G.armyAdj(G.ARMIES[0]), FACTIONS[f].adj); }
+    set('KIND', 'classic'); set('ARMIES', []);
+  });
+  check('pl: singular and plural', () => {
+    assert.equal(G.pl(1, 'point'), '1 point');
+    assert.equal(G.pl(2, 'point'), '2 points');
+    assert.equal(G.pl(0, 'unit'), '0 units');
+    assert.equal(G.pl(1, 'man', 'men'), '1 man');
+    assert.equal(G.pl(3, 'man', 'men'), '3 men');
+    assert.equal(G.pl(1500, 'man', 'men'), (1500).toLocaleString() + ' men');
+    assert.equal(G.pl('1', 'army', 'armies'), '1 armies', 'the count must be a number to read as one');
+  });
+});
+
+// ---------------------------------------------------------------- lineups
+group('lineups', () => {
+  set('prefFaction', 'macedon'); set('prefFoe', 'persia'); set('prefMap', 'river'); set('level', 'major');
+  const on = L => L.sl.map((x, i) => x.k !== 'x' ? i : -1).filter(i => i >= 0);
+  check('defaultLineup: team, bots and all against all', () => {
+    let L = G.defaultLineup('team');
+    assert.equal(L.kind, 'team'); assert.equal(L.map, 'river'); assert.equal(L.sw, 0); assert.equal(L.sl.length, 8);
+    assert.deepEqual(on(L), [0, 1, 4, 5]);
+    assert.deepEqual(L.sl.map(x => x.k), ['h', 'a', 'x', 'x', 'a', 'a', 'x', 'x']);
+    assert.deepEqual(L.sl.map(x => x.team), [0, 0, 0, 0, 1, 1, 1, 1]);
+    assert.deepEqual([0, 1, 4, 5].map(i => L.sl[i].fac), ['macedon', 'macedon', 'persia', 'persia']);
+    L = G.defaultLineup('bots');
+    assert.deepEqual(on(L), [0, 4]); assert.equal(L.sl[4].fac, 'persia'); assert.equal(L.sl[4].k, 'a');
+    L = G.defaultLineup('ffa');
+    assert.equal(L.map, 'crossroads'); assert.deepEqual(on(L), [0, 1, 2, 3]);
+    assert.deepEqual(L.sl.map(x => x.team), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert.ok([1, 2, 3].every(i => L.sl[i].fac !== 'macedon'));
+    assert.equal(new Set([0, 1, 2, 3].map(i => L.sl[i].fac)).size, 4);
+    assert.equal(G.lobbyProblem(L), '');
+  });
+  check('setLobbySize: every size of every kind, the host keeps its place', () => {
+    for (const n of [2, 3, 4, 3, 2]) {
+      set('LINEUP', G.defaultLineup('team')); G.setLobbySize(n);
+      const L = G.LINEUP, want = [...Array(n).keys(), ...Array.from({ length: n }, (_, i) => 4 + i)];
+      assert.deepEqual(on(L), want); assert.equal(L.sl[0].k, 'h');
+      for (const i of want.slice(1)) assert.equal(L.sl[i].k, 'a', 'filled by the computer offline');
+      assert.equal(G.lobbySize(L), n); assert.equal(G.lobbyProblem(L), '');
+    }
+    for (const n of [1, 2, 3, 4]) {
+      set('LINEUP', G.defaultLineup('bots')); G.setLobbySize(n);
+      const L = G.LINEUP;
+      assert.deepEqual(on(L), [...Array(n).keys(), ...Array.from({ length: n }, (_, i) => 4 + i)]);
+      for (let i = 4; i < 4 + n; i++) assert.deepEqual([L.sl[i].k, L.sl[i].team, L.sl[i].fac], ['a', 1, 'persia']);
+      assert.equal(G.lobbySize(L), n);
+    }
+    for (const n of [3, 4, 5, 6, 7, 8, 3]) {
+      set('LINEUP', G.defaultLineup('ffa')); G.setLobbySize(n);
+      assert.deepEqual(on(G.LINEUP), [...Array(n).keys()]); assert.equal(G.lobbySize(G.LINEUP), n); assert.equal(G.lobbyProblem(G.LINEUP), '');
+    }
+    // the host's place is never closed, even when it lies outside the new size
+    set('LINEUP', G.defaultLineup('ffa')); G.LINEUP.sl[0].k = 'a'; G.LINEUP.sl[5].k = 'h'; G.setLobbySize(3);
+    assert.deepEqual(on(G.LINEUP), [0, 1, 2, 5]);
+  });
+  check('syncBots: friends share the host\'s nation, one computer army each, same nation and level', () => {
+    set('LINEUP', G.defaultLineup('bots'));
+    const L = G.LINEUP;
+    L.sl[0].fac = 'rome'; L.sl[1].k = 'p'; L.sl[1].fac = 'qin'; L.sl[2].k = 'a';
+    L.sl[4].fac = 'india'; L.sl[4].lvl = 'general'; L.sl[7].k = 'a'; L.sl[7].fac = 'athens';
+    G.syncBots();
+    assert.deepEqual(L.sl.slice(0, 4).map(x => x.fac), ['rome', 'rome', 'rome', 'rome']);
+    assert.deepEqual(L.sl.slice(4, 7).map(x => [x.k, x.fac, x.lvl, x.team, x.peer]), Array(3).fill(['a', 'india', 'general', 1, 0]));
+    assert.deepEqual([L.sl[7].k, L.sl[7].team, L.sl[7].peer], ['x', 1, 0], 'a fourth computer army for three players is closed');
+    // no computer army yet: the menu's foe and level
+    set('LINEUP', G.defaultLineup('bots')); G.LINEUP.sl[4].k = 'x'; set('level', 'captain'); G.syncBots();
+    assert.deepEqual([G.LINEUP.sl[4].k, G.LINEUP.sl[4].fac, G.LINEUP.sl[4].lvl], ['a', 'persia', 'captain']);
+    set('level', 'major');
+  });
+  check('lobbyProblem: open places, too few armies, a missing team', () => {
+    let L = G.defaultLineup('team'); L.sl[1].k = 'o';
+    assert.equal(G.lobbyProblem(L), 'Every open place needs a friend, or give it to the computer.');
+    L = G.defaultLineup('team'); L.sl[4].k = 'x'; L.sl[5].k = 'x';
+    assert.equal(G.lobbyProblem(L), 'Each team needs at least one army.');
+    L = G.defaultLineup('team'); L.sl[0].team = 1; L.sl[1].team = 1;
+    assert.equal(G.lobbyProblem(L), 'Each team needs at least one army.');
+    L = G.defaultLineup('ffa'); L.sl[2].k = 'x'; L.sl[3].k = 'x';
+    assert.equal(G.lobbyProblem(L), 'All against all needs at least three armies.');
+    L.sl[2].k = 'p'; assert.equal(G.lobbyProblem(L), '');
+    assert.equal(G.lobbyProblem(G.defaultLineup('bots')), '');
+  });
+  check('packSlots/cleanSlots round trip, and rubbish cleaned', () => {
+    const sl = [
+      { k: 'h', team: 0, fac: 'rome', lvl: 'major', hc: 100, peer: 'p0123456789ab', nm: 'Host' },
+      { k: 'p', team: 0, fac: 'qin', lvl: 'major', hc: 90, peer: 'pfedcba987654', nm: "Zoë O'Hara" },
+      { k: 'o', team: 0, fac: 'athens', lvl: 'captain', hc: 100, peer: 0, nm: '' },
+      { k: 'x', team: 0, fac: 'macedon', lvl: 'major', hc: 100, peer: 0, nm: '' },
+      { k: 'a', team: 1, fac: 'vikings', lvl: 'general', hc: 80, peer: 0, nm: '' },
+      { k: 'a', team: 1, fac: 'india', lvl: 'captain', hc: 100, peer: 0, nm: '' },
+      { k: 'x', team: 1, fac: 'sparta', lvl: 'major', hc: 100, peer: 0, nm: '' },
+      { k: 'a', team: 7, fac: 'persia', lvl: 'major', hc: 100, peer: 0, nm: '' },
+    ];
+    assert.deepEqual(G.cleanSlots(JSON.parse(JSON.stringify(G.packSlots(sl)))), sl);
+    // a computer's name is not sent
+    const named = sl.map(x => ({ ...x, nm: 'Someone' }));
+    assert.deepEqual(G.cleanSlots(G.packSlots(named)).map(x => x.nm), ['Someone', 'Someone', '', '', '', '', '', '']);
+    const junk = G.cleanSlots([['q', 99, 'mars', 'god', 55, 'p'.repeat(150), '<x>'], 'no', ['hp', -4, 'rome', 'major', '80', 7, 'Ann!']]);
+    assert.equal(junk.length, 8);
+    assert.deepEqual(junk[0], { k: 'x', team: 7, fac: 'macedon', lvl: 'major', hc: 100, peer: 'p'.repeat(100), nm: 'x' });
+    assert.deepEqual(junk[1], { k: 'x', team: 0, fac: 'macedon', lvl: 'major', hc: 100, peer: 0, nm: '' });
+    assert.deepEqual(junk[2], { k: 'x', team: 0, fac: 'rome', lvl: 'major', hc: 80, peer: 0, nm: 'Ann' });
+    assert.deepEqual(G.cleanSlots(null).map(x => x.k), Array(8).fill('x'));
+  });
+});
+
+const s = ((Date.now() - t0) / 1000).toFixed(1);
+console.log('Unit tests of the game\'s pure helpers (tests/unit-game.mjs)');
+for (const [name, p, f] of groups) console.log(`  ${f ? 'FAILED' : 'passed'}  ${name.padEnd(9)} ${p} checks passed${f ? ', ' + f + ' failed' : ''}`);
+console.log(`${failed ? 'FAILED' : 'All passed'}: ${passed} checks passed, ${failed} failed, ${s} s`);
+process.exit(failed ? 1 : 0);
