@@ -47,6 +47,10 @@ T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.
 
 ## T1 The battle itself (Node, no browser): `npm test`
 
+### T1.6 The battle report's length on a friend's page (issue 38), 13 Dec 2026: `node tests/t1.mjs 1.6`
+
+A host and a friend in Node (1 v 1 team battle), the host's battle made to end at 49.99 s. Before the fix (game of `main`): FAIL, host's report 0:49, friend's 0:50 (the end time went in tenths, 500). After (end time in milliseconds, the host's own last sample rounded the same way): PASS, both 0:49, last sample 49.99 s on both pages, report text the same; host's largest presence 2,114 bytes. With the fix: T1.1 6 of 6 identical, T1.4 largest presence 3,874 bytes, T1.5 0 differences, build-check passed; `online.mjs team4` T4.6 passed (report identical on 4 pages); T4.2 and T4.3 failed in the same run and also on plain `main` in the same shared, busy cloud machine (main: T4.2 3.3 times top speed, T4.3 340 ms for 95 in 100), so they are load, not this change.
+
 ### Run of 2 Dec 2026, game at commit e7d50e1 plus the `__stats` code (step 1.3): all passed, 253 s
 
 | | Test | Result | Target |
