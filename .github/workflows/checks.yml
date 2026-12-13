@@ -1,5 +1,6 @@
 # Standing checks on every push and pull request (issue #1):
-# the site still builds with its content policy (build-check), and
+# the site still builds with its content policy (build-check), the build's refusals,
+# hashes, version and test cut (unit-build, issue #8), and
 # Classic battles are identical to classic.html (T1.1). Nothing is deployed.
 name: Checks
 
@@ -48,6 +49,9 @@ jobs:
 
       - name: Build check
         run: node tests/build-check.mjs
+
+      - name: Build tests (refusals, script hashes, version, TT3)
+        run: node tests/unit-build.mjs
 
       - name: T1.1 Classic matches classic.html
         run: node tests/t1.mjs 1.1
