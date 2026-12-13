@@ -15,6 +15,10 @@ GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm 
 
 The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
 
+## Build tests (issue 8): `node tests/unit-build.mjs`, 13 Dec 2026
+
+Linux cloud session (Node 22.23). 53 of 53 checks passed in under a second: 23 refusals of altered copies of the game file written to a temporary folder (doctype, doctype in capitals, `<html>` with and without attributes, `<head>`, `<HEAD>`, `<body>` with and without attributes, a second `<script>` at the end, a second `<script src>` before the game, `<SCRIPT>` in capitals, each test word `mock`, `srcdoc`, `harness`, `__test`, `_mp-test` and two in other cases, a test word in the page HTML, no `</style>`, an unexpected tag before the style, no title, no description, the script before the style), each with the right message and no output written; an unaltered copy accepted; normal and `--test` builds into temporary folders: four inline scripts, each one's sha256 after CRLF to LF in `script-src` in page order and nothing else there, the CRLF game script not allowed by its raw hash, an LF copy giving the same policy; the normal stand-in is `room-shim.js` minus its 3 `/*TT3*/` blocks, the `--test` one keeps them byte for byte and is the only difference; `window.__BUILD` in a throwaway git repository with a copy of the build: `0.1.0+<commit>` clean, `-changed` after a change to the game file, `wrapper/head.js`, `wrapper/wrapper.css`, a new wrapper file and `room-shim.js`, no `-changed` for an unrelated file, `0.1.0` alone without git. Two deliberate breaks were caught (hash taken on raw bytes: 4 checks failed; TT3 not cut: the build refused). Coverage of `site/build.mjs` from this test alone: 114 of 117 lines (97.4%); the three left are the command-line lines at the end (they run in the copies, which coverage does not count). `npm run coverage -- --quick`: build 97.4% (114 / 117, 4 Node reports); build-check passed, T1.1 6/6.
+
 ## T8 The real site
 
 ### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
@@ -68,6 +72,26 @@ Suites inside the runs: build-check, T1.1/T1.4/T1.5 and the short T2 checks pass
 Ten largest gaps in the game script (run 2; run 1 had `render` at 52): `render` 49 of 236 lines, `drawFigure` 39 of 113, `drawObjectives` 34 of 36, `giveOrder` 32 of 32 (never ran), `onPeersN` 27 of 66, `updateObjectives` 25 of 25 (never ran), `updateSight` 23 of 23 (never ran), `makeObjectives` 19 of 19 (never ran), `drawFlood` 16 of 16 (never ran), `updateFog` 16 of 28.
 
 The full form (`npm run coverage`) was not run here: it takes over 30 minutes and the cores were shared.
+
+## Unit tests of the game's pure helpers: `npm run test:unit` (issue 4), 13 Dec 2026, branch issue-4-pure-helpers on 03997e3
+
+`tests/unit-game.mjs` loads the game's script through `lib/load.mjs` and checks exact results: 44 checks in six groups (rules 6, armies 9, specs 12, field 9, names 3, lineups 5), each with many assertions (for example every one of the 1,728 rule combinations packed and cleaned back, every nation at 1 v 1 to 4 v 4 and all against all of 3 to 8). All pass in 0.6-0.9 s (Linux cloud session, Node 22). Game file unchanged.
+
+Deliberate faults, tried locally and not committed: `validateSpec` without its budget trim turns 2 checks red (over budget, over cap); `validateSpec` without the unit cap turns 1 red ("sparta 4: 19 !== 17").
+
+Coverage, quick form, same machine and session (4 shared cores, other builders running), before and after adding the unit suite:
+
+| Part | Before | After |
+|---|---|---|
+| Game script (3,991 lines with code) | 3,179 (79.7%) | 3,216 (80.6%) |
+| Relay | 0 (0.0%) | 0 (0.0%) |
+| Stand-in | 162 (96.4%) | 162 (96.4%) |
+| Build | 114 (97.4%) | 114 (97.4%) |
+| Overall (4,412) | 3,455 (78.3%) | 3,492 (79.1%) |
+
+The functions the issue lists (36 counted, 246 lines with code) are covered in full after (203 of 246 before: `moveSpec`, `dryR`, `dryPoint`, `setLobbySize`, `syncBots`, `fitZone` never ran, and the custom-position and stratagem branches of `validateSpec`). Timing checks failed in the browser suites of these runs, as in the baseline: the online duel's T4.3 (before) and T4.2 (after, 3.4 times top speed once in 2,035 frames), and T6.3 camera speed (after: 588 / 684 / 695).
+
+Finding (not changed here, out of scope): with eight armies of the Macedonians, or eight of the Vikings, `assignPals` finds no spare tint left for the eighth (each of the eight tints clashes with the nation's colours or an earlier army's; for the Macedonians the teal and the light blue are too close to their blue), falls back to `TINTS[0]` (teal) and the eighth army clashes with the first. The test states this exact behaviour, so a fix will show up there.
 
 ### Relay and stand-in unit tests (issue 7), 13 Dec 2026, branch issue-7-relay-unit-tests on 03997e3
 
