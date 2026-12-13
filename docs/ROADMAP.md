@@ -91,6 +91,10 @@ Goal: more people can play. All optional; most need the owner's yes.
 
 Type (`type: feature`, `test`, `bug`, `balance`, `docs`, `chore`), area (`area: game`, `ai`, `online`, `relay`, `site`, `ui`, `tests`, `ci`), priority (`high`, `medium`, `low`), size (`S`, `M`, `L`), and state: `agent-ready` (an agent can start once the issues under "Depends on" are closed), `needs-owner` (the owner must act or decide), `blocked`.
 
+## Sprints
+
+A scheduled task runs a sprint every 3 hours: it takes up to six ready issues, builds each with a subagent, has each pull request tested and reviewed by another, merges what passes, and leaves notes as issue comments. The rules are in [agents/SPRINT.md](agents/SPRINT.md); each sprint's summary is a comment on the Sprint log issue (label `sprint-log`).
+
 ## Keeping this file true
 
 When an issue closes, tick it here and in its plan. When a new issue is opened, add its line to a milestone. If the order changes, say why.
