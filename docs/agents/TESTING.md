@@ -9,7 +9,7 @@ All commands run in `site/` after `npm ci`.
 | When | Command | Time | What it proves |
 |---|---|---|---|
 | After every change to `gaugamela-poc/index.html` | `node tests/t1.mjs 1.1` | about 10 s | Classic battles are identical to `classic.html` (seeded, six battles) |
-| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4 1.6` | about 15 s | Friends' pages still follow the host, and their battle report ends when the host's does (T1.6) |
+| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4 1.6 1.7` | about 15 s | Friends' pages still follow the host, and their battle report and end screen end when the host's does (T1.6, T1.7) |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
 | After any change to `site/build.mjs`, `site/wrapper/` or `site/room-shim.js` | `node tests/unit-build.mjs` | about a second | The build refuses every forbidden tag, a second script and each test word (altered copies in a temporary folder); script hashes after CRLF to LF; `window.__BUILD` with `-changed`; the `/*TT3*/` cut (issue 8) |
 | After any change to the game file | `npm run test:unit` (`tests/unit-game.mjs`) | under a second | The pure helpers (rules, army building, specs, field, flood, names, lineups) give their exact results |

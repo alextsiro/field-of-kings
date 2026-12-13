@@ -2198,8 +2198,11 @@ function showEnd(win, title, sub) {
   document.getElementById('endSub').textContent = sub || s;
   const teamsL = [...new Set(ARMIES.map(A => A.team))];
   const tLabel = tm => N && KIND !== 'ffa' ? teamName(tm) : armyAdj(ARMIES.find(A => A.team === tm));
+  // the battle's end time as the report keeps it (the host's to the millisecond on every page), not this page's clock,
+  // which runs on after the end and on a friend's page comes in tenths of a second (issue 44)
+  const endT = histFinal && hist.t.length ? hist.t[hist.t.length - 1] : time;
   document.getElementById('endStats').textContent =
-    `Battle time ${fmtTime(time)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
+    `Battle time ${fmtTime(endT)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
     (!N && mode === 'solo' ? ` · Computer: ${LEVELS[level].name}` : '');
   sampleHist(true); histFinal = true; renderReport(); reportT = 1;
   document.getElementById('end').classList.remove('hidden');
