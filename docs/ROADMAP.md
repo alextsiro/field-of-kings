@@ -1,0 +1,100 @@
+# Field of Kings: roadmap
+
+Written 13 Dec 2026. The work still open after the multiplayer build, the improvements review and the website, sorted into five milestones. Each line is an issue at https://github.com/alextsiro/field-of-kings/issues; the issue holds the requirements, the acceptance criteria and the tests.
+
+Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/GUIDELINES.md), [INSTRUCTIONS.md](agents/INSTRUCTIONS.md), [TESTING.md](agents/TESTING.md). New issues use the template in `.github/ISSUE_TEMPLATE/agent-task.md`.
+
+## Where the project stands
+
+Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, a measured test coverage, play tests with real people, and Parts C and D of the improvements plan.
+
+## Order
+
+M1 comes first: it gives every later change a safety net. M2 runs beside it, because it mostly waits for the owner and friends. M3 and M4 can run in either order or side by side (M3 is online play, M4 the computer and balance). M5 is "only if wanted".
+
+```
+M1 tests and coverage ──┬──> M3 online play that forgives ──┐
+                        └──> M4 smarter computer, balance ──┼──> M5 wider reach
+M2 ready for real players (owner) ──────────────────────────┘
+```
+
+## M1 Test foundation and 70% coverage
+
+Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage has not been measured yet; #3 gives the first figure.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 1 | Run the standing checks automatically on every push and pull request | S | |
+| 2 | Make the browser test suites run on Linux and in CI (first Firefox run) | M | 1 |
+| 3 | Build the coverage report and measure the baseline | M | |
+| 4 | Unit tests for the game's pure helpers | M | 3 |
+| 5 | Seeded battle scenarios for every mode and every extra | M | 3 |
+| 6 | Browser tests for the menu, muster, deploy, orders and end screen | M | 2, 3 |
+| 7 | Unit tests for the relay and the stand-in | M | 3 |
+| 8 | Tests for the site build | S | 3 |
+| 9 | Reach 70% coverage and enforce it on every pull request | M | 3 to 8 |
+| 10 | Bring the plans up to date with what is built | S | |
+
+Start with 1, 3 and 10 (no dependencies). Then 2, 4, 5, 7, 8 can run side by side. 9 closes the milestone.
+
+## M2 Ready for real players
+
+Goal: everything that must be true before the link is given out widely. Each needs the owner.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 11 | Play tests with real people on the live site (T8.2 to T8.4) | M | |
+| 13 | Check the name "Field of Kings" (O10) | S | |
+| 14 | Bring the shared artifact page up to date | S | |
+| 12 | Find out how many people the shared page's room allows | S | 14 |
+| 15 | Decide the number of units per player in seven- and eight-army battles | S | 11 |
+
+## M3 Online play that forgives
+
+Goal: a dropped connection, a needed break or a late friend no longer spoils a game (improvements plan, Part D).
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 16 | Pause in online battles (D4) | M | |
+| 17 | Take back your army after a drop or a refresh (D2) | L | |
+| 18 | Watch a battle without playing (D10) | M | 17 |
+
+## M4 A smarter computer and fair nations
+
+Goal: computer armies that surprise and cooperate, battles that always end, and the balance cases still unmeasured.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 19 | Put the balance tools into the repository | M | |
+| 20 | No sitting back when objectives are off (D5): owner chooses flood or clock | M | 5 |
+| 21 | Computer armies with varied formations and stratagems (D6) | M | 5, 19 |
+| 22 | Computer allies that answer pings (D7) | M | 5 |
+| 23 | All against all: the computer turns on the leader (D8) | M | 5, 19 |
+| 24 | Measure the balance cases never measured with the final values | L | 19 |
+| 25 | Measure and tune balance with fog of war on | M | 19 |
+
+Do 24 after 21 and 23 where possible: both change how the computer plays, which moves the numbers.
+
+## M5 Wider reach
+
+Goal: more people can play. All optional; most need the owner's yes.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 26 | Touch controls for tablets (D9) | L | 6 |
+| 27 | All against all: a view turned toward the centre for every player | M | owner |
+| 28 | Own domain for the site | S | 13 |
+| 29 | A list of open games anyone can join | L | 7, 11 |
+| 30 | Visitor counts without cookies, and install as an app | M | 11 |
+
+## Labels
+
+Type (`type: feature`, `test`, `bug`, `balance`, `docs`, `chore`), area (`area: game`, `ai`, `online`, `relay`, `site`, `ui`, `tests`, `ci`), priority (`high`, `medium`, `low`), size (`S`, `M`, `L`), and state: `agent-ready` (an agent can start once the issues under "Depends on" are closed), `needs-owner` (the owner must act or decide), `blocked`.
+
+## Sprints
+
+A scheduled task runs a sprint every 3 hours: it takes up to six ready issues, builds each with a subagent, has each pull request tested and reviewed by another, merges what passes, and leaves notes as issue comments. The rules are in [agents/SPRINT.md](agents/SPRINT.md); each sprint's summary is a comment on the Sprint log issue (label `sprint-log`).
+
+## Keeping this file true
+
+When an issue closes, tick it here and in its plan. When a new issue is opened, add its line to a milestone. If the order changes, say why.
