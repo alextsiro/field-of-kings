@@ -4440,7 +4440,7 @@ function checkLaunchN(peers) {
 }
 // host: start a battle (the first or a rematch); the start stays in presence until every friend has started it
 function launchN(armies, specs) {
-  net.state = 'playing'; net.ph = 'battle'; net.wantRe = false; net.parts = null; net.free = []; net.rejoin = null;
+  net.state = 'playing'; net.ph = 'battle'; net.wantRe = false; net.parts = null; net.free = []; net.rejoin = null; net.noTb = null;
   const sp = specs.map((x, i) => validateSpec(armies[i], x));
   net.startData = { n: net.round, a: sp.map(packSpec) }; net.startPending = LINEUP.sl.some(x => x.k === 'p');
   for (const p of (net.room ? net.room.peers() : [])) { const g = p.presence.g; if (g && g.v === 2 && g.code === net.code) { net.oSeen.set(p.peer, g.o); net.abSeen.set(p.peer, Number(g.ab) | 0); net.pzSeen.set(p.peer, Array.isArray(g.pz) ? Number(g.pz[1]) | 0 : 0); } }
@@ -4521,8 +4521,11 @@ function onPeersN(peers) {
       else toast('A friend has left: the computer takes their place.');
     }
     // D2: a friend who asks for a free place while the battle runs takes that army back (the first claim wins)
+    // a page whose claim lapsed is not seated again until its presence stops asking (net.noTb, this battle only)
+    if (net.noTb) for (const q of [...net.noTb]) { const p = peers.find(y => y.peer === q), g = p && p.presence.g; if (!g || !g.tb || g.code !== net.code) net.noTb.delete(q); }
     if (freeNow().length) for (const p of peers) {
       const g = p.presence.g;
+      if (net.noTb && net.noTb.has(p.peer)) continue;
       if (p.sameTab || !g || g.v !== 2 || g.role !== 'guest' || g.code !== net.code || !g.tb || LINEUP.sl.some(y => y.k === 'p' && y.peer === p.peer)) continue;
       const i = Number(g.slot) | 0, x = LINEUP.sl[i], A = ARMIES.find(a => a.slot === i);
       if (x && A && x.k === 'a' && net.free.includes(i)) { takeBack(p.peer, g, i, x, A); changed = true; }
@@ -4614,6 +4617,7 @@ function takeBack(peer, g, i, x, A) {
 // host: the returning page has not built the battle in 15 s: the computer takes the army again and the place is free again
 function rejoinLapse() {
   const i = net.rejoin.slot, x = LINEUP.sl[i], A = ARMIES.find(a => a.slot === i);
+  (net.noTb = net.noTb || new Set()).add(net.rejoin.peer);
   net.rejoin = null; net.parts = null;
   if (x && x.k === 'p') { x.k = 'a'; x.lvl = 'major'; x.peer = 0; x.nm = ''; }
   if (A && A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; if (!over) { net.free = net.free || []; if (!net.free.includes(i)) net.free.push(i); banner(`The friend could not take the ${armyAdj(A)} army back: the computer plays it.`); } }

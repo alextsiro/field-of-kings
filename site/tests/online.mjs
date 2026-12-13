@@ -486,6 +486,23 @@ async function takeback() {
   const hs = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return { owner: A && A.owner, free: net.free, fr: (net.gNow || {}).fr, open: (net.gNow || {}).open, over }; }, slot);
   check(S, toAi, `the friend's page closes: the computer plays the army and the place is free to take back (${toAi ? 'yes' : 'no'}; ${JSON.stringify(hs)})`);
   await sleep(4000);
+  // a page that claims the army but never builds the battle (its guestLaunchN stubbed by the test): after 15 s the computer
+  // plays the army again and the place is free, and the page is not seated again while it still asks
+  const stuck = await open(roomOf(link));
+  await stuck.fill('#nickIn', 'Stuck');
+  if (await waitFor(stuck, () => !!document.querySelector('#mp [data-tb]'), null, 10000)) {
+    await E(stuck, () => { guestLaunchN = () => {}; });
+    await stuck.click('#mp [data-tb]');
+    const seated = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'peer'; }, slot, 5000);
+    const t0s = Date.now(), freeAt = async () => E(host, s => { const A = ARMIES.find(a => a.slot === s); return { owner: A && A.owner, k: LINEUP.sl[s].k, fr: (net.gNow || {}).fr || [] }; }, slot);
+    await sleep(Math.max(0, 16000 - (Date.now() - t0s)));
+    const at16 = await freeAt();
+    await sleep(4000);
+    const at20 = await freeAt();
+    const ok = st => st.owner === 'ai' && st.k === 'a' && st.fr.includes(slot);
+    check(S, seated && ok(at16) && ok(at20), `a page that claims the army but never builds the battle: seated (${seated ? 'yes' : 'no'}), after 16 s ${JSON.stringify(at16)}, after 20 s ${JSON.stringify(at20)} (target: the computer plays it and the place is free)`);
+  } else check(S, false, 'the stuck page sees "Take back an army"');
+  await stuck.context().close(); pages.splice(pages.indexOf(stuck), 1);
   const back = await open(roomOf(link));
   await back.fill('#nickIn', 'Returner');   // a name of its own (open() numbers pages by count, and one has closed)
   const rival = await open(roomOf(link));
