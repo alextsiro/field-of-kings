@@ -20,7 +20,10 @@ const lengthOf = html => (/text-anchor="end">(\d+:\d\d)<\/text>/.exec(html) || [
 // points are left out, as the friend's 5-second samples fall on its own tenths of a second
 const plain = html => html.replace(/<[^>]*>/g, ' ').replace(/ \((you|your team)\)/g, '').replace(/\s+/g, ' ').trim();
 
-export async function runT16({ seed = 3838, endAt = 49.99, nation = 'macedon' } = {}) {
+// a 1 v 1 team battle between a host's page and a friend's that the host's page ends at endAt seconds; the pages run on
+// for three seconds after it, so the friend has the end and the last snapshots (T1.6 and T1.7 use it)
+// each(i, H, G), if given, runs after each of those 90 frames (T1.7 shows the end screens 1.5 s after each page's end)
+export async function endedBattle({ seed = 3838, endAt = 49.99, nation = 'macedon', each = null } = {}) {
   const hub = makeHub();
   const clock = { t: 0 };
   const page = async peer => {
@@ -58,10 +61,14 @@ export async function runT16({ seed = 3838, endAt = 49.99, nation = 'macedon' } 
   frame();
   const hostEnd = H('time'), over = H('over') && H('histFinal');
   // the pages run on for three seconds, so the friend hears of the end and gets the last snapshots
-  for (let i = 0; i < 90; i++) frame();
+  for (let i = 0; i < 90; i++) { frame(); if (each) each(i, H, G); }
   for (let i = 0; i < 4; i++) { H('sendSnap()'); hub.flush(); }
   G('step(1 / 30)');
+  return { H, G, hub, hostEnd, over };
+}
 
+export async function runT16(opts = {}) {
+  const { H, G, hub, hostEnd, over } = await endedBattle(opts);
   const hr = H(REPORT), gr = G(REPORT);
   const R = {
     hostEnd: +hostEnd.toFixed(4), over, friendOver: G('over'),
