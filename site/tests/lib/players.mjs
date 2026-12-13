@@ -18,7 +18,7 @@ export async function shimPage(siteUrl, hash = '') {
   };
   const history = { state: null, replaceState(s, t, u) { win.location.hash = u; } };
   // eslint-disable-next-line no-new-func
-  new Function('window', 'history', 'WebSocket', 'performance', 'crypto', 'TextEncoder', 'setTimeout', 'setInterval', 'clearInterval', 'URLSearchParams', SHIM)(
+  new Function('window', 'history', 'WebSocket', 'performance', 'crypto', 'TextEncoder', 'setTimeout', 'setInterval', 'clearInterval', 'URLSearchParams', SHIM + '\n//# sourceURL=site/room-shim.js')(
     win, history, WebSocket, performance, crypto, TextEncoder, setTimeout, setInterval, clearInterval, URLSearchParams);
   const room = await win.claude.use('room');
   return { room, win };

@@ -68,7 +68,9 @@ export function load(file = GAME, opts = {}) {
     matchMedia: () => ({ matches: false, addEventListener() {} }), getComputedStyle: () => stub(),
     ResizeObserver: function () { return { observe() {} }; }, alert() {}, confirm: () => false };
   if (opts.now) names.performance = { now: opts.now };
-  const fn = new Function(...Object.keys(names), code + '\n' + (opts.extra || '') + '\n;return s => eval(s);');
+  // the source name lets V8's coverage (npm run coverage) tell this script from others; it is added here, never in the game file
+  const name = path.relative(ROOT, file).split(path.sep).join('/');
+  const fn = new Function(...Object.keys(names), code + '\n' + (opts.extra || '') + '\n;return s => eval(s);\n//# sourceURL=' + name);
   const E = fn(...Object.values(names));
   E.window = win;
   return E;

@@ -45,6 +45,30 @@ https://field-of-kings.fieldofkings.workers.dev, run from this computer right af
 
 T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.4 (the day after: requests on Cloudflare's dashboard) need people and are still to do.
 
+## Coverage: `npm run coverage -- --quick` (issue 3)
+
+### Baseline, 13 Dec 2026, commit 0b99101 (main) plus the coverage report's test changes (game file unchanged)
+
+Run in a Linux cloud session (Intel Xeon, 4 cores shared with four other builders running browser tests, Node 22.23.5, Playwright 1.65.2 with its window-less Chromium 1243 linked in for the expected 1255), not on the owner's computer. Quick form, twice: 3 min 42 s and 3 min 52 s of suites.
+
+| Part | Lines with code | Run 1 | Run 2 |
+|---|---|---|---|
+| Game script | 3,950 | 3,153 (79.8%) | 3,170 (80.3%) |
+| Relay | 136 | 0 (0.0%) | 0 (0.0%) |
+| Stand-in | 168 | 162 (96.4%) | 162 (96.4%) |
+| Build | 117 | 114 (97.4%) | 114 (97.4%) |
+| Overall | 4,371 | 3,429 (78.4%) | 3,446 (78.8%) |
+
+Reports joined in both runs (Node / browser pages): game 3 / 11, stand-in 2 / 11, build 3 / 0. The two runs differ by 0.5 points (game) and 0.4 (overall): battles in the browser suites are not seeded, so a few rarely reached lines come and go.
+
+Why the first figures (75% game, 74% overall, game 3 / 9 browser reports against the stand-in's 11) were wrong: the online duel's two pages ran another checkout's game. `tests/lib/relay.mjs` started `wrangler dev` on port 8795 while another builder's relay already held it, and took the first page that answered as its own; the pages then ran that checkout's game, whose text did not match this one, so their game coverage was dropped (the stand-in, identical in both, still counted). Reproduced once more on this branch before the fix (game 3 / 9, 75.5%). Fixed in `startRelay`: it takes the next free port when the one asked for is held, and waits until the page served is this checkout's `dist/index.html`; `coverage.mjs` now warns when the game's and the stand-in's browser counts differ.
+
+Suites inside the runs: build-check, T1.1/T1.4/T1.5 and the short T2 checks passed both times. The e2e run failed one check both times: T6.3 "camera speed the same at every rate" (607 / 694 / 697 and 602 / 597 / 694 map units a second; the 144-a-second screen gets only about 70 frames a second on the shared cores). It fails the same way without coverage (`node tests/e2e.mjs refresh --browsers=chromium`: 564 / 682 / 674), so it is the busy machine, not the change. The online duel passed both times; in four earlier runs on this branch (before the last merges of `main`, same test code) it failed T4.2 once (largest move between frames 3.9 times top speed, one move over 3 times in 1,790 frames) and T4.3 once (friend's news 442 ms behind for 95 in 100, target 250). Both are timing checks that coverage and the shared cores slow; T4.2 passed without coverage earlier the same day.
+
+Ten largest gaps in the game script (run 2; run 1 had `render` at 52): `render` 49 of 236 lines, `drawFigure` 39 of 113, `drawObjectives` 34 of 36, `giveOrder` 32 of 32 (never ran), `onPeersN` 27 of 66, `updateObjectives` 25 of 25 (never ran), `updateSight` 23 of 23 (never ran), `makeObjectives` 19 of 19 (never ran), `drawFlood` 16 of 16 (never ran), `updateFog` 16 of 28.
+
+The full form (`npm run coverage`) was not run here: it takes over 30 minutes and the cores were shared.
+
 ## T1 The battle itself (Node, no browser): `npm test`
 
 ### T1.6 The battle report's length on a friend's page (issue 38), 13 Dec 2026: `node tests/t1.mjs 1.6`
