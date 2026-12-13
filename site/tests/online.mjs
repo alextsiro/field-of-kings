@@ -125,7 +125,7 @@ const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { t
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
 const RECORDER = () => {
-  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [], moves: 0 };
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [], moves: 0, measured: 0 };
   let lastB = 0;
   (function loop() {
     const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
@@ -140,6 +140,7 @@ const RECORDER = () => {
         const p = R.prev.get(r.id);
         let proj = 0;
         if (p && dt > 0 && dt < 0.25) {
+          R.measured++;
           const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
           const ratio = d / Math.max(r.t.speed * 1.6 * 1.25 * dt, 1e-6);   // a charge with a King's boost is the fastest a unit goes
           if (ratio > R.worst) { R.worst = ratio; R.worstAt = { id: r.id, d: +d.toFixed(1), dt: Math.round(dt * 1000), speed: r.t.speed, o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), age: window.__stats.snapAge, mine: mine(r) }; }
@@ -236,11 +237,17 @@ async function rates(S, label, host, friends) {
   return r;
 }
 // a friend concedes (two clicks within 3 s); returns ms between the clicks and whether the page then counts as conceded
+// The two clicks go to the button's place with the mouse, without Playwright's wait for a steady element before each:
+// with seven or eight WebKit pages on GitHub's 4-core runner each such wait took over 3 s, so the second click armed the
+// button again instead of conceding (issue 46). The first click still waits until the button can be clicked.
 async function concedeBy(f) {
   const t0 = Date.now();
-  await f.click('#concedeBtn');
+  const btn = f.locator('#concedeBtn');
+  await btn.waitFor({ state: 'visible', timeout: 10000 });
+  const b = await btn.boundingBox(), x = b.x + b.width - 8, y = b.y + b.height / 2;   // the button grows to the left when armed
+  await f.mouse.click(x, y);
   const t1 = Date.now();
-  await f.click('#concedeBtn');
+  await f.mouse.click(x, y);
   const t2 = Date.now();
   const st = await E(f, () => ({ mc: !!myConcede, cd: net.cdReq || 0, round: net.round, armed: concedeArmT }));
   return { first: t1 - t0, between: t2 - t1, ...st };
@@ -291,7 +298,7 @@ async function pauseTest(S, host, friends, ally, foe) {
   const stepped = await E(host, () => { const t = time; step(0.05, 0.3); return time === t; });   // what the hidden page's timer calls
   check(S, stepped, 'pause: the host\'s step for a hidden page (hiddenTicker) does not move the battle');
   // 2. another page (an ally of the host) ends it with the button; friends' units must not jump
-  for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0 }));
+  for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0, measured: 0 }));
   // an order given during the pause: the unit marches once the battle goes on
   await E(foe, () => {
     const u = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.engFlag && !(r.t && r.t.bodyguard));
@@ -304,9 +311,14 @@ async function pauseTest(S, host, friends, ally, foe) {
   at = await goneOn(5000);
   await rates(S, 'after the resume', host, friends);
   await sleep(3000);
-  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves }))));
+  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves, n: window.__rec.measured }))));
   const hT2 = await E(host, () => time);
-  check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && rec.some(r => r.m > 0),
+  // moves are measured only between frames under 0.25 s apart; a page drawing fewer than 4 frames a second (WebKit with
+  // four pages on GitHub's runner, issue 46) gives none, and then that the units march again is a timing target
+  const unmeasured = rec.every(r => r.n === 0);
+  const resumeText = `every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen in ${rec.reduce((s, r) => s + r.n, 0)} measured frame pairs of ${rec.reduce((s, r) => s + r.f, 0)} frames)`;
+  if (unmeasured) speed(S, false, `pause: another friend resumes with the button; no frames under 0.25 s apart to see units march in (${resumeText})`);
+  check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && (unmeasured || rec.some(r => r.m > 0)),
     `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
   // 3. the same friend's second pause ends by itself after 60 s
   t0 = Date.now();
@@ -362,7 +374,7 @@ async function duel() {
   await Promise.all([host, friend].map(p => waitFor(p, () => countdown === 0)));
   await orderTest(S, host, friend);
   await watch(S, host, [friend], SECONDS);
-  await friend.click('#concedeBtn'); await friend.click('#concedeBtn');
+  await concedeBy(friend);
   await endTest(S, host, [friend]);
   await Promise.all([host.click('#rematchBtn'), friend.click('#rematchBtn')]);
   const re = await Promise.all([toBattle(host, 2), toBattle(friend, 2)]);
@@ -458,7 +470,8 @@ async function team(S, size, kind = 'team') {
   await rates(S, 'before the concession', host, friends);
   const cds = [];
   for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) cds.push(await concedeBy(f));
-  note(S, 'concession clicks: ' + cds.map(c => `${c.first}+${c.between} ms${c.mc ? '' : ' NOT conceded'}`).join(', '), cds);
+  check(S, cds.every(c => c.mc), `every conceding friend's page has conceded after its two clicks (${cds.filter(c => c.mc).length} of ${cds.length}; ms to the first click and between the clicks: ${cds.map(c => c.first + '+' + c.between).join(', ')})`, cds);
+  if (!cds.every(c => c.mc)) return;
   if (!await endTest(S, host, friends)) return;
   await Promise.all([host, ...friends].map(p => p.click('#rematchBtn')));
   const re = await Promise.all([host, ...friends].map(p => toBattle(p, 2)));
@@ -471,7 +484,7 @@ async function team(S, size, kind = 'team') {
   const want = names[0].filter(Boolean).length;
   check(S, want === n && names.every(a => JSON.stringify(a) === JSON.stringify(names[0])), `every page shows the ${n} players' names (${names[0].join(', ')})`);
   // party play: after the battle the host takes everyone back to the lobby, friends keep their places, a new battle on another field
-  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
+  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) await concedeBy(f);
   const ended = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 20000)));
   if (!ended.every(Boolean)) { check(S, false, 'the second battle ends on every page'); return; }
   await waitFor(host, () => !document.getElementById('lobbyBtn').classList.contains('hidden'), null, 5000);
