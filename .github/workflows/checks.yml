@@ -1,6 +1,7 @@
 # Standing checks on every push and pull request (issue #1):
 # the site still builds with its content policy (build-check), and
-# Classic battles are identical to classic.html (T1.1). Nothing is deployed.
+# Classic battles are identical to classic.html (T1.1), and the game's pure helpers
+# give their exact results (unit tests, issue #4). Nothing is deployed.
 name: Checks
 
 on:
@@ -16,7 +17,7 @@ concurrency:
 
 jobs:
   checks:
-    name: Build check and T1.1
+    name: Build check, unit tests and T1.1
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -48,6 +49,9 @@ jobs:
 
       - name: Build check
         run: node tests/build-check.mjs
+
+      - name: Unit tests of the game's pure helpers
+        run: npm run test:unit
 
       - name: T1.1 Classic matches classic.html
         run: node tests/t1.mjs 1.1

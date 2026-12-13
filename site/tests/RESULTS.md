@@ -69,6 +69,26 @@ Ten largest gaps in the game script (run 2; run 1 had `render` at 52): `render` 
 
 The full form (`npm run coverage`) was not run here: it takes over 30 minutes and the cores were shared.
 
+## Unit tests of the game's pure helpers: `npm run test:unit` (issue 4), 13 Dec 2026, branch issue-4-pure-helpers on 03997e3
+
+`tests/unit-game.mjs` loads the game's script through `lib/load.mjs` and checks exact results: 44 checks in six groups (rules 6, armies 9, specs 12, field 9, names 3, lineups 5), each with many assertions (for example every one of the 1,728 rule combinations packed and cleaned back, every nation at 1 v 1 to 4 v 4 and all against all of 3 to 8). All pass in 0.6-0.9 s (Linux cloud session, Node 22). Game file unchanged.
+
+Deliberate faults, tried locally and not committed: `validateSpec` without its budget trim turns 2 checks red (over budget, over cap); `validateSpec` without the unit cap turns 1 red ("sparta 4: 19 !== 17").
+
+Coverage, quick form, same machine and session (4 shared cores, other builders running), before and after adding the unit suite:
+
+| Part | Before | After |
+|---|---|---|
+| Game script (3,991 lines with code) | 3,179 (79.7%) | 3,216 (80.6%) |
+| Relay | 0 (0.0%) | 0 (0.0%) |
+| Stand-in | 162 (96.4%) | 162 (96.4%) |
+| Build | 114 (97.4%) | 114 (97.4%) |
+| Overall (4,412) | 3,455 (78.3%) | 3,492 (79.1%) |
+
+The functions the issue lists (36 counted, 246 lines with code) are covered in full after (203 of 246 before: `moveSpec`, `dryR`, `dryPoint`, `setLobbySize`, `syncBots`, `fitZone` never ran, and the custom-position and stratagem branches of `validateSpec`). Timing checks failed in the browser suites of these runs, as in the baseline: the online duel's T4.3 (before) and T4.2 (after, 3.4 times top speed once in 2,035 frames), and T6.3 camera speed (after: 588 / 684 / 695).
+
+Finding (not changed here, out of scope): with eight armies of the Macedonians, or eight of the Vikings, `assignPals` finds no spare tint left for the eighth (each of the eight tints clashes with the nation's colours or an earlier army's; for the Macedonians the teal and the light blue are too close to their blue), falls back to `TINTS[0]` (teal) and the eighth army clashes with the first. The test states this exact behaviour, so a fix will show up there.
+
 ## T1 The battle itself (Node, no browser): `npm test`
 
 ### T1.6 The battle report's length on a friend's page (issue 38), 13 Dec 2026: `node tests/t1.mjs 1.6`
