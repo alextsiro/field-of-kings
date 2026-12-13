@@ -3173,6 +3173,7 @@ function frame(now) {
 // the battle does not run in slow motion for its friends. Solo and friends' pages take one step, as before.
 function step(real, full = real) {
   if (mode === 'host' && net.pz && performance.now() >= net.pz.until) pauseSet(-1, false);   // a pause ends by itself
+  if (mode === 'host' && net.rejoin && performance.now() > net.rejoin.until) rejoinLapse();   // D2: a returning page that never built the battle
   const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
   const dt = n > 1 ? Math.min(full, 0.25) / n : real;
   for (let k = 0; k < n; k++) stepOnce(dt);
@@ -3876,7 +3877,7 @@ function leaveGame() {
     else for (const x of LINEUP.sl) if (x.k === 'o' || x.k === 'p') { x.k = 'a'; x.peer = 0; }
   }
   net.state = 'idle'; net.code = null; net.foe = null; net.v2 = false; net.ph = null; net.readyArmy = null; net.startPending = false; net.startData = null;
-  net.tb = false; net.free = []; net.rejoin = null;
+  net.tb = false; net.free = []; net.rejoin = null; net.listMsg = '';
 }
 
 function onPeersChange(change) {
@@ -3894,7 +3895,7 @@ function onPeersChange(change) {
   } else if (net.state === 'joining') {
     const h = peers.find(p => p.peer === net.foe);
     const hg = h && h.presence.g;
-    if (!hg || hg.code !== net.code) { net.state = 'browsing'; renderMp('That game is no longer open.'); }
+    if (!hg || hg.code !== net.code) { net.state = 'browsing'; net.listMsg = ''; renderMp('That game is no longer open.'); }
     else if (hg.guest && hg.guest === me) { net.state = 'setup'; net.side = other(hg.side === 'per' ? 'per' : 'mac'); setMap(hg.map); rules = cleanRules(hg.ru); openSetup(net.side, prefFaction); }
     else if (hg.guest) { net.state = 'browsing'; leaveGame(); net.state = 'browsing'; renderMp('Someone else joined that game first.'); }
   } else if (net.state === 'setup') {
@@ -4487,7 +4488,7 @@ function guestLaunchN(hg) {
 }
 function hostGoneN() {
   if (net.state === 'joining' || net.state === 'lobby') {
-    leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp('That game is no longer open.'); return;
+    leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That game is no longer open.'); return;
   }
   if (net.state === 'setup') { backToMenu(); document.getElementById('mpNote').textContent = 'The host left before the battle began.'; return; }
   net.state = 'idle'; setPresence({ g: null, snap: null, pg: null });
@@ -4528,7 +4529,8 @@ function onPeersN(peers) {
     }
     if (net.rejoin) {
       const g = lobbyGuest(peers, net.rejoin.peer);
-      if (!g || g.started === net.round || performance.now() > net.rejoin.until) { net.rejoin = null; net.parts = null; changed = true; }
+      if (g && g.started !== net.round && performance.now() > net.rejoin.until) { rejoinLapse(); changed = false; }
+      else if (!g || g.started === net.round) { net.rejoin = null; net.parts = null; changed = true; }
     }
     if (changed) setPresence({ g: hostNG() });
     if (net.ph === 'muster') { checkLaunchN(peers); return; }
@@ -4559,7 +4561,7 @@ function onPeersN(peers) {
     // D2: taking an army back: wait for the host to seat this page and send the battle's start again
     if (mine >= 0) {
       if (hg.ph === 'battle' && hg.start && (Number(hg.start.n) | 0) === (Number(hg.n) | 0)) {
-        net.slot = mine; net.catchUp = performance.now() + 2000; guestLaunchN(hg); net.slSeen = { n: Number(hg.n) | 0, sl };
+        net.slot = mine; net.catchUp = performance.now() + 2000; net.tb = false; guestLaunchN(hg); net.slSeen = { n: Number(hg.n) | 0, sl };
         banner('You have your army back.');
       }
     } else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
@@ -4567,10 +4569,10 @@ function onPeersN(peers) {
   }
   if (net.state === 'joining') {
     if (mine >= 0) { net.state = 'lobby'; net.slot = mine; }
-    else if (!sl[net.slot] || sl[net.slot].k !== 'o' || !hg.open) { leaveGame(); net.state = 'browsing'; net.listKey = null; renderMp('Someone else took that place.'); return; }
+    else if (!sl[net.slot] || sl[net.slot].k !== 'o' || !hg.open) { leaveGame(); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'Someone else took that place.'); return; }
     else return;
   }
-  if (mine < 0 && net.state === 'lobby') { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp('The host gave your place to someone else.'); return; }
+  if (mine < 0 && net.state === 'lobby') { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'The host gave your place to someone else.'); return; }
   if (net.state === 'lobby') {
     KIND = KINDS[hg.kind] && hg.kind !== 'classic' ? hg.kind : 'team'; rules = cleanRules(hg.ru);
     LINEUP = { kind: KIND, map: MAPS[hg.map] ? hg.map : 'plain', sl, sw: Number(hg.sw) | 0 }; net.slot = mine;
@@ -4608,6 +4610,14 @@ function takeBack(peer, g, i, x, A) {
   net.oSeen.set(peer, g.o); net.abSeen.set(peer, Number(g.ab) | 0); net.pzSeen.set(peer, Array.isArray(g.pz) ? Number(g.pz[1]) | 0 : 0);
   net.rejoin = { peer, slot: i, until: performance.now() + 15000 }; net.parts = null;   // the snapshot parts are cut again to fit beside the start
   banner(`${x.nm || 'A friend'} is back: the ${armyAdj(A)} army is theirs again.`);
+}
+// host: the returning page has not built the battle in 15 s: the computer takes the army again and the place is free again
+function rejoinLapse() {
+  const i = net.rejoin.slot, x = LINEUP.sl[i], A = ARMIES.find(a => a.slot === i);
+  net.rejoin = null; net.parts = null;
+  if (x && x.k === 'p') { x.k = 'a'; x.lvl = 'major'; x.peer = 0; x.nm = ''; }
+  if (A && A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; if (!over) { net.free = net.free || []; if (!net.free.includes(i)) net.free.push(i); banner(`The friend could not take the ${armyAdj(A)} army back: the computer plays it.`); } }
+  setPresence({ g: hostNG() });
 }
 function renderMpN(box, msg) {
   if (net.role === 'host') {

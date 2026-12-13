@@ -441,7 +441,8 @@ async function team(S, size, kind = 'team') {
 // ---------- D2: take back an army after a drop ----------
 // 2 v 2 of four people: a friend's page is closed mid-battle, the computer plays the army, a new page opens the invite
 // link, takes the army back, and must show the host's men per army within 5 s and give orders; a second claim is refused
-const MEN = () => ARMIES.map(A => regs.filter(r => r.army === A.id && r.alive && !r.flee && !r.wait).reduce((t, r) => t + r.n, 0));
+// per army: men still fighting, men lost (stats.lost) and units broken, as a page shows them
+const MEN = () => ARMIES.map(A => { const u = regs.filter(r => r.army === A.id); return [u.filter(r => r.alive && !r.flee && !r.wait).reduce((t, r) => t + r.n, 0), stats.lost[A.id] || 0, u.filter(r => r.broken).length]; });
 async function takeback() {
   const S = 'takeback';
   console.log(`\n${S}: 2 v 2 of four people, a friend leaves mid-battle and a new page takes the army back; friends' lines ${NET}`);
@@ -470,7 +471,13 @@ async function takeback() {
   const info = await Promise.all(friends.map(f => E(f, () => ({ team: myTeam(), slot: net.slot, army: myArmy }))));
   const gi = info.findIndex(x => x.team === hostTeam), gone = friends[gi], slot = info[gi].slot;
   const stay = friends.filter(f => f !== gone);
-  await sleep(25000);   // some battle first, so there is something to catch up on
+  // real fighting first, so there is something to catch up on: the computer plays every army on the host's page until men
+  // have fallen and a unit has broken (at most 90 s), then the people's armies are theirs again
+  const owners = await E(host, () => { const o = ARMIES.map(A => A.owner); for (const A of ARMIES) A.owner = 'ai'; return o; });
+  const fought = await waitFor(host, () => stats.lost.reduce((t, n) => t + n, 0) >= 60 && regs.some(r => r.broken), null, 90000);
+  await E(host, o => ARMIES.forEach((A, i) => { A.owner = o[i]; }), owners);
+  const pre = await E(host, MEN);
+  check(S, fought, `the armies fight before the drop (men still fighting, lost, units broken per army: ${JSON.stringify(pre)})`);
   // 1. the friend's page closes: the computer takes the army, and the join list offers it back
   await gone.context().close(); pages.splice(pages.indexOf(gone), 1);
   const toAi = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai' && net.free.includes(s); }, slot, 15000);
@@ -500,7 +507,7 @@ async function takeback() {
     if (!same) await sleep(100);
   }
   const sameAt = (Date.now() - t0) / 1000;
-  check(S, playing && same, `the new page takes the army back and shows the same men per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
+  check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
   const owner = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return A ? A.owner : null; }, slot);
   const mineNow = await E(back, () => myArmy);
   const banners = await Promise.all([host, ...stay].map(p => E(p, () => document.getElementById('banner').textContent)));
