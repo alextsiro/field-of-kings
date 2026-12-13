@@ -1,0 +1,53 @@
+# Standing checks on every push and pull request (issue #1):
+# the site still builds with its content policy (build-check), and
+# Classic battles are identical to classic.html (T1.1). Nothing is deployed.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Build check and T1.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      # .gitattributes says "* -text", so the checkout keeps every file byte for byte.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Line endings kept (game file is CRLF)
+        run: |
+          lines=$(wc -l < ../gaugamela-poc/index.html)
+          crlf=$(grep -c $'\r$' ../gaugamela-poc/index.html || true)
+          echo "index.html: $lines lines, $crlf end in CRLF"
+          test "$crlf" -gt 0 && test "$crlf" -eq "$lines"
+
+      - name: Build check
+        run: node tests/build-check.mjs
+
+      - name: T1.1 Classic matches classic.html
+        run: node tests/t1.mjs 1.1
