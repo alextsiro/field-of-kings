@@ -76,27 +76,27 @@ Status: the 70% gate is built by issue 9 of the milestone **M1 Test foundation a
 - **How**: Node tests run under `NODE_V8_COVERAGE`; `tests/lib/load.mjs` and `tests/lib/players.mjs` give the game's script and the stand-in a source name (`//# sourceURL=`, added by the loader, never in the game file) so V8 reports them by name. Browser tests run with `COVERAGE=1`: every Chromium page records Playwright's `page.coverage` (`coverPage` in `tests/e2e/lib.mjs`; Firefox and WebKit have no such report). All reports are joined: a line is covered when any test reached it. A line counts when it has code: blank lines, comment-only lines and lines of only closing brackets do not. A suite whose checks fail still counts for coverage, and the runner lists it.
 - **The relay** (`site/worker.js`) runs inside `wrangler dev`'s own runtime, which neither kind of coverage sees; it counts only what Node tests reach by loading it, none yet (issue 7).
 
-Baseline, 13 Dec 2026, commit 08062dc plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
+Baseline, 13 Dec 2026, commit 0160599 (main) plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
 
 | Part | Lines with code | Covered | Percent (run 1 / run 2) |
 |---|---|---|---|
-| Game (`gaugamela-poc/index.html` script) | 3,901 | 2,925 / 2,936 | 75.0% / 75.3% |
+| Game (`gaugamela-poc/index.html` script) | 3,948 | 3,164 / 3,160 | 80.1% / 80.0% |
 | Relay (`site/worker.js`) | 136 | 0 | 0.0% |
 | Stand-in (`site/room-shim.js`) | 168 | 162 | 96.4% |
 | Build (`site/build.mjs`) | 117 | 114 | 97.4% |
-| **Overall** | 4,322 | 3,201 / 3,212 | **74.1% / 74.3%** |
+| **Overall** | 4,369 | 3,440 / 3,436 | **78.7% / 78.6%** |
 
-The Node battle tests alone (T1.1) reach 33.3% of the game script; the browser suites bring the rest. The relay is the part below 70%. Ten largest gaps in the game script (run 2; uncovered lines counted in the innermost named function):
+Reports joined in both runs (Node / browser pages): game 3 / 11, stand-in 2 / 11, build 3 / 0. Every browser page runs both the game and the stand-in, so the two browser counts must be equal; the runner prints a warning when they are not. (A first measurement had game 9 against stand-in 11 and 75%: `startRelay` had found another checkout's relay on the online test's port and the duel's pages ran that checkout's game. `startRelay` now takes the next free port and waits for this checkout's own page.) The browser suites bring most of the game's figure; the relay is the part below 70%. Ten largest gaps in the game script (run 2; uncovered lines counted in the innermost named function):
 
 | Function (line in `index.html`) | Uncovered lines with code | Lines with code in it |
 |---|---|---|
-| `render` (2469) | 52 | 234 |
-| `drawFigure` (2284) | 39 | 113 |
-| `drawObjectives` (2788) | 34 | 36 |
-| `onPeersChange` (3869), the Classic duel's online play | 34 | 39 |
-| `giveOrder` (2996), orders from keys and the command bar: never ran | 32 | 32 |
-| `onPeersN` (4475), the new modes' online play | 27 | 64 |
-| `renderMp` (4158) | 26 | 30 |
-| `updateObjectives` (1355): never ran | 25 | 25 |
-| `updateSight` (1638), the computer's fog of war: never ran | 23 | 23 |
-| `makeObjectives` (1330): never ran | 19 | 19 |
+| `render` (2473) | 49 | 236 |
+| `drawFigure` (2288) | 39 | 113 |
+| `drawObjectives` (2794) | 34 | 36 |
+| `giveOrder` (3002), orders from keys and the command bar: never ran | 32 | 32 |
+| `onPeersN` (4487), the new modes' online play | 27 | 66 |
+| `updateObjectives` (1359): never ran | 25 | 25 |
+| `updateSight` (1642), the computer's fog of war: never ran | 23 | 23 |
+| `makeObjectives` (1334): never ran | 19 | 19 |
+| `drawFlood` (1258): never ran | 16 | 16 |
+| `updateFog` (1602) | 16 | 28 |

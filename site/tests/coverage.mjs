@@ -139,6 +139,10 @@ if (gaps.length) {
   console.log('\nLargest gaps in the game script (uncovered lines with code, by function):');
   for (const g of gaps) console.log(`  ${String(g.uncovered).padStart(4)} of ${String(g.code).padEnd(4)} ${g.name} (index.html line ${g.line})${g.neverRan ? ', never ran' : ''}`);
 }
+// every browser page runs both the stand-in and the game's script, so their counts must match; fewer for the game means
+// some pages ran another copy of the game (for instance a page served by another checkout's relay) and were not counted
+const gb = rows.find(r => r.id === 'game').reports.browser, sb = rows.find(r => r.id === 'shim').reports.browser;
+if (gb !== sb) console.log(`\nWARNING: browser reports differ (game ${gb}, stand-in ${sb}): some pages did not run this checkout's game.`);
 const failed = suites.filter(s => s.code !== 0);
 if (failed.length) console.log(`\nSuites with failed checks (their coverage still counts; see the logs): ${failed.map(s => s.name).join(', ')}`);
 console.log(`\nWritten: coverage/summary.json, coverage/lcov.info`);
