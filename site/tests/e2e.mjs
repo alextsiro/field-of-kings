@@ -334,28 +334,77 @@ if (want('perf')) {
     R.perf(fog - base <= 2 && base - noMini <= 2, `T3.5 fog costs ${(fog - base).toFixed(1)} ms, minimap ${(base - noMini).toFixed(1)} ms (2 ms or less each)`);
 
     // T3.2 processor slowed 4 and 6 times
+    // The game's rule (frame() in the game): renderAvg = renderAvg * 0.9 + this frame's drawing * 0.1; once it has stayed
+    // over 16 ms for more than 1.5 s of frame time without a break (slowT, each frame counting at most 0.05 s), dots are
+    // used from a zoom 0.4 higher (dotZoom, up to 2.4), and the count and the average start again from 0. The test does
+    // not trust the game's own numbers: it records each frame's drawing time and interval as the game hands them to
+    // statFrame() (wrapped from here, never in the game file), replays the rule by itself, and requires a switch on the
+    // very frame the rule calls for one and none at other times (issue 47). A plain mean over 16 ms is not the rule: a
+    // few long stalls on a loaded machine raise the mean while most frames draw quickly, and dots would not help there.
+    const dotsWatch = () => page.evaluate(() => {
+      const rec = { avg0: renderAvg, slow0: slowT, dz0: dotZoom, f: [] }, orig = statFrame;
+      window.__dots = rec;
+      statFrame = function (now, gap, upMs, reMs) { rec.f.push([gap, reMs, dotZoom]); return orig.apply(this, arguments); };
+      rec.stop = () => { statFrame = orig; return { avg0: rec.avg0, slow0: rec.slow0, dz0: rec.dz0, f: rec.f, dz: dotZoom }; };
+    });
+    const dotsCheck = async () => {
+      const d = await page.evaluate(() => window.__dots.stop());
+      // replay: the frame after a due switch must show dotZoom 0.4 higher, every other frame the same as before
+      let avg = d.avg0, slow = d.slow0, dz = d.dz0, due = 0, wrong = 0, longest = 0, firstWrong = '';
+      const f = d.f.concat([[0, 0, d.dz]]);   // the dots after the last recorded frame
+      for (let i = 0; i < f.length; i++) {
+        if (Math.abs(f[i][2] - dz) > 1e-9 && !wrong++) firstWrong = `frame ${i}: dots below ${f[i][2]}, the rule says ${Math.round(dz * 10) / 10}`;
+        dz = f[i][2];   // follow the game from here, so one miss is counted once
+        if (i === f.length - 1) break;
+        const [gap, re] = f[i];
+        avg = avg * 0.9 + re * 0.1;
+        slow = avg > 16 ? slow + Math.min(0.05, gap / 1000) : 0;
+        longest = Math.max(longest, slow);
+        if (slow > 1.5 && dz < 2.4) { due++; dz += 0.4; slow = 0; avg = 0; }
+      }
+      const r1 = v => Math.round(v * 10) / 10;
+      return { frames: d.f.length, due, wrong, firstWrong, longest: Math.round(longest * 100) / 100, dz0: r1(d.dz0), dz: r1(d.dz) };
+    };
+    const dotsLine = (label, c) => R.check(c.wrong === 0, c.wrong
+      ? `${label}: soldiers did not switch to dots when the game's rule called for it (${c.due} switch(es) due over ${c.frames} frames, ${c.wrong} frame(s) wrong; first: ${c.firstWrong})`
+      : `${label}: switch to dots follows the game's rule (${c.frames} frames, drawing over 16 ms on its running average for up to ${c.longest} s; ${c.due} switch(es) due and made, dots below ${c.dz0} -> ${c.dz})`);
+
     const cdp = await page.context().newCDPSession(page);
     for (const rate of [4, 6]) {
       await page.evaluate(() => { dotZoom = 0.8; cam.z = 1.2; clampCam(); });
+      await dotsWatch();
       await cdp.send('Emulation.setCPUThrottlingRate', { rate });
       await page.waitForTimeout(4000);
       const a = await page.evaluate(() => ({ t: time, real: performance.now() }));
       const m = await measureFrames(page, 6000);
       const b2 = await page.evaluate(() => ({ t: time, real: performance.now() }));
+      const c = await dotsCheck();
       const speedOfBattle = (b2.t - a.t) / ((b2.real - a.real) / 1000);
-      out.perf['t32x' + rate] = { ...m, speedOfBattle };
+      out.perf['t32x' + rate] = { ...m, speedOfBattle, dots: c };
       line(`T3.2 processor ${rate} times slower`, m);
       R.info(`T3.2 ${rate} times slower: the battle runs at ${speedOfBattle.toFixed(2)} of real time (solo; the host fix for online play is step 3.2)`);
-      // The game switches soldiers to dots only when drawing takes over 16 ms a frame for 1.5 s (renderAvg in frame()).
-      // So the switch is required only when drawing is that slow; otherwise there is nothing to switch for.
-      if (rate === 4) {
-        R.perf(m.fps >= 30, `T3.2 4 times slower: 30 frames/s or more (${m.fps})`);
-        R.check(m.renderMs <= 16 || m.dotZoom > 0.8, m.renderMs <= 16
-          ? `T3.2 4 times slower: drawing takes ${m.renderMs} ms, under the 16 ms at which soldiers switch to dots, so no switch is needed`
-          : `T3.2 4 times slower: drawing ${m.renderMs} ms, soldiers switched to dots by themselves (dots below ${m.dotZoom})`);
-      }
+      if (rate === 4) R.perf(m.fps >= 30, `T3.2 4 times slower: 30 frames/s or more (${m.fps})`);
+      dotsLine(`T3.2 ${rate} times slower`, c);
     }
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+    // T3.2 drawing made slow on purpose, so the switch is tested on every computer, not only where drawing happens to
+    // be slow: from here render() is wrapped to wait 20 ms more each frame (the game file is not touched). The running
+    // average then passes 16 ms within about ten frames, and the soldiers must switch to dots within 3 s.
+    await page.evaluate(() => { dotZoom = 0.8; cam.z = 1.2; clampCam(); });
+    await dotsWatch();
+    await page.evaluate(() => {
+      const orig = render;
+      window.__slowDraw = orig;
+      render = function () { const t = performance.now() + 20; while (performance.now() < t) { /* drawing made slow */ } return orig.apply(this, arguments); };
+    });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { render = window.__slowDraw; });
+    const forced = await dotsCheck();
+    out.perf.t32forced = forced;
+    dotsLine('T3.2 drawing slowed by 20 ms a frame', forced);
+    R.check(forced.dz > forced.dz0, `T3.2 drawing slowed by 20 ms a frame: soldiers switched to dots within 3 s (dots below ${forced.dz0} -> ${forced.dz})`);
+    await page.evaluate(() => { dotZoom = 0.8; });
   });
 
   // T3.3 high-density screen
