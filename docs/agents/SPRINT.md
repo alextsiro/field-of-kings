@@ -4,6 +4,16 @@ A sprint is one run of the scheduled task (every 3 hours). It starts with no mem
 
 The sprint lead is the session the task started. It picks the work, hands each issue to a subagent, has each result tested and reviewed, merges what passes and writes the notes.
 
+## 0. Time limit (owner's rule, 13 Dec 2026)
+
+**A sprint lasts at most 2 hours from its start**, so it never runs into the next one and never hangs on a stuck agent.
+
+- The lead notes the start time (UTC) in the first Start note and checks the clock each time it is woken.
+- Every subagent's brief states its deadline as a clock time: builders at most **75 minutes** after they start, reviewers at most **30 minutes**, and never later than 1:45 into the sprint. A subagent that reaches its deadline stops, pushes what it has to its branch (no pull request if it is unfinished) and hands back.
+- Any single command expected to take over 20 minutes (balance runs, soak, the full relay suite) runs under `timeout` and is sized to fit the deadline (fewer battles, `--minutes=`). A run that cannot fit is left for the next sprint and said so in the note.
+- **At 1:45 the lead stops every subagent still running** (TaskStop), stops the test processes they started (only those), saves unfinished work on its issue branch without a pull request, and goes straight to section 8. Nothing is merged after 1:45 unless its review and checks were already complete.
+- A subagent stopped by the time limit is not a failure of its issue: the Result note says "stopped by the time limit", what is on the branch, and what the next sprint should do.
+
 ## 1. Read the state (lead)
 
 1. Open issues with their labels, milestones and comments; open pull requests; the last three comments of the **Sprint log** issue (label `sprint-log`).
@@ -111,4 +121,4 @@ Also keep the documents true as part of each pull request: tick the item in `doc
 
 ## 8. End of the sprint
 
-Remove `in-progress` from every issue the sprint claimed that is not merged (merged ones close by themselves). Write the sprint log. Stop: do not start a seventh issue, and do not wait for anything.
+Remove `in-progress` from every issue the sprint claimed that is not merged (merged ones close by themselves). Write the sprint log. Stop: do not start a seventh issue, and do not wait for anything. The end comes at the latest 2 hours after the start (section 0).
