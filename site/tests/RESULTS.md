@@ -58,7 +58,17 @@ Findings (not fixed here; each needs its own issue):
 | Game as it is | 60 frames, 1 switch due and made (dots below 0.8 -> 1.2) | 78 frames, last second's drawing mean **16.58 ms** but the running average over 16 ms for at most 0.85 s: no switch due, none made (the old check would have failed here) | 50 frames, 1 switch due and made | **pass** |
 | Switch disabled (`dotZoom += 0.4` changed to `+= 0` in a scratch copy of the project outside the repository; the game file in the repository untouched) | **FAIL**: 2 switches due over 102 frames, none made | pass (no switch due) | **FAIL**: 1 due over 71 frames, none made; **FAIL**: still 0.8 after 3 s | **3 checks failed** |
 
-On GitHub (Chromium 159 under xvfb, `PERF_REPORT_ONLY=1`; the switch checks are not speed targets and always fail the run): see the pull request for issue 47 for the run ids and the five consecutive runs.
+On GitHub (Chromium 159 under xvfb, `PERF_REPORT_ONLY=1`; the switch checks are not speed targets and always fail the run), commit 9d80da3, pull request #58: **T3.2 passed in five consecutive e2e jobs out of five**, and every other e2e check passed too.
+
+| e2e job (run, attempt) | 4 times slower | 6 times slower | drawing slowed by 20 ms | e2e |
+|---|---|---|---|---|
+| [49176731725](https://github.com/alextsiro/field-of-kings/actions/runs/49176731725), 1 | 230 frames, 1 switch due and made | 158 frames, 1 due and made | 106 frames, 1 due and made | all passed |
+| [49176752301](https://github.com/alextsiro/field-of-kings/actions/runs/49176752301) (by hand), 1 | 172 frames, average over 16 ms for at most 0.6 s, none due | 116 frames, at most 0.8 s, none due | 95 frames, 1 due and made | all passed |
+| 49176731725, 2 | 256 frames, none due (at most 0.8 s) | 156 frames, none due | 110 frames, 2 due and made (0.8 -> 1.6) | all passed |
+| 49176731725, 3 | 198 frames, none due (0.83 s) | 134 frames, none due | 100 frames, 1 due and made | all passed |
+| 49176752301, 2 | 201 frames, none due (0.73 s) | 164 frames, 1 due and made | 102 frames, 1 due and made | all passed |
+
+The forced step switched in all five, so the switch was really exercised in every run; at 4 and 6 times slower the runner's drawing was sometimes slow enough for the rule and sometimes not, and the game matched the replayed rule on every frame either way. Not part of this issue: online WebKit failed in every run (#46), and online Firefox failed once (run 49176752301: team4, one jump of 3.19 times top speed after a resume, the game is unchanged here).
 
 ## T8 The real site
 
