@@ -37,7 +37,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [ ] C4 units per player in 7-8 army battles: open, #15. A turned view for all-against-all players at the sides: open, #27.
 - [x] D1 player names: done 4 Dec 2026, with two differences from the brief: names are up to 16 characters (`cleanNick`), and the deploy screen's ally zones still say "friend" or "computer", not the name. Shown in the lobby's "Who" column, quick-message toasts, `#ffaList`, the battle report, Classic's HUD and every player's commander name plate (`armyNick`, `armyWho`). Checked by `online.mjs` in the duel and team games, not by an eight-player mock game.
 - [ ] D2 coming back after a drop: open, #17.
-- [ ] D3 say what happens when the host leaves: open, #35. Checked 13 Dec 2026: neither lobby (`renderMpN` for the host and the friends, `renderMp` for the Classic duel) has the note; friends only learn it at the end ("The host left the game").
+- [x] D3 say what happens when the host leaves: built 13 Dec 2026 (#35). `hostNote()` puts "The host's page runs the battle: if the host leaves, it ends for everyone." in the host's and the friends' lobby (`renderMpN`) and in the Classic duel's waiting panel (`renderMp`, menu text only); `online.mjs` team4 checks it on all four pages and that it fits at 1366 x 768 and 820 x 600.
 - [x] D4 pause online: built 13 Dec 2026, #16
 - [ ] D5 no sitting back: partly. The flood (4 Dec 2026, `rules.fl`, off by default) gives every mode an optional end time, decided by `clockWinner`. Still open, #20: objectives are not on by default in the new modes (`pref.obj` is false), there is no end time with objectives and the flood both off, and `clockWinner` still ranks by share of men left, which rewards an army that avoided every fight.
 - [ ] D6 varied computer armies: open, #21.
@@ -193,7 +193,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In the mock room a friend leaves mid-battle, the computer plays their army, the friend joins again, gets the same battle state as the others within a few seconds and can give orders.
 
 ### D3. Say what happens when the host leaves
-- **Status.** Open, #35 (not in the lobby as of 13 Dec 2026).
+- **Status.** Built 13 Dec 2026 (#35): `hostNote()` in both lobbies of the new modes and in the Classic duel's waiting panel.
 - **Problem.** `hostGoneN` ends the battle for everyone, because the host's page runs it. Nothing warns of this.
 - **What.** A note in the host's lobby and in the friends' lobby ("The host's page runs the battle: if the host leaves, it ends for everyone"). Moving the battle to another page is not planned.
 
