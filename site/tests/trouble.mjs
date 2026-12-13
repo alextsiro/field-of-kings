@@ -7,8 +7,9 @@
 // - limits (window-less Chromium): T5.8 a page of another version; T5.7 a page opening the link to a full game and
 //     to a battle under way; T5.9 a script error on a friend's page and on the host's; T5.6 the host closes its page
 //     during a battle; T5.11 the daily allowance used up (a second relay told to pretend).
-// - hidden (Edge in real windows, since a window-less browser never hides a page): Classic duel; T5.1 the host's tab
-//     hidden for --hide seconds, then its window minimised as long; T5.2 the friend's tab hidden for --friend-hide s.
+// - hidden (real windows, since a window-less browser never hides a page: Edge on Windows, Playwright's Chromium
+//     elsewhere, under xvfb-run on Linux without a screen): Classic duel; T5.1 the host's tab hidden for --hide seconds,
+//     then its window minimised as long; T5.2 the friend's tab hidden for --friend-hide s.
 // Builds a test build first and the normal build again at the end. Writes tests/out/trouble.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from '../build.mjs';
 import { startRelay } from './lib/relay.mjs';
+import { launchWindowed, windowedName } from './e2e/lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -287,8 +289,8 @@ async function toBattleSolo(page) {
 // ---------- hidden (real windows) ----------
 async function hidden() {
   const S = 'hidden';
-  console.log(`\n${S}: Classic duel in two Edge windows; the host hidden ${HIDE} s, minimised ${HIDE} s; the friend hidden ${FRIEND_HIDE} s`);
-  const edge = await chromium.launch({ channel: 'msedge', headless: false });
+  console.log(`\n${S}: Classic duel in two ${windowedName()} windows; the host hidden ${HIDE} s, minimised ${HIDE} s; the friend hidden ${FRIEND_HIDE} s`);
+  const edge = await launchWindowed();
   try {
     const host = await open(edge, siteUrl());
     await host.click('#modeSeg button[data-kind="classic"]');

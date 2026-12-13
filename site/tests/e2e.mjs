@@ -9,10 +9,13 @@
 //   storage  T6.4: saved menu choices with storage allowed, blocked and full; all browsers
 //   touch    T6.5: a touch-only phone, 375 x 812, gets the notice; Chromium and WebKit (Firefox cannot pretend to be a phone)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
-//   perf     T3.1 to T3.6: speed of drawing and of loading; Chromium in a real window (opens windows on the screen)
+//   perf     T3.1 to T3.6: speed of drawing and of loading; a real window (opens windows on the screen): Edge on Windows,
+//            Playwright's Chromium elsewhere (Linux without a screen: xvfb-run -a node tests/e2e.mjs perf)
+// PERF_REPORT_ONLY=1 (CI on Linux, never on Windows): the speed targets of T3.1 to T3.5 and T3.6's load times are
+// reported without failing the run; T3.2's switch to dots, T3.4's panel overlaps and T3.6's bytes still count.
 // Numbers go to tests/out/e2e.json; the ones that count are copied into tests/RESULTS.md by hand.
 import { startSite, newGamePage, gotoGame, pageHealth, toBattle, finishBattle, measureFrames, bigBattle, zoomOnMelee,
-  BROWSERS, writeOut, reporter } from './e2e/lib.mjs';
+  BROWSERS, writeOut, reporter, launchWindowed, windowedName, PERF_SOFT } from './e2e/lib.mjs';
 import { chromium } from 'playwright';
 
 const args = process.argv.slice(2);
@@ -288,10 +291,11 @@ if (want('refresh')) {
 // ---------- T3 speed of drawing and loading (a real window) ----------
 if (want('perf')) {
   out.perf = {};
-  console.log('T3 speed of drawing: 8 armies, 72 units, large field (Edge in a real window)');
-  // Edge, installed and signed: Smart App Control on this computer blocks Playwright's own full Chromium (its window-less one runs).
-  const browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--window-position=0,0'] });
-  R.info(`browser: Microsoft Edge ${browser.version()}`);
+  console.log(`T3 speed of drawing: 8 armies, 72 units, large field (${windowedName()} in a real window${PERF_SOFT ? '; speed targets reported only' : ''})`);
+  // Windows: Edge, installed and signed (Smart App Control on the owner's computer blocks Playwright's own full Chromium,
+  // its window-less one runs). Elsewhere Playwright's Chromium in a window (under xvfb on a Linux runner).
+  const browser = await launchWindowed({ args: ['--window-position=0,0'] });
+  R.info(`browser: ${windowedName()} ${browser.version()} on ${process.platform}`);
   const run = async (label, ctxOpts, fn) => {
     const context = await browser.newContext(ctxOpts);
     const { page, errors } = await newGamePage(context, site.url);
@@ -309,9 +313,9 @@ if (want('perf')) {
     await zoomOnMelee(page); await page.waitForTimeout(1500);
     const close = await measureFrames(page, 8000); line('T3.1 1920 x 1080, zoomed in on the melee', close);
     out.perf.t31 = { start, close };
-    R.check(start.fps >= 55 && close.fps >= 55, `T3.1 55 frames/s or more (${start.fps}, ${close.fps})`);
-    R.check(start.low1 >= 30 && close.low1 >= 30, `T3.1 slowest 1% no slower than 30/s (${start.low1}, ${close.low1})`);
-    R.check(start.workAvg <= 8 && close.workAvg <= 8, `T3.1 battle + drawing 8 ms or less (${start.workAvg}, ${close.workAvg})`);
+    R.perf(start.fps >= 55 && close.fps >= 55, `T3.1 55 frames/s or more (${start.fps}, ${close.fps})`);
+    R.perf(start.low1 >= 30 && close.low1 >= 30, `T3.1 slowest 1% no slower than 30/s (${start.low1}, ${close.low1})`);
+    R.perf(start.workAvg <= 8 && close.workAvg <= 8, `T3.1 battle + drawing 8 ms or less (${start.workAvg}, ${close.workAvg})`);
 
     // T3.5 fog of war and minimap, same battle
     const cost = async () => (await measureFrames(page, 5000)).workAvg;
@@ -325,7 +329,7 @@ if (want('perf')) {
     await page.evaluate(() => { if (!showMini) toggleMini(); });
     out.perf.t35 = { base, fog, noMini };
     R.info(`T3.5 battle + drawing: fog off, minimap on ${base} ms; fog on ${fog} ms; minimap off ${noMini} ms`);
-    R.check(fog - base <= 2 && base - noMini <= 2, `T3.5 fog costs ${(fog - base).toFixed(1)} ms, minimap ${(base - noMini).toFixed(1)} ms (2 ms or less each)`);
+    R.perf(fog - base <= 2 && base - noMini <= 2, `T3.5 fog costs ${(fog - base).toFixed(1)} ms, minimap ${(base - noMini).toFixed(1)} ms (2 ms or less each)`);
 
     // T3.2 processor slowed 4 and 6 times
     const cdp = await page.context().newCDPSession(page);
@@ -343,7 +347,7 @@ if (want('perf')) {
       // The game switches soldiers to dots only when drawing takes over 16 ms a frame for 1.5 s (renderAvg in frame()).
       // So the switch is required only when drawing is that slow; otherwise there is nothing to switch for.
       if (rate === 4) {
-        R.check(m.fps >= 30, `T3.2 4 times slower: 30 frames/s or more (${m.fps})`);
+        R.perf(m.fps >= 30, `T3.2 4 times slower: 30 frames/s or more (${m.fps})`);
         R.check(m.renderMs <= 16 || m.dotZoom > 0.8, m.renderMs <= 16
           ? `T3.2 4 times slower: drawing takes ${m.renderMs} ms, under the 16 ms at which soldiers switch to dots, so no switch is needed`
           : `T3.2 4 times slower: drawing ${m.renderMs} ms, soldiers switched to dots by themselves (dots below ${m.dotZoom})`);
@@ -357,7 +361,7 @@ if (want('perf')) {
     await bigBattle(page); await page.waitForTimeout(1500);
     const m = await measureFrames(page, 8000); line('T3.3 2560 x 1440 at pixel ratio 2', m);
     out.perf.t33 = m;
-    R.check(m.fps >= 45, `T3.3 45 frames/s or more (${m.fps})`);
+    R.perf(m.fps >= 45, `T3.3 45 frames/s or more (${m.fps})`);
   });
 
   // T3.4 smaller windows: speed, and no panels on top of each other
@@ -381,7 +385,7 @@ if (want('perf')) {
         return { shown: boxes.map(b => b[0]), hit };
       });
       out.perf['t34_' + w] = { ...m, overlaps };
-      R.check(m.fps >= 55, `T3.4 ${w} x ${h}: 55 frames/s or more (${m.fps})`);
+      R.perf(m.fps >= 55, `T3.4 ${w} x ${h}: 55 frames/s or more (${m.fps})`);
       R.check(!overlaps.hit.length, `T3.4 ${w} x ${h}: no panels overlap (${overlaps.shown.join(', ')})${overlaps.hit.length ? ': ' + overlaps.hit.join(', ') : ''}`);
     });
   }
@@ -405,7 +409,7 @@ if (want('perf')) {
     await page.waitForTimeout(300);
     out.perf['t36_' + (cond ? 'slow' : 'fast')] = { usable, menuBytes, withFonts: bytes };
     const limit = cond ? 5000 : 2000;
-    R.check(usable <= limit, `T3.6 ${label}: menu usable after ${usable} ms (target ${limit / 1000} s); ${Math.round(menuBytes / 1024)} KB for the menu, ${Math.round(bytes / 1024)} KB with both fonts`);
+    R.perf(usable <= limit, `T3.6 ${label}: menu usable after ${usable} ms (target ${limit / 1000} s); ${Math.round(menuBytes / 1024)} KB for the menu, ${Math.round(bytes / 1024)} KB with both fonts`);
     if (!cond) R.check(bytes <= 150 * 1024, `T3.6 150 KB or less sent, fonts included (${Math.round(bytes / 1024)} KB)`);
     await context.close();
   }
@@ -414,7 +418,8 @@ if (want('perf')) {
 }
 
 await site.close();
-out.fails = R.fails; out.seconds = Math.round((Date.now() - t0) / 1000);
+out.fails = R.fails; out.speedMisses = R.soft; out.platform = process.platform; out.seconds = Math.round((Date.now() - t0) / 1000);
 writeOut('e2e.json', out);
-console.log(R.fails.length ? `e2e: ${R.fails.length} check(s) failed (${out.seconds} s)` : `e2e: all passed (${out.seconds} s)`);
+const soft = R.soft.length ? `; ${R.soft.length} speed target(s) missed, reported only` : '';
+console.log(R.fails.length ? `e2e: ${R.fails.length} check(s) failed${soft} (${out.seconds} s)` : `e2e: all passed${soft} (${out.seconds} s)`);
 process.exit(R.fails.length ? 1 : 0);

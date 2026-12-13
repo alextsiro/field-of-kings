@@ -1,6 +1,7 @@
-// Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
-// `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
+// Online play on the website, end to end (step 2.5): real game pages in a window-less browser (Chromium unless
+// --browser= names firefox or webkit), the relay under `wrangler dev`, the room stand-in in every page, friends joining
+// only through the invite link.
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -17,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
+import * as playwright from 'playwright';
 import { build } from '../build.mjs';
 import { startRelay } from './lib/relay.mjs';
 
@@ -34,6 +35,8 @@ const HOST_NET = HOST_NET_NAME === 'same' ? NET : NETS[HOST_NET_NAME] || HOST_NE
 // targets by connection: T4.1 median map units, T4.3 how far the friend's newest news is behind the host's battle, for 95 in 100 (null: no target, only "playable")
 const TARGET = { good: { t41: 15, t43: 250 }, average: { t41: 15, t43: 350 }, poor: { t41: 40, t43: 600 }, bad: { t41: null, t43: null } }[NET_NAME] || { t41: 15, t43: 250 };
 const SECONDS = Number(opt('seconds', 40));
+const BROWSER = opt('browser', 'chromium');
+if (!['chromium', 'firefox', 'webkit'].includes(BROWSER)) { console.error(`--browser=${BROWSER}: chromium, firefox or webkit`); process.exit(2); }
 // --fog: the host turns on fog of war before hosting (every friend's page then draws its own fog)
 const FOG = args.includes('--fog');
 // --flood: the host picks the fast flood before hosting (rules travel to every page)
@@ -46,7 +49,7 @@ async function fogOn(host) {
 }
 const which = args.filter(a => !a.startsWith('--'));
 const want = s => !which.length || which.includes(s);
-const out = { net: NET, hostNet: HOST_NET, seconds: SECONDS, scenarios: {} };
+const out = { browser: BROWSER, net: NET, hostNet: HOST_NET, seconds: SECONDS, scenarios: {} };
 let failed = 0;
 const check = (scn, ok, text, data) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${scn}  ${text}`);
@@ -409,7 +412,8 @@ async function team(S, size, kind = 'team') {
 async function main() {
   build({ test: true });
   relay = await startRelay(8795);
-  browser = await chromium.launch({ headless: !args.includes('--headed') });
+  browser = await playwright[BROWSER].launch({ headless: !args.includes('--headed') });
+  console.log(`${BROWSER} ${browser.version()}`);
   try {
     if (want('duel')) await duel();
     if (want('team4')) await team('team4', 2);
@@ -423,7 +427,7 @@ async function main() {
     build();
   }
   fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });
-  fs.writeFileSync(path.join(HERE, 'out', 'online-' + NET_NAME.replace(/[^a-z0-9]+/gi, '_') + '.json'), JSON.stringify(out, null, 1));
+  fs.writeFileSync(path.join(HERE, 'out', 'online-' + (BROWSER === 'chromium' ? '' : BROWSER + '-') + NET_NAME.replace(/[^a-z0-9]+/gi, '_') + '.json'), JSON.stringify(out, null, 1));
   console.log(failed ? `${failed} check(s) failed` : 'all online checks passed');
   process.exit(failed ? 1 : 0);
 }

@@ -12,6 +12,20 @@ export const DIST = path.join(here, '..', '..', 'dist');
 export const OUT = path.join(here, '..', 'out');
 export const BROWSERS = { chromium, firefox, webkit };
 
+// Tests that need a real window (e2e perf, trouble.mjs hidden) choose the browser by platform: on Windows the installed
+// Edge, as before (Smart App Control blocks Playwright's own full Chromium there); elsewhere Playwright's Chromium with a
+// window, which on a Linux machine without a screen needs a virtual one (`xvfb-run -a node tests/e2e.mjs perf`).
+export const ON_WINDOWS = process.platform === 'win32';
+export const windowedName = () => ON_WINDOWS ? 'Edge' : 'Chromium';
+export function launchWindowed(opts = {}) {
+  return chromium.launch({ ...opts, headless: false, ...(ON_WINDOWS ? { channel: 'msedge' } : {}) });
+}
+
+// PERF_REPORT_ONLY=1 (set by .github/workflows/browser.yml): targets that measure the speed of the computer the test
+// runs on (frames a second, milliseconds of work, load time) are printed but do not fail the run, because a shared
+// cloud runner without a graphics card says nothing about a player's computer. Ignored on Windows: there they stay strict.
+export const PERF_SOFT = !ON_WINDOWS && process.env.PERF_REPORT_ONLY === '1';
+
 // Builds the page, then serves dist/ (with its _headers and brotli, as the site will) on 127.0.0.1.
 export async function startSite(port = 8790) {
   const b = build();
@@ -136,10 +150,15 @@ export function writeOut(name, data) {
 
 // Collects results: check(cond, what) prints and counts; info(text) prints only.
 export function reporter() {
-  const fails = [];
+  const fails = [], soft = [];
   return {
-    fails,
+    fails, soft,
     check(cond, what) { console.log((cond ? '  pass  ' : '  FAIL  ') + what); if (!cond) fails.push(what); return cond; },
+    // a target that depends on the computer's speed: strict, unless PERF_SOFT, when a miss is only reported
+    perf(cond, what) {
+      if (cond || !PERF_SOFT) return this.check(cond, what);
+      console.log('  miss  ' + what + '  (speed target, reported only: PERF_REPORT_ONLY)'); soft.push(what); return cond;
+    },
     info(text) { console.log('        ' + text); },
   };
 }
