@@ -259,7 +259,7 @@ async function limits() {
   await closeAll([host, ...friends]);
 
   // T5.11: the daily allowance used up
-  const full = await startRelay((Number(process.env.RELAY_PORT) || 8796) + 1, { vars: { PRETEND_FULL: '1' } });
+  const full = await startRelay(8797, { vars: { PRETEND_FULL: '1' } });
   try {
     const p = await (async () => { const ctx = await browser.newContext(); const pg = await ctx.newPage(); pages.push(pg); await pg.goto(full.url + '/?net=' + NET + '#FULL22'); return pg; })();
     const said = await waitFor(p, () => document.getElementById('mpNote').textContent === 'Online play is full for today. It is back after midnight UTC.', null, 20000);
@@ -412,7 +412,7 @@ async function reload() {
 
 async function main() {
   build({ test: true });
-  relay = await startRelay(Number(process.env.RELAY_PORT) || 8796);   // RELAY_PORT: another port when several runs share a computer
+  relay = await startRelay(8796);
   browser = await chromium.launch();
   try {
     if (want('drops')) await drops();

@@ -504,7 +504,7 @@ async function takeback() {
 
 async function main() {
   build({ test: true });
-  relay = await startRelay(Number(process.env.RELAY_PORT) || 8795);   // RELAY_PORT: another port when several runs share a computer
+  relay = await startRelay(8795);
   browser = await chromium.launch({ headless: !args.includes('--headed') });
   try {
     if (want('duel')) await duel();
