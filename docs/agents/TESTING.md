@@ -14,7 +14,7 @@ All commands run in `site/` after `npm ci`.
 | After any change to `site/build.mjs`, `site/wrapper/` or `site/room-shim.js` | `node tests/unit-build.mjs` | about a second | The build refuses every forbidden tag, a second script and each test word (altered copies in a temporary folder); script hashes after CRLF to LF; `window.__BUILD` with `-changed`; the `/*TT3*/` cut (issue 8) |
 | After any change to the game file | `npm run test:unit` (`tests/unit-game.mjs`) | under a second | The pure helpers (rules, army building, specs, field, flood, names, lineups) give their exact results |
 
-GitHub runs build-check, unit-build, the unit tests and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 and the relay and stand-in unit tests on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 

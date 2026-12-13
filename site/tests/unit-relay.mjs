@@ -172,6 +172,31 @@ async function relayTests() {
     await R.room.webSocketError(d.server);
     check(G, eq(a.take(), [{ t: 'leave', peer: d.id() }]), 'a socket error is a leave');
   }
+  // ---- every limit, pinned (other checks compare against LIMITS, so a changed value would move them too) ----
+  check(G, eq(LIMITS, { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 }),
+    'the limits are exactly 12 peers, 4,096 presence, 8,192 message, 30/s, burst 60, 32 KB window, 10 s grace, 15 s silence', LIMITS);
+  // ---- the 10 s grace at its edge ----
+  {
+    const R = newRoom();
+    const a = await R.join('peer=p0000000000e1&key=cccccccccccccccc'), b = await R.join();
+    b.take();
+    await a.close(1006);
+    clock.advance(9999);
+    const at9999 = b.take();
+    clock.advance(2);
+    const at10001 = b.take();
+    check(G, at9999.length === 0 && eq(at10001, [{ t: 'leave', peer: 'p0000000000e1' }]), 'a dropped page with a key: nothing told at 9,999 ms, the leave at 10,001 ms', [at9999, at10001]);
+  }
+  // ---- the 15 s silence at its edge (the room checks on the next message, at most every 2 s) ----
+  for (const [wait, closes] of [[14999, false], [15001, true]]) {
+    const R = newRoom();
+    const t0 = clock.now;
+    const a = await R.join(), b = await R.join();
+    clock.advance(t0 + wait - clock.now);
+    await b.send('{}');
+    check(G, closes ? a.client.closed && a.client.closed.code === 4901 : !a.client.closed,
+      `a page silent ${wait.toLocaleString('en')} ms ${closes ? 'is closed with 4901' : 'stays open'} at the next message`, a.client.closed);
+  }
   // ---- ping ----
   {
     const R = newRoom();
@@ -539,6 +564,33 @@ async function shimTests() {
     hid.ws().recv({ t: 'join', peer: 'pcccccccccccc' });
     await tick(); await tick();
     check(G, hc === 1 && hid.rafs.length === 0, 'in a hidden tab the change comes at once, without a frame, once', hc);
+  }
+  // ---- the 15 s silence at its edge (the page checks every 5 s from open) ----
+  for (const [heard, closes] of [[1, false], [4999, true]]) {
+    const p = page({ hash: 'ROOMBB' });
+    await tick();
+    const ws = p.ws(), t0 = p.clock.now;
+    ws.open();
+    p.clock.advance(heard);
+    ws.recv({ t: 'join', peer: 'pbbbbbbbbbbbb' });   // last word heard at t0 + heard
+    p.clock.advance(t0 + (closes ? 20000 : 15000) - p.clock.now);   // the check at 14,999 or 15,001 ms after it
+    check(G, closes ? ws.closedWith === 4901 : ws.closedWith === null,
+      `a connection silent ${closes ? '15,001 ms is closed with 4901' : '14,999 ms stays open'}`, ws.closedWith);
+  }
+  // ---- the receipt at exactly 8 KB read ----
+  {
+    const p = page({ hash: 'ROOMCC' });
+    await tick();
+    const ws = p.ws();
+    ws.open();
+    const m1 = JSON.stringify({ t: 'p', peer: 'pbbbbbbbbbbbb', patch: { r: 'x'.repeat(8060) } });
+    ws.recv(m1);
+    const none = !ws.sent.some(m => /^a\d/.test(m));
+    const m2 = JSON.stringify({ t: 'p', peer: 'pbbbbbbbbbbbb', patch: { r: 'y'.repeat(60) } });
+    ws.recv(m2);
+    const receipts = ws.sent.filter(m => /^a\d/.test(m));
+    check(G, m1.length < 8192 && m1.length + m2.length >= 8192 && none && eq(receipts, ['a' + (m1.length + m2.length)]),
+      `no receipt after ${m1.length.toLocaleString('en')} characters read; one with the exact count (a${m1.length + m2.length}) once 8,192 is passed`, receipts);
   }
   // ---- round trip ----
   {
