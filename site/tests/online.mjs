@@ -224,10 +224,38 @@ async function orderTest(scn, host, friend) {
     `T4.4 a friend's order reached the host in ${hostMs} ms; the unit turned on the friend's page after ${turnMs} ms (target ${2 * delay + 200})`, { hostMs, turnMs });
 }
 
+// issue 46: how each page keeps up, printed as a note: frames a second, battle and drawing ms a frame, snapshots a second
+// and ms since the newest one (friends), and how far the page's newest news is behind the host's battle time
+async function rates(S, label, host, friends) {
+  const all = [host, ...friends];
+  const r = await Promise.all(all.map(p => E(p, () => ({ fps: __stats.fps, up: __stats.updateMs, draw: __stats.renderMs, snaps: __stats.snaps, age: __stats.snapAge,
+    t: time, hT: mode === 'guest' ? net.hT : null, vis: document.visibilityState, over, round: net.round, cd: net.cdReq || 0, mc: !!myConcede, paused }))));
+  const ht = r[0].t;
+  const row = (x, i) => `${i ? 'f' + i : 'host'} ${x.fps} fps, ${x.up}+${x.draw} ms` + (i ? `, ${x.snaps} snaps/s, age ${x.age} ms, behind ${x.hT == null ? '-' : Math.round((ht - x.hT) * 1000)} ms` : `, t ${Math.round(ht * 10) / 10} s`) + (x.vis !== 'visible' ? ' ' + x.vis : '');
+  note(S, `${label}: ` + r.map(row).join(' | '), r);
+  return r;
+}
+// a friend concedes (two clicks within 3 s); returns ms between the clicks and whether the page then counts as conceded
+async function concedeBy(f) {
+  const t0 = Date.now();
+  await f.click('#concedeBtn');
+  const t1 = Date.now();
+  await f.click('#concedeBtn');
+  const t2 = Date.now();
+  const st = await E(f, () => ({ mc: !!myConcede, cd: net.cdReq || 0, round: net.round, armed: concedeArmT }));
+  return { first: t1 - t0, between: t2 - t1, ...st };
+}
+
 // T4.6: the end on every page
 async function endTest(scn, host, friends) {
   const ok = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 30000)));
   check(scn, ok.every(Boolean), `every page shows the end screen (${ok.filter(Boolean).length} of ${ok.length})`);
+  if (!ok.every(Boolean)) {   // say why, then stop this game: nothing after it can pass
+    await rates(scn, 'no end screen', host, friends);
+    const h = await E(host, () => ARMIES.map(A => ({ id: A.id, team: A.team, owner: A.owner, conceded: !!A.conceded, up: regs.filter(r => r.army === A.id && r.alive && !r.flee && !r.wait).length })));
+    note(scn, 'host armies: ' + h.map(a => `${a.id} team ${a.team} ${a.owner}${a.conceded ? ' conceded' : ''} ${a.up} up`).join(', '), h);
+    return false;
+  }
   await sleep(3000);   // the last snapshots and the report's final samples
   const ends = await Promise.all([host, ...friends].map(p => E(p, () => ({ w: winner, lost: JSON.stringify(stats.lost), t: Math.round(time),
     report: ((document.getElementById('endReport') || {}).innerText || '').replace(/ \((you|your team)\)/g, '') }))));   // each page marks its own army "(you)" and team "(your team)"
@@ -237,6 +265,7 @@ async function endTest(scn, host, friends) {
   check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`);
   check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
     sameReport ? undefined : ends.map(e => e.report));
+  return true;
 }
 
 // D4: pause in an online battle of the new modes
@@ -273,6 +302,7 @@ async function pauseTest(S, host, friends, ally, foe) {
   t0 = Date.now();
   await ally.click('#pauseBtn');
   at = await goneOn(5000);
+  await rates(S, 'after the resume', host, friends);
   await sleep(3000);
   const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves }))));
   const hT2 = await E(host, () => time);
@@ -416,6 +446,7 @@ async function team(S, size, kind = 'team') {
   }
   const field = await E(host, () => ({ armies: ARMIES.length, units: regs.filter(r => !r.ghost).length, map: mapId, fs: FS }));
   note(S, `${field.armies} armies, ${field.units} units, map ${field.map}, field scale ${field.fs}`);
+  await rates(S, 'battle start', host, friends);
   await orderTest(S, host, foe);
   await watch(S, host, kind === 'ffa' ? friends.slice(0, 2) : [ally, foe].filter(Boolean), SECONDS);
   const largest = await E(host, () => window.__stats.bytesOut);
@@ -424,8 +455,11 @@ async function team(S, size, kind = 'team') {
   const pmax = await E(host, () => window.__pmax);
   check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes (limit 4,096)`);
   // the other team concedes; the host's team wins
-  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
-  await endTest(S, host, friends);
+  await rates(S, 'before the concession', host, friends);
+  const cds = [];
+  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) cds.push(await concedeBy(f));
+  note(S, 'concession clicks: ' + cds.map(c => `${c.first}+${c.between} ms${c.mc ? '' : ' NOT conceded'}`).join(', '), cds);
+  if (!await endTest(S, host, friends)) return;
   await Promise.all([host, ...friends].map(p => p.click('#rematchBtn')));
   const re = await Promise.all([host, ...friends].map(p => toBattle(p, 2)));
   const st = re.every(Boolean) ? undefined : await Promise.all([host, ...friends].map(p => E(p, () => ({ s: net.state, started, round: net.round, ph: net.ph, over, re: net.wantRe,
