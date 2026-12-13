@@ -29,11 +29,11 @@ Goal: automatic checks on every change, and line coverage of at least 70% overal
 | 1 | Run the standing checks automatically on every push and pull request (done 13 Dec 2026) | S | |
 | 2 | Make the browser test suites run on Linux and in CI (first Firefox run) | M | 1 |
 | 3 | Build the coverage report and measure the baseline (done 13 Dec 2026) | M | |
-| 4 | Unit tests for the game's pure helpers | M | 3 |
+| 4 | Unit tests for the game's pure helpers (done 13 Dec 2026) | M | 3 |
 | 5 | Seeded battle scenarios for every mode and every extra | M | 3 |
 | 6 | Browser tests for the menu, muster, deploy, orders and end screen | M | 2, 3 |
-| 7 | Unit tests for the relay and the stand-in | M | 3 |
-| 8 | Tests for the site build | S | 3 |
+| 7 | Unit tests for the relay and the stand-in (done 13 Dec 2026: relay and stand-in 100% line coverage) | M | 3 |
+| 8 | Tests for the site build (done 13 Dec 2026) | S | 3 |
 | 9 | Reach 70% coverage and enforce it on every pull request | M | 3 to 8 |
 | 10 | Bring the plans up to date with what is built (done 13 Dec 2026) | S | |
 

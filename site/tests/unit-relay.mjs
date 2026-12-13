@@ -1,0 +1,698 @@
+// Unit tests for the relay (site/worker.js) and the stand-in (site/room-shim.js), issue 7: npm run test:relay-unit.
+// No wrangler dev, no network, no real time: both run in plain Node with hand-made stand-ins, in a few seconds.
+//
+// Why plain Node and not @cloudflare/vitest-pool-workers: that pool runs the Worker inside workerd, the real runtime,
+// which is closer to production, but (1) it brings vitest and the pool as new dev dependencies; (2) its coverage goes
+// through vitest's istanbul instrumentation, not V8's block coverage, so it would not join the report of
+// tests/coverage.mjs, which reads NODE_V8_COVERAGE; (3) the drop-out cases need 10 s and 15 s to pass, which a fake
+// clock does at once but the real runtime would have to wait for. The real runtime is still tested end to end by
+// npm run test:relay (t2.mjs, against wrangler dev). Here the Worker is imported as the file it is (so V8 names it
+// site/worker.js), with `cloudflare:workers` resolved to a two-line stand-in by a module hook, and the Durable Object's
+// context (acceptWebSocket, getWebSockets, attachments, the auto-answered ping), WebSocketPair and Response are faked.
+// The stand-in runs through new Function with //# sourceURL=site/room-shim.js, as tests/lib/players.mjs does, with a
+// fake WebSocket, window, timers and clock.
+//
+// Every check prints PASS or FAIL; the script exits 1 when any failed.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { registerHooks } from 'node:module';
+
+const SITE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const T0 = Date.now();
+let failed = 0, passed = 0;
+function check(group, ok, text, got) {
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${group}  ${text}${!ok && got !== undefined ? '   got: ' + JSON.stringify(got) : ''}`);
+  if (ok) passed++; else failed++;
+}
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// ---------- a fake clock with timers (both parts use one per test) ----------
+function makeClock(start = 1_700_000_000_000) {
+  const c = { now: start, timers: [], id: 0 };
+  c.setTimeout = (fn, ms) => { const id = ++c.id; c.timers.push({ at: c.now + Math.max(0, +ms || 0), fn, id }); return id; };
+  c.setInterval = (fn, ms) => { const id = ++c.id; const t = { at: c.now + ms, fn, id, every: ms }; c.timers.push(t); return id; };
+  c.clearTimeout = c.clearInterval = id => { const i = c.timers.findIndex(t => t.id === id); if (i >= 0) c.timers.splice(i, 1); };
+  c.advance = ms => {
+    const end = c.now + ms;
+    for (;;) {
+      c.timers.sort((a, b) => a.at - b.at || a.id - b.id);
+      const t = c.timers[0];
+      if (!t || t.at > end) break;
+      c.now = t.at;
+      if (t.every) t.at += t.every; else c.timers.shift();
+      t.fn();
+    }
+    c.now = end;
+  };
+  return c;
+}
+
+// =====================================================================================================================
+// The relay
+// =====================================================================================================================
+registerHooks({
+  resolve(spec, ctx, next) {
+    if (spec === 'cloudflare:workers') return { url: 'data:text/javascript,export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }', shortCircuit: true };
+    return next(spec, ctx);
+  },
+});
+
+class FakeWS {
+  constructor() { this.inbox = []; this.closed = null; this.att = null; this.other = null; this.accepted = false; this.pingedAt = 0; }
+  send(m) { if (this.closed) throw new Error('closed'); this.other.inbox.push(m); }
+  close(code, reason) {
+    if (this.closed) return;
+    this.closed = { code, reason };
+    if (this.other && !this.other.closed) this.other.closed = { code, reason };
+  }
+  accept() { this.accepted = true; }
+  serializeAttachment(v) {
+    const s = JSON.stringify(v);
+    if (s && s.length > 16384) throw new Error('attachment over 16,384 bytes');
+    this.att = v == null ? null : structuredClone(v);
+  }
+  deserializeAttachment() { return this.att == null ? null : structuredClone(this.att); }
+}
+const saved = { Response: globalThis.Response, WebSocketPair: globalThis.WebSocketPair, Pair: globalThis.WebSocketRequestResponsePair,
+  now: Date.now, setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout };
+let clock = makeClock();
+globalThis.WebSocketPair = class { constructor() { const a = new FakeWS(), b = new FakeWS(); a.other = b; b.other = a; this[0] = a; this[1] = b; } };
+globalThis.WebSocketRequestResponsePair = class { constructor(request, response) { this.request = request; this.response = response; } };
+// Node's own Response refuses status 101
+globalThis.Response = class { constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.webSocket = init.webSocket; } };
+Date.now = () => clock.now;
+globalThis.setTimeout = (fn, ms) => clock.setTimeout(fn, ms);
+globalThis.clearTimeout = id => clock.clearTimeout(id);
+
+const worker = await import(pathToFileURL(path.join(SITE, 'worker.js')).href);
+const { Room, LIMITS } = worker;
+
+function makeCtx() {
+  const list = [];
+  return {
+    list, auto: null,
+    acceptWebSocket(ws) { ws.hibernatable = true; list.push(ws); },
+    getWebSockets() { return list.filter(w => !w.closed); },
+    setWebSocketAutoResponse(pair) { this.auto = pair; },
+    getWebSocketAutoResponseTimestamp(ws) { return ws.pingedAt ? new Date(ws.pingedAt) : null; },
+  };
+}
+const headers = h => ({ get: k => { const f = Object.keys(h).find(x => x.toLowerCase() === k.toLowerCase()); return f ? h[f] : null; } });
+
+// A fresh room on its own clock. join(query) is a page connecting; the returned player sends and reads like a page.
+function newRoom() {
+  clock = makeClock();
+  const ctx = makeCtx();
+  const R = { ctx, room: new Room(ctx, {}) };
+  R.join = async (q = '') => {
+    const res = await R.room.fetch({ url: 'https://fok.test/room/ABCD' + (q ? '?' + q : ''), headers: headers({ Upgrade: 'websocket' }) });
+    clock.advance(1);   // pages join one after another (the room orders peers by join time)
+    return player(R, res);
+  };
+  return R;
+}
+function player(R, res) {
+  const client = res.webSocket, server = client.other;
+  const p = { res, client, server, read: 0 };
+  p.all = () => client.inbox.map(m => m === 'pong' ? m : JSON.parse(m));
+  p.take = () => { const n = p.all().slice(p.read); p.read = client.inbox.length; return n; };   // messages since the last take
+  p.hello = () => p.all().find(m => m.t === 'hello');
+  p.id = () => (p.hello() || {}).you;
+  p.send = async m => {
+    if (server.closed) return;
+    // the runtime answers the auto-response pair itself, without calling the room
+    if (R.ctx.auto && m === R.ctx.auto.request) { server.pingedAt = clock.now; client.inbox.push(R.ctx.auto.response); return; }
+    await R.room.webSocketMessage(server, m);
+    // a close made by the room reaches the page, whose answer the runtime hands back to webSocketClose
+    if (server.closed && !server.told) { server.told = true; await R.room.webSocketClose(server, server.closed.code, server.closed.reason); }
+  };
+  p.patch = (patch, extra) => p.send(JSON.stringify({ t: 'p', patch, ...extra }));
+  p.close = async (code = 1000) => { client.closed = { code }; server.told = true; await R.room.webSocketClose(server, code, ''); };
+  return p;
+}
+
+async function relayTests() {
+  const G = 'relay';
+  // ---- hello, join, patch, leave ----
+  {
+    const R = newRoom();
+    const a = await R.join();
+    check(G, R.ctx.list.length === 1 && a.server.hibernatable && a.res.status === 101, 'a page is accepted with the Hibernation API (status 101)');
+    const ha = a.hello();
+    check(G, ha && /^p[0-9a-f]{12}$/.test(ha.you) && eq(ha.peers, [{ peer: ha.you, presence: {} }]), 'hello names the page (p + 12 hex) and lists it alone', ha);
+    await a.patch({ x: 1, y: 'two' });
+    const b = await R.join();
+    const hb = b.hello();
+    check(G, hb && eq(hb.peers, [{ peer: a.id(), presence: { x: 1, y: 'two' } }, { peer: b.id(), presence: {} }]), 'hello lists the peers already there, oldest first, with their presence', hb);
+    check(G, eq(a.take().slice(1), [{ t: 'join', peer: b.id() }]), 'the others are told of a join');
+    b.take();
+    await a.patch({ x: null, z: [1, 2] });
+    check(G, eq(b.take(), [{ t: 'p', peer: a.id(), patch: { x: null, z: [1, 2] } }]), 'a presence patch is passed on to the others as sent');
+    check(G, a.take().length === 0, 'the sender does not get its own patch back');
+    const c = await R.join();
+    check(G, eq(c.hello().peers[0].presence, { y: 'two', z: [1, 2] }), 'patches merge by top-level key and null clears a key', c.hello().peers[0]);
+    b.take(); a.take();
+    await c.close(1000);
+    check(G, eq(a.take(), [{ t: 'leave', peer: c.id() }]) && eq(b.take(), [{ t: 'leave', peer: c.id() }]), 'a normal close is told to the others at once as leave');
+    // whole presence (`all`, sent on every connect) replaces and travels as {t:'s'}
+    await a.patch({ only: 1 }, { all: true });
+    check(G, eq(b.take(), [{ t: 's', peer: a.id(), presence: { only: 1 } }]), 'a whole presence (all) replaces the old one and is passed on as {t:\'s\'}');
+    // what is not a presence patch is ignored, and the connection stays
+    for (const m of ['not json', JSON.stringify({ t: 'x', patch: {} }), JSON.stringify({ t: 'p', patch: [1] }), JSON.stringify({ t: 'p' }), 'null', 'a0'])
+      await a.send(m);
+    await R.room.webSocketMessage(a.server, new ArrayBuffer(4));
+    check(G, b.take().length === 0 && !a.server.closed, 'other messages (not JSON, other types, arrays, binary, a0) are ignored and the connection stays');
+    // the room wakes from hibernation knowing everyone's presence (kept on the connections)
+    R.room = new Room(R.ctx, {});
+    const d = await R.join();
+    check(G, eq(d.hello().peers.map(p => p.presence), [{ only: 1 }, {}, {}]), 'after hibernation (a new Room object) a new page still gets everyone\'s presence', d.hello().peers);
+    // an error ends the connection like an abnormal close without a key: leave at once
+    a.take();
+    await R.room.webSocketError(d.server);
+    check(G, eq(a.take(), [{ t: 'leave', peer: d.id() }]), 'a socket error is a leave');
+  }
+  // ---- every limit, pinned (other checks compare against LIMITS, so a changed value would move them too) ----
+  check(G, eq(LIMITS, { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 }),
+    'the limits are exactly 12 peers, 4,096 presence, 8,192 message, 30/s, burst 60, 32 KB window, 10 s grace, 15 s silence', LIMITS);
+  // ---- the 10 s grace at its edge ----
+  {
+    const R = newRoom();
+    const a = await R.join('peer=p0000000000e1&key=cccccccccccccccc'), b = await R.join();
+    b.take();
+    await a.close(1006);
+    clock.advance(9999);
+    const at9999 = b.take();
+    clock.advance(2);
+    const at10001 = b.take();
+    check(G, at9999.length === 0 && eq(at10001, [{ t: 'leave', peer: 'p0000000000e1' }]), 'a dropped page with a key: nothing told at 9,999 ms, the leave at 10,001 ms', [at9999, at10001]);
+  }
+  // ---- the 15 s silence at its edge (the room checks on the next message, at most every 2 s) ----
+  for (const [wait, closes] of [[14999, false], [15001, true]]) {
+    const R = newRoom();
+    const t0 = clock.now;
+    const a = await R.join(), b = await R.join();
+    clock.advance(t0 + wait - clock.now);
+    await b.send('{}');
+    check(G, closes ? a.client.closed && a.client.closed.code === 4901 : !a.client.closed,
+      `a page silent ${wait.toLocaleString('en')} ms ${closes ? 'is closed with 4901' : 'stays open'} at the next message`, a.client.closed);
+  }
+  // ---- ping ----
+  {
+    const R = newRoom();
+    const a = await R.join();
+    check(G, R.ctx.auto && R.ctx.auto.request === 'ping' && R.ctx.auto.response === 'pong', 'the room registers ping/pong as an automatic answer (no wake-up)', R.ctx.auto);
+    await a.send('ping');
+    check(G, a.all().at(-1) === 'pong', '`ping` is answered with `pong`');
+  }
+  // ---- named peer id ----
+  {
+    const R = newRoom();
+    const a = await R.join('peer=p0123456789ab');
+    check(G, a.id() === 'p0123456789ab', 'a page may name its peer id (?peer=p + 12 hex)', a.id());
+    const b = await R.join('peer=p0123456789ab');
+    check(G, b.id() !== 'p0123456789ab' && /^p[0-9a-f]{12}$/.test(b.id()), 'a taken id gets a new one', b.id());
+    const c = await R.join('peer=P0123456789AB');
+    const d = await R.join('peer=p01234');
+    check(G, /^p[0-9a-f]{12}$/.test(c.id()) && c.id() !== 'p0123456789ab' && /^p[0-9a-f]{12}$/.test(d.id()) && d.id() !== 'p01234', 'a malformed id gets a new one');
+  }
+  // ---- 12 connections ----
+  {
+    const R = newRoom();
+    const ps = [];
+    for (let i = 0; i < LIMITS.peers; i++) ps.push(await R.join());
+    for (const p of ps) p.take();
+    const extra = await R.join();
+    check(G, LIMITS.peers === 12 && ps.every(p => !p.client.closed) && ps.length === 12, 'twelve pages are let in');
+    check(G, extra.client.closed && extra.client.closed.code === 4001 && extra.res.status === 101 && !extra.hello(), 'the 13th connection is closed with 4001 (and gets no hello)', extra.client.closed);
+    check(G, ps.every(p => p.take().length === 0), 'the others hear nothing of a refused page');
+    await ps[0].close(1000);
+    const again = await R.join();
+    check(G, !again.client.closed && again.hello(), 'once one leaves, a new page gets in');
+  }
+  // ---- presence over 4,096 bytes ----
+  {
+    const R = newRoom();
+    const a = await R.join(), b = await R.join();
+    b.take();
+    await a.patch({ big: 'a'.repeat(4000) });
+    check(G, b.take().length === 1, 'a presence of 4,010 bytes is passed on');
+    // 2,100 two-byte characters: under 4,096 characters but over 4,096 bytes
+    await a.patch({ big: 'é'.repeat(2100) });
+    const refused = a.take().filter(m => m.t === 'refused');
+    check(G, refused.length === 1 && /4096/.test(refused[0].why), 'a presence over 4,096 bytes (counted in UTF-8) is refused with {t:\'refused\'}', refused);
+    check(G, !a.server.closed && !a.client.closed && b.take().length === 0, 'the refused patch is not passed on and the connection stays');
+    const c = await R.join();
+    check(G, c.hello().peers[0].presence.big === 'a'.repeat(4000), 'the room keeps the presence from before the refused patch');
+  }
+  // ---- message over 8,192 bytes ----
+  {
+    const R = newRoom();
+    const a = await R.join(), b = await R.join();
+    await a.send('x'.repeat(LIMITS.message));
+    check(G, LIMITS.message === 8192 && !a.client.closed, 'a message of exactly 8,192 characters is taken');
+    await b.send('x'.repeat(8193));
+    check(G, b.client.closed && b.client.closed.code === 1009, 'a message over 8,192 is closed with 1009', b.client.closed);
+  }
+  // ---- rate: 30 a second, bursts to 60 ----
+  {
+    const R = newRoom();
+    const a = await R.join(), b = await R.join();
+    for (let i = 0; i < 60; i++) await a.patch({ i });
+    check(G, !a.client.closed, 'a burst of 60 messages at once is let through');
+    await a.patch({ i: 60 });
+    check(G, a.client.closed && a.client.closed.code === 4003, 'the 61st at the same moment is closed with 4003', a.client.closed);
+    for (let i = 0; i < 60; i++) await b.patch({ i });
+    clock.advance(1000);
+    for (let i = 0; i < 30; i++) await b.patch({ i });
+    check(G, !b.client.closed, 'a second later 30 more are let through (30 a second)');
+    await b.patch({ i: 31 });
+    check(G, b.client.closed && b.client.closed.code === 4003, 'and the next one is closed with 4003', b.client.closed);
+    const c = await R.join();
+    for (let s = 0; s < 40; s++) { for (let i = 0; i < 30; i++) await c.patch({ i }); clock.advance(1000); }
+    check(G, !c.client.closed, '30 a second, held for 40 seconds, is never closed');
+  }
+  // ---- flow control ----
+  {
+    const R = newRoom();
+    const a = await R.join(), slow = await R.join('ack=1'), plain = await R.join();
+    a.take(); slow.take(); plain.take();
+    const patch = s => ({ s, rows: 'r'.repeat(3000) });
+    for (let s = 1; s <= 16; s++) await a.patch(patch(s));
+    const got = slow.take();
+    const sent = got.reduce((n, m) => n + JSON.stringify(m).length, 0);
+    check(G, got.length === 11 && got.every(m => m.t === 'p') && sent > LIMITS.window && sent - JSON.stringify(got.at(-1)).length <= LIMITS.window,
+      'a page with ?ack=1 is sent patches until more than 32 KB is unread, then held back', { n: got.length, sent });
+    check(G, plain.take().length === 16, 'a page without ?ack=1 gets every patch');
+    await slow.send('a100');
+    check(G, slow.take().length === 0, 'a receipt that leaves more than 32 KB unread sends nothing');
+    await slow.send('a' + 20000);
+    const caught = slow.take();
+    check(G, caught.length === 1 && caught[0].t === 's' && caught[0].peer === a.id() && caught[0].presence.s === 16,
+      'once it has read enough, it gets the sender\'s whole newest presence once, as {t:\'s\'}', caught.map(m => [m.t, m.presence && m.presence.s]));
+    await a.patch(patch(17));
+    check(G, eq(slow.take().map(m => [m.t, m.patch && m.patch.s]), [['p', 17]]), 'then patches flow again');
+    // hold back two senders: each one's newest whole presence, once
+    const b = await R.join();
+    b.take(); a.take(); slow.take();
+    for (let s = 18; s <= 30; s++) { await a.patch(patch(s)); await b.patch({ hp: s }); }
+    slow.take();
+    await slow.send('a' + 60000);
+    const both = slow.take();
+    check(G, both.length === 2 && both.every(m => m.t === 's') && eq(both.map(m => m.peer).sort(), [a.id(), b.id()].sort())
+      && both.find(m => m.peer === a.id()).presence.s === 30 && both.find(m => m.peer === b.id()).presence.hp === 30,
+      'two senders held back: each one\'s newest presence once', both.map(m => [m.t, m.peer]));
+  }
+  // ---- drop-outs: the place kept 10 s for ?peer=&key= ----
+  {
+    const R = newRoom();
+    const id = 'p00000000000a', key = '0123456789abcdef';
+    const a = await R.join(`peer=${id}&key=${key}&ack=1`), b = await R.join();
+    await a.patch({ army: 3 });
+    b.take();
+    await a.close(1006);
+    check(G, b.take().length === 0, 'an abnormal close with a key is not told to the others at once');
+    clock.advance(5000);
+    const a2 = await R.join(`peer=${id}&key=${key}&ack=1`);
+    check(G, a2.id() === id && eq(a2.hello().peers.find(p => p.peer === id).presence, { army: 3 }), 'the same id and key within 10 s take the place back with its presence', a2.hello());
+    await b.send('ping');
+    clock.advance(10000);
+    await b.send('ping');
+    check(G, b.take().filter(m => m !== 'pong').length === 0, 'the others hear neither a join nor a leave');
+    await a2.close(1006);
+    const wrong = await R.join(`peer=${id}&key=fedcba9876543210`);
+    check(G, wrong.id() !== id && !wrong.client.closed, 'a wrong key does not get the kept place (a new id instead)', wrong.id());
+    check(G, eq(b.take(), [{ t: 'join', peer: wrong.id() }]), 'the others see only the newcomer join');
+    clock.advance(LIMITS.grace + 1);
+    await b.send('ping');   // b pings, as pages do every 5 s, so it is not taken for silent
+    check(G, eq(b.take().filter(m => m !== 'pong'), [{ t: 'leave', peer: id }]), 'after 10 s without return the others are told it left');
+    const late = await R.join(`peer=${id}&key=${key}`);
+    check(G, late.id() === id && eq(late.hello().peers.find(p => p.peer === id).presence, {}), 'after the 10 s the id is free again but the presence is gone');
+    // a page coming back while its old connection still looks open: the old one is replaced
+    b.take();
+    const id2 = 'p00000000000b', key2 = 'aaaaaaaaaaaaaaaa';
+    const c = await R.join(`peer=${id2}&key=${key2}`);
+    await c.patch({ v: 1 });
+    b.take();
+    const c2 = await R.join(`peer=${id2}&key=${key2}`);
+    check(G, c2.id() === id2 && c2.hello().peers.filter(p => p.peer === id2).length === 1 && c2.hello().peers.find(p => p.peer === id2).presence.v === 1,
+      'a new connection with the same id and key replaces one that still looks open', c2.hello().peers);
+    await c.patch({ v: 2 });
+    check(G, c.client.closed && c.client.closed.code === 4000, 'the replaced connection is closed with 4000 when it speaks', c.client.closed);
+    check(G, b.take().length === 0, 'and the others notice nothing');
+    // without a key, an abnormal close is a leave at once; a kept place counts against the 12
+    const n = await R.join();
+    b.take();
+    await n.close(1006);
+    check(G, eq(b.take(), [{ t: 'leave', peer: n.id() }]), 'without a key an abnormal close is a leave at once', b.all().slice(-3));
+    check(G, !b.client.closed, 'a page that only pings is never taken for silent');
+  }
+  {
+    const R = newRoom();
+    const key = 'bbbbbbbbbbbbbbbb';
+    const ps = [];
+    for (let i = 0; i < 12; i++) ps.push(await R.join(`peer=p${String(i).padStart(12, '0')}&key=${key}`));
+    await ps[0].close(1006);
+    const other = await R.join();
+    check(G, other.client.closed && other.client.closed.code === 4001, 'a place kept after a drop-out counts against the 12 (a stranger gets 4001)', other.client.closed);
+    const back = await R.join(`peer=p000000000000&key=${key}`);
+    check(G, !back.client.closed && back.id() === 'p000000000000', 'while the page that dropped out gets back in');
+  }
+  // ---- a silent page ----
+  {
+    const R = newRoom();
+    const a = await R.join(), b = await R.join(), c = await R.join();
+    a.take(); b.take();
+    clock.advance(10000);
+    await c.send('ping');   // c's pings keep it, though it sends nothing else
+    clock.advance(6000);
+    await c.send('ping');
+    await b.patch({ k: 1 });
+    check(G, a.client.closed && a.client.closed.code === 4901, 'a page silent for 15 s (no message, no ping) is closed with 4901', a.client.closed);
+    check(G, !b.client.closed && !c.client.closed, 'pages that spoke or pinged are kept');
+    check(G, b.take().some(m => m.t === 'leave' && m.peer === a.id()), 'the others are told the silent page left');
+  }
+  // ---- webSocketClose answers with the code it got ----
+  {
+    const R = newRoom();
+    const a = await R.join(), b = await R.join();
+    await R.room.webSocketClose(a.server, 4005, 'bye');
+    await R.room.webSocketClose(b.server, 1006, '');
+    check(G, a.server.closed.code === 4005 && b.server.closed.code === undefined, 'the close is answered with the page\'s code (none for 1006)', [a.server.closed, b.server.closed]);
+  }
+  // ---- the Worker's own fetch: origin, address, PRETEND_FULL, daily limit ----
+  {
+    clock = makeClock();
+    const asked = [];
+    const env = { ROOMS: { getByName: name => ({ fetch: async () => { asked.push(name); return new Response(null, { status: 101 }); } }) } };
+    const go = (url, h = {}, e = env) => worker.default.fetch({ url, headers: headers({ Upgrade: 'websocket', ...h }) }, e);
+    let r = await go('https://fok.test/room/abcd23', { Origin: 'https://evil.test' });
+    check(G, r.status === 403 && asked.length === 0, 'another origin gets 403', r.status);
+    r = await go('https://fok.test/room/abcd23', { Origin: 'https://fok.test' });
+    check(G, r.status === 101 && eq(asked, ['ABCD23']), 'the site\'s own origin reaches the room, its id in capitals', asked);
+    r = await go('https://fok.test/room/K7QD2M');
+    check(G, r.status === 101 && asked.at(-1) === 'K7QD2M', 'a client with no Origin is let in');
+    r = await go('https://fok.test/room/ab');
+    const r2 = await go('https://fok.test/other');
+    check(G, r.status === 404 && r2.status === 404, 'other addresses get 404');
+    r = await worker.default.fetch({ url: 'https://fok.test/room/K7QD2M', headers: headers({}) }, env);
+    check(G, r.status === 426, 'a room without a WebSocket upgrade gets 426');
+    r = await go('https://fok.test/room/K7QD2M', {}, { ...env, PRETEND_FULL: '1' });
+    check(G, r.status === 101 && r.webSocket.closed && r.webSocket.closed.code === 4002 && r.webSocket.other.accepted, 'PRETEND_FULL=1 closes the connection with 4002', r.webSocket.closed);
+    const failing = msg => ({ ROOMS: { getByName: () => ({ fetch: async () => { throw new Error(msg); } }) } });
+    r = await go('https://fok.test/room/K7QD2M', {}, failing('Exceeded allowed volume of requests in Durable Objects free tier'));
+    check(G, r.webSocket.closed && r.webSocket.closed.code === 4002, 'a room refused for the daily allowance closes with 4002', r.webSocket.closed);
+    r = await go('https://fok.test/room/K7QD2M', {}, failing('something else'));
+    check(G, r.webSocket.closed && r.webSocket.closed.code === 1011, 'any other failure closes with 1011', r.webSocket.closed);
+  }
+}
+
+await relayTests();
+Object.assign(globalThis, { Response: saved.Response, WebSocketPair: saved.WebSocketPair, WebSocketRequestResponsePair: saved.Pair,
+  setTimeout: saved.setTimeout, clearTimeout: saved.clearTimeout });
+Date.now = saved.now;
+for (const k of ['WebSocketPair', 'WebSocketRequestResponsePair']) if (globalThis[k] === undefined) delete globalThis[k];
+
+// =====================================================================================================================
+// The stand-in
+// =====================================================================================================================
+const SHIM = fs.readFileSync(path.join(SITE, 'room-shim.js'), 'utf8');
+const ALPHA = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
+
+// One page running the stand-in. Returns { room, win, sockets, clock, rafs, frame() }. The fake WebSocket is driven by
+// the test: s.open(), s.recv(message), s.drop(code); the page's own close() reaches onclose on the next timer turn.
+function page({ hash = '', host = 'fok.test', protocol = 'https:', search = '', hidden = false, raf = true } = {}) {
+  const ck = makeClock(1000);
+  const sockets = [], rafs = [];
+  class WS {
+    constructor(url) { this.url = url; this.readyState = 0; this.sent = []; this.bufferedAmount = 0; this.closedWith = null; sockets.push(this); }
+    send(m) { if (this.readyState !== 1) throw new Error('not open'); this.sent.push(m); }
+    close(code = 1000, reason = '') { if (this.readyState === 3) return; this.readyState = 3; this.closedWith = code; ck.setTimeout(() => this.onclose && this.onclose({ code, reason }), 0); }
+    open() { this.readyState = 1; this.onopen(); }
+    recv(m) { this.onmessage({ data: typeof m === 'string' ? m : JSON.stringify(m) }); }
+    drop(code = 1006) { this.readyState = 3; this.onclose({ code, reason: '' }); }
+    json() { return this.sent.filter(m => m[0] === '{').map(m => JSON.parse(m)); }
+  }
+  const hostname = host.replace(/:\d+$/, '');
+  const win = {
+    location: { origin: protocol + '//' + host, pathname: '/', hash: hash ? '#' + hash : '', protocol, host, hostname, search },
+    __stats: { rtt: null },
+    requestAnimationFrame: raf ? cb => rafs.push(cb) : undefined,
+  };
+  const history = { state: null, replaceState(s, t, u) { win.location.hash = u; } };
+  const performance = { now: () => ck.now };
+  const document = { hidden };
+  class MessageChannel { constructor() { this.port1 = {}; this.port2 = { postMessage: () => queueMicrotask(() => this.port1.onmessage()) }; } }
+  // eslint-disable-next-line no-new-func
+  new Function('window', 'history', 'WebSocket', 'performance', 'crypto', 'TextEncoder', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+    'URLSearchParams', 'document', 'MessageChannel', 'requestAnimationFrame', SHIM + '\n//# sourceURL=site/room-shim.js')(
+    win, history, WS, performance, crypto, TextEncoder, ck.setTimeout, ck.clearTimeout, ck.setInterval, ck.clearInterval,
+    URLSearchParams, document, MessageChannel, win.requestAnimationFrame);
+  let room = null;
+  win.claude.use('room').then(r => { room = r; });
+  const P = { win, sockets, clock: ck, rafs, get room() { return room; } };
+  P.frame = () => { const cbs = rafs.splice(0); for (const cb of cbs) cb(); };
+  P.ws = () => sockets.at(-1);
+  P.me = () => new URL(P.ws().url).searchParams.get('peer');
+  return P;
+}
+const tick = () => new Promise(r => queueMicrotask(r));
+
+async function shimTests() {
+  const G = 'stand-in';
+  // ---- room id, connecting ----
+  {
+    const p = page();
+    await tick();
+    const room = p.room;
+    check(G, room.roomId === null && room.link === 'https://fok.test/' && p.sockets.length === 0, 'a page without a room id does not connect');
+    check(G, (await p.win.claude.use('other')) === null, 'only the room is offered');
+    await room.presence({});
+    check(G, room.roomId === null && p.sockets.length === 0, 'an empty presence write neither makes a room nor connects');
+    await room.presence({ g: { role: 'host' } });
+    const id = room.roomId;
+    check(G, ALPHA.test(id), 'the first presence write makes a room id of six of A-Z2-9 without look-alikes', id);
+    check(G, p.win.location.hash === '#' + id && room.link === 'https://fok.test/#' + id, 'the id goes into the address bar and the invite link', room.link);
+    check(G, p.sockets.length === 1 && new RegExp(`^wss://fok\\.test/room/${id}\\?peer=p[0-9a-f]{12}&key=[0-9a-f]{16}&ack=1$`).test(p.ws().url),
+      'and the page connects (wss, its own peer id and secret key, ack=1)', p.ws().url);
+    const ids = new Set();
+    for (let i = 0; i < 300; i++) { const q = page(); await tick(); await q.room.presence({ a: 1 }); ids.add(q.room.roomId); }
+    check(G, [...ids].every(x => ALPHA.test(x)) && ids.size > 290, '300 new rooms: every id well formed, nearly all different', ids.size);
+    const h = page({ hash: 'k7qd2m', protocol: 'http:', host: 'localhost:8787' });
+    await tick();
+    check(G, h.room.roomId === 'K7QD2M' && h.sockets.length === 1 && h.ws().url.startsWith('ws://localhost:8787/room/K7QD2M?'), 'a page opened with an id connects at once (ws on http), id in capitals', h.ws().url);
+    const bad = page({ hash: 'a!' });
+    await tick();
+    check(G, bad.room.roomId === null && bad.sockets.length === 0, 'a malformed id in the address is ignored');
+  }
+  // ---- writes before and after open, undefined as null, the limit ----
+  {
+    const p = page({ hash: 'ROOM22' });
+    await tick();
+    const room = p.room, ws = p.ws();
+    await room.presence({ a: 1 });
+    await room.presence({ b: 2 });
+    check(G, ws.sent.length === 0, 'nothing is sent before the connection opens');
+    ws.open();
+    check(G, eq(ws.json(), [{ t: 'p', patch: { a: 1, b: 2 }, all: true }]), 'on open the whole presence is sent once, with all', ws.json());
+    await room.presence({ c: 3 });
+    await room.presence({ c: 3 });
+    check(G, eq(ws.json().slice(1), [{ t: 'p', patch: { c: 3 } }]), 'a change is sent as a patch, an unchanged write not at all', ws.json());
+    await room.presence({ a: undefined, b: null });
+    check(G, eq(ws.json().at(-1), { t: 'p', patch: { a: null, b: null } }), '`undefined` in a patch travels as `null`', ws.json().at(-1));
+    check(G, eq(room.peers().at(-1).presence, { c: 3 }), 'and clears the key in the page\'s own presence', room.peers().at(-1));
+    let err = null;
+    await room.presence({ big: 'é'.repeat(2100) }).catch(e => { err = e; });
+    check(G, err && /4096/.test(err.message) && eq(room.peers().at(-1).presence, { c: 3 }) && ws.json().length === 3, 'a presence over 4,096 bytes is refused and not sent', err && err.message);
+    // receipts every 8 KB read
+    ws.recv({ t: 'p', peer: 'pbbbbbbbbbbbb', patch: { r: 'x'.repeat(9000) } });
+    check(G, /^a9\d{3}$/.test(ws.sent.at(-1)), 'after 8 KB read the page sends a receipt (a + count)', ws.sent.at(-1));
+    // backlog
+    ws.bufferedAmount = 5000;
+    check(G, room.backlog === 5000, 'room.backlog is what the socket has not sent yet', room.backlog);
+  }
+  // ---- peers(): same object while unchanged; changes once a frame ----
+  {
+    const p = page({ hash: 'ROOM33' });
+    await tick();
+    const room = p.room, ws = p.ws();
+    let calls = 0, last = null;
+    room.onPeers(e => { calls++; last = e; });
+    ws.open();
+    const me = p.me();
+    ws.recv({ t: 'hello', you: me, peers: [{ peer: 'pbbbbbbbbbbbb', presence: { x: 1 } }, { peer: 'pcccccccccccc', presence: {} }, { peer: me, presence: {} }] });
+    ws.recv({ t: 'join', peer: 'pdddddddddddd' });
+    ws.recv({ t: 'p', peer: 'pcccccccccccc', patch: { y: 1 } });
+    check(G, calls === 0, 'changes are not passed on before the frame');
+    p.frame();
+    check(G, calls === 1 && eq(last.peers.map(x => [x.peer, x.sameTab, x.presence]), [['pbbbbbbbbbbbb', false, { x: 1 }], ['pcccccccccccc', false, { y: 1 }], ['pdddddddddddd', false, {}], [me, true, {}]]),
+      'three messages make one call at the next frame, with every peer and this page last (sameTab)', last && last.peers);
+    p.clock.advance(150);
+    check(G, calls === 1, 'the timer fallback does not call a second time');
+    const l1 = room.peers(), l2 = room.peers();
+    check(G, l1.every((e, i) => e === l2[i]), 'a peer whose presence has not changed comes back as the same object');
+    ws.recv({ t: 'p', peer: 'pbbbbbbbbbbbb', patch: { x: null, z: 2 } });
+    const l3 = room.peers();
+    check(G, l3[0] !== l1[0] && eq(l3[0].presence, { z: 2 }) && l3[1] === l1[1] && l3[3] === l1[3], 'a changed peer is a new object (null cleared its key), the others stay the same', l3[0]);
+    await room.presence({ me: 1 });
+    check(G, room.peers().at(-1) !== l1[3] && room.peers()[1] === l1[1], 'the page\'s own entry is new after its own write');
+    ws.recv({ t: 's', peer: 'pcccccccccccc', presence: { whole: 1 } });
+    ws.recv({ t: 'leave', peer: 'pdddddddddddd' });
+    ws.recv({ t: 'unknown' });
+    ws.recv('not json');
+    p.frame();
+    check(G, eq(room.peers().map(x => x.peer), ['pbbbbbbbbbbbb', 'pcccccccccccc', me]) && eq(room.peers()[1].presence, { whole: 1 }), 'a whole presence {t:\'s\'} replaces, a leave removes the peer');
+    ws.recv({ t: 'hello', you: 'p999999999999', peers: [{ peer: 'p999999999999', presence: {} }] });
+    check(G, room.peers().at(-1).peer === 'p999999999999', 'the relay may give the page another id (a taken one): the page takes it');
+    // no animation frames: the 100 ms timer; a hidden tab: a message to itself, at once
+    const q = page({ hash: 'ROOM44', raf: false });
+    await tick();
+    let qc = 0;
+    q.room.onPeers(() => qc++);
+    q.ws().open();
+    q.ws().recv({ t: 'join', peer: 'pbbbbbbbbbbbb' });
+    q.clock.advance(99);
+    const before = qc;
+    q.clock.advance(1);
+    check(G, before === 0 && qc === 1, 'without animation frames the change comes after 100 ms');
+    const hid = page({ hash: 'ROOM55', hidden: true });
+    await tick();
+    let hc = 0;
+    hid.room.onPeers(() => hc++);
+    hid.ws().open();
+    hid.ws().recv({ t: 'join', peer: 'pbbbbbbbbbbbb' });
+    hid.ws().recv({ t: 'join', peer: 'pcccccccccccc' });
+    await tick(); await tick();
+    check(G, hc === 1 && hid.rafs.length === 0, 'in a hidden tab the change comes at once, without a frame, once', hc);
+  }
+  // ---- the 15 s silence at its edge (the page checks every 5 s from open) ----
+  for (const [heard, closes] of [[1, false], [4999, true]]) {
+    const p = page({ hash: 'ROOMBB' });
+    await tick();
+    const ws = p.ws(), t0 = p.clock.now;
+    ws.open();
+    p.clock.advance(heard);
+    ws.recv({ t: 'join', peer: 'pbbbbbbbbbbbb' });   // last word heard at t0 + heard
+    p.clock.advance(t0 + (closes ? 20000 : 15000) - p.clock.now);   // the check at 14,999 or 15,001 ms after it
+    check(G, closes ? ws.closedWith === 4901 : ws.closedWith === null,
+      `a connection silent ${closes ? '15,001 ms is closed with 4901' : '14,999 ms stays open'}`, ws.closedWith);
+  }
+  // ---- the receipt at exactly 8 KB read ----
+  {
+    const p = page({ hash: 'ROOMCC' });
+    await tick();
+    const ws = p.ws();
+    ws.open();
+    const m1 = JSON.stringify({ t: 'p', peer: 'pbbbbbbbbbbbb', patch: { r: 'x'.repeat(8060) } });
+    ws.recv(m1);
+    const none = !ws.sent.some(m => /^a\d/.test(m));
+    const m2 = JSON.stringify({ t: 'p', peer: 'pbbbbbbbbbbbb', patch: { r: 'y'.repeat(60) } });
+    ws.recv(m2);
+    const receipts = ws.sent.filter(m => /^a\d/.test(m));
+    check(G, m1.length < 8192 && m1.length + m2.length >= 8192 && none && eq(receipts, ['a' + (m1.length + m2.length)]),
+      `no receipt after ${m1.length.toLocaleString('en')} characters read; one with the exact count (a${m1.length + m2.length}) once 8,192 is passed`, receipts);
+  }
+  // ---- round trip ----
+  {
+    const p = page({ hash: 'ROOM66' });
+    await tick();
+    const ws = p.ws();
+    ws.open();
+    p.clock.advance(5000);
+    check(G, ws.sent.at(-1) === 'ping', 'the page pings every 5 s');
+    p.clock.advance(31);
+    ws.recv('pong');
+    check(G, p.win.__stats.rtt === 31, 'the answer gives __stats.rtt in ms', p.win.__stats.rtt);
+  }
+  // ---- drop-outs: reconnect for 10 s, then onClose ----
+  {
+    const p = page({ hash: 'ROOM77' });
+    await tick();
+    const room = p.room;
+    let why = 'not yet', changes = 0;
+    room.onPeers(() => changes++, w => { why = w; });
+    const s1 = p.ws();
+    s1.open();
+    await room.presence({ army: 1 });
+    const me = p.me(), key = new URL(s1.url).searchParams.get('key');
+    s1.recv({ t: 'hello', you: me, peers: [{ peer: 'pbbbbbbbbbbbb', presence: { b: 1 } }, { peer: me, presence: {} }] });
+    s1.drop(1006);
+    p.clock.advance(299);
+    check(G, p.sockets.length === 1, 'after a drop the page waits a moment');
+    p.clock.advance(1);
+    const s2 = p.ws();
+    check(G, p.sockets.length === 2 && new URL(s2.url).searchParams.get('peer') === me && new URL(s2.url).searchParams.get('key') === key,
+      'then connects again with the same peer id and key', s2.url);
+    s2.open();
+    check(G, eq(s2.json()[0], { t: 'p', patch: { army: 1 }, all: true }), 'and sends its whole presence again', s2.json());
+    // the friend is missing from the new hello: kept 10 s, as it may be reconnecting too
+    s2.recv({ t: 'hello', you: me, peers: [{ peer: me, presence: { army: 1 } }] });
+    p.frame();
+    check(G, room.peers().some(x => x.peer === 'pbbbbbbbbbbbb'), 'a peer missing from the new hello is kept for now');
+    s2.recv({ t: 'ping-ish' });
+    p.clock.advance(9000);
+    s2.recv('pong');
+    check(G, room.peers().some(x => x.peer === 'pbbbbbbbbbbbb'), 'still kept after 9 s');
+    p.clock.advance(2000);
+    p.frame();
+    check(G, !room.peers().some(x => x.peer === 'pbbbbbbbbbbbb') && why === 'not yet', 'and let go after 10 s; the game was never told of the drop');
+    // a line that goes silent: closed after 15 s, then tried again
+    p.clock.advance(15000);
+    p.clock.advance(5000);
+    check(G, s2.closedWith === 4901, 'a connection silent for 15 s is closed by the page (4901)', s2.closedWith);
+    // no answer for 10 s from the last word heard: onClose()
+    for (let i = 0; i < 30 && why === 'not yet'; i++) { p.clock.advance(500); const s = p.ws(); if (s.readyState === 0) s.drop(1006); }
+    check(G, why === undefined, 'with no connection for 10 s the game hears onClose() with no reason', why);
+    let err = null;
+    await room.presence({ x: 1 }).catch(e => { err = e; });
+    check(G, err && room.peers().length === 1, 'after giving up a presence write is refused and the peers are cleared');
+    // a try that never opens is ended after 4 s
+    const q = page({ hash: 'ROOM88' });
+    await tick();
+    q.room.onPeers(() => {}, () => {});
+    q.clock.advance(4000);
+    check(G, q.sockets[0].closedWith === 1000, 'a connection that neither opens nor fails is ended after 4 s');
+    // refusals: 'full', 'today', and no retry
+    for (const [code, want] of [[4001, 'full'], [4002, 'today'], [4003, undefined], [1009, undefined], [4000, undefined]]) {
+      const r = page({ hash: 'ROOM99' });
+      await tick();
+      let w = 'not yet';
+      r.room.onPeers(() => {}, x => { w = x; });
+      r.ws().open();
+      r.ws().drop(code);
+      r.clock.advance(20000);
+      check(G, w === want && r.sockets.length === 1, `closed with ${code}: onClose(${want === undefined ? '' : `'${want}'`}) at once, no retry`, { w, n: r.sockets.length });
+    }
+  }
+  // ---- the test lane (TT3, localhost with ?net=): only to cover its settings; the normal build cuts it ----
+  {
+    const p = page({ hash: 'ROOMAA', protocol: 'http:', host: '127.0.0.1:8787', search: '?net=delay:20,jitter:0,stall:1/10,kbs:50' });
+    await tick();
+    const net = p.win.__net, ws = p.ws();
+    check(G, net && net.delay === 20 && net.stallN === 1 && net.stallM === 10 && net.kbs === 50, 'TT3 reads ?net= on localhost', net);
+    ws.open();
+    await p.room.presence({ a: 'x'.repeat(1000) });
+    check(G, ws.sent.length === 0 && p.room.backlog > 1000, 'TT3 holds what the page sends in its lane (counted in backlog)', p.room.backlog);
+    p.clock.advance(1100);
+    check(G, ws.sent.length >= 2 && p.room.backlog === 0, 'and sends it after the delay and the stall', ws.sent.length);
+    let n = 0;
+    p.room.onPeers(() => n++);
+    ws.recv({ t: 'join', peer: 'pbbbbbbbbbbbb' });
+    p.clock.advance(30); p.frame();
+    check(G, n === 1, 'and delivers what it receives after the delay');
+    net.stall(500);
+    net.drop(1000);
+    p.clock.advance(1);
+    check(G, ws.closedWith === 4900, 'TT3 drop closes the connection (4900)');
+    p.clock.advance(900);
+    const before = p.sockets.length;
+    p.clock.advance(200);
+    check(G, before === 1 && p.sockets.length === 2, 'and the page waits the dropped time before connecting again', [before, p.sockets.length]);
+  }
+}
+
+await shimTests();
+
+const secs = ((Date.now() - T0) / 1000).toFixed(1);
+console.log(failed ? `${failed} of ${passed + failed} checks failed (${secs} s)` : `all ${passed} relay and stand-in unit checks passed (${secs} s)`);
+process.exit(failed ? 1 : 0);
