@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(here, '..', 'gaugamela-poc', 'index.html');
-const DIST = path.join(here, 'dist');
+const DIST_DIR = path.join(here, 'dist');
 const STATIC = path.join(here, 'static');
 const W = f => fs.readFileSync(path.join(here, 'wrapper', f), 'utf8');
 
@@ -74,8 +74,10 @@ export function shimSource(test) {
   return out;
 }
 
-export function build({ test = false } = {}) {
-  const src = fs.readFileSync(SRC, 'utf8');
+// `src` and `dist` exist for tests/unit-build.mjs (an altered copy of the game file, output in a temporary folder);
+// left out, the build reads the game file and writes dist/ as always.
+export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR } = {}) {
+  const src = fs.readFileSync(srcFile, 'utf8');
   const s = splitSource(src);
   const v = version();
   const siteUrl = (process.env.SITE_URL || '').replace(/\/$/, '');

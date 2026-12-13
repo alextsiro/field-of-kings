@@ -15,6 +15,10 @@ GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm 
 
 The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
 
+## Build tests (issue 8): `node tests/unit-build.mjs`, 13 Dec 2026
+
+Linux cloud session (Node 22.23). 53 of 53 checks passed in under a second: 23 refusals of altered copies of the game file written to a temporary folder (doctype, doctype in capitals, `<html>` with and without attributes, `<head>`, `<HEAD>`, `<body>` with and without attributes, a second `<script>` at the end, a second `<script src>` before the game, `<SCRIPT>` in capitals, each test word `mock`, `srcdoc`, `harness`, `__test`, `_mp-test` and two in other cases, a test word in the page HTML, no `</style>`, an unexpected tag before the style, no title, no description, the script before the style), each with the right message and no output written; an unaltered copy accepted; normal and `--test` builds into temporary folders: four inline scripts, each one's sha256 after CRLF to LF in `script-src` in page order and nothing else there, the CRLF game script not allowed by its raw hash, an LF copy giving the same policy; the normal stand-in is `room-shim.js` minus its 3 `/*TT3*/` blocks, the `--test` one keeps them byte for byte and is the only difference; `window.__BUILD` in a throwaway git repository with a copy of the build: `0.1.0+<commit>` clean, `-changed` after a change to the game file, `wrapper/head.js`, `wrapper/wrapper.css`, a new wrapper file and `room-shim.js`, no `-changed` for an unrelated file, `0.1.0` alone without git. Two deliberate breaks were caught (hash taken on raw bytes: 4 checks failed; TT3 not cut: the build refused). Coverage of `site/build.mjs` from this test alone: 114 of 117 lines (97.4%); the three left are the command-line lines at the end (they run in the copies, which coverage does not count). `npm run coverage -- --quick`: build 97.4% (114 / 117, 4 Node reports); build-check passed, T1.1 6/6.
+
 ## T8 The real site
 
 ### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
