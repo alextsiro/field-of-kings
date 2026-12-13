@@ -6,7 +6,7 @@ Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/
 
 ## Where the project stands
 
-Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, a measured test coverage, play tests with real people, and most of Parts C and D of the improvements plan.
+Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, play tests with real people, and most of Parts C and D of the improvements plan.
 
 Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), the flood (4 Dec 2026) answers part of D5 (the rest is #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18. D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
 
@@ -22,13 +22,13 @@ M2 ready for real players (owner) ───────────────�
 
 ## M1 Test foundation and 70% coverage
 
-Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage has not been measured yet; #3 gives the first figure.
+Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 78-79% overall; game script 80%, relay 0%, stand-in 96%, build 97%.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
 | 1 | Run the standing checks automatically on every push and pull request (done 13 Dec 2026) | S | |
 | 2 | Make the browser test suites run on Linux and in CI (first Firefox run) (done 13 Dec 2026) | M | 1 |
-| 3 | Build the coverage report and measure the baseline | M | |
+| 3 | Build the coverage report and measure the baseline (done 13 Dec 2026) | M | |
 | 4 | Unit tests for the game's pure helpers | M | 3 |
 | 5 | Seeded battle scenarios for every mode and every extra | M | 3 |
 | 6 | Browser tests for the menu, muster, deploy, orders and end screen | M | 2, 3 |

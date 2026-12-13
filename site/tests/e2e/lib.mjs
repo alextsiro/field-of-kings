@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, firefox, webkit } from 'playwright';
 import { startServer } from '../serve.mjs';
 import { build } from '../../build.mjs';
+import { fromBrowser } from '../lib/cover.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const DIST = path.join(here, '..', '..', 'dist');
@@ -26,6 +27,37 @@ export function launchWindowed(opts = {}) {
 // cloud runner without a graphics card says nothing about a player's computer. Ignored on Windows: there they stay strict.
 export const PERF_SOFT = !ON_WINDOWS && process.env.PERF_REPORT_ONLY === '1';
 
+// Coverage (issue 3, npm run coverage): with COVERAGE=1 every Chromium page records which lines of the game's script and
+// the room stand-in ran, and writes them to COVERAGE_DIR (default site/coverage/raw/browser) when the page, its context
+// or its browser is closed. Off by default, so normal runs are not slowed. Other browsers have no such report.
+export const COVERAGE = process.env.COVERAGE === '1';
+const COVER_DIR = process.env.COVERAGE_DIR || path.join(here, '..', '..', 'coverage', 'raw', 'browser');
+const covered = new Map();   // page -> its save function, while it records
+let coverN = 0;
+function beforeClose(obj, fn) {
+  if (!obj || obj.__coverHook) return;
+  obj.__coverHook = true;
+  const close = obj.close.bind(obj);
+  obj.close = async (...a) => { await fn(); return close(...a); };
+}
+export async function coverPage(page) {
+  const context = page.context(), browser = context.browser();
+  if (!COVERAGE || covered.has(page) || !browser || browser.browserType().name() !== 'chromium') return;
+  await page.coverage.startJSCoverage({ resetOnNavigation: false });
+  covered.set(page, async () => {
+    covered.delete(page);
+    try {
+      const lines = fromBrowser(await page.coverage.stopJSCoverage());
+      fs.mkdirSync(COVER_DIR, { recursive: true });
+      fs.writeFileSync(path.join(COVER_DIR, `${process.pid}-${++coverN}.json`), JSON.stringify(lines));
+    } catch (e) { console.log('        coverage of a page was lost: ' + e.message.split('\n')[0]); }
+  });
+  const save = p => covered.get(p)?.();
+  beforeClose(page, () => save(page));
+  beforeClose(context, () => Promise.all(context.pages().map(save)));
+  beforeClose(browser, () => Promise.all(browser.contexts().flatMap(c => c.pages()).map(save)));
+}
+
 // Builds the page, then serves dist/ (with its _headers and brotli, as the site will) on 127.0.0.1.
 export async function startSite(port = 8790) {
   const b = build();
@@ -37,6 +69,7 @@ export async function startSite(port = 8790) {
 // A page that records every script error, console error and failed request, and every input event (for T6.2).
 export async function newGamePage(context, url, { init } = {}) {
   const page = await context.newPage();
+  await coverPage(page);
   const errors = [];
   page.on('pageerror', e => errors.push('page error: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
