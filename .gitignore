@@ -15,3 +15,6 @@ gaugamela-poc/_mp-test.html
 
 # Test output of the last run (the numbers that matter are written into site/tests/RESULTS.md)
 site/tests/out/
+
+# Coverage report of the last run (npm run coverage; the figures that matter are written into site/tests/RESULTS.md)
+site/coverage/
