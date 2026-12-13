@@ -1,10 +1,11 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
 // - ffa7:  all against all of seven people on the large Crossroads field (the same steps; every friend concedes).
+// - takeback: 2 v 2; a friend's page closes mid-battle and a new page takes the army back by the invite link (D2).
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
 // pause ends by itself after 60 s, a third is refused. Every team game reports the host's largest presence.
 // During each battle (TT4) it reads the host's page and friends' pages at the same moment and measures T4.1 (how far a
@@ -216,7 +217,7 @@ async function endTest(scn, host, friends) {
   const h = ends[0];
   const same = ends.every(e => e.w === h.w && e.lost === h.lost);
   const sameReport = ends.every(e => e.report === h.report);
-  check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`);
+  check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`, same ? undefined : ends.map(e => [e.w, e.lost, e.t]));
   check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
     sameReport ? undefined : ends.map(e => e.report));
 }
@@ -406,9 +407,104 @@ async function team(S, size, kind = 'team') {
   for (const p of [host, ...friends]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
 
+// ---------- D2: take back an army after a drop ----------
+// 2 v 2 of four people: a friend's page is closed mid-battle, the computer plays the army, a new page opens the invite
+// link, takes the army back, and must show the host's men per army within 5 s and give orders; a second claim is refused
+const MEN = () => ARMIES.map(A => regs.filter(r => r.army === A.id && r.alive && !r.flee && !r.wait).reduce((t, r) => t + r.n, 0));
+async function takeback() {
+  const S = 'takeback';
+  console.log(`\n${S}: 2 v 2 of four people, a friend leaves mid-battle and a new page takes the army back; friends' lines ${NET}`);
+  const host = await open();
+  await E(host, PRESENCE_METER);
+  await host.click('#modeSeg button[data-kind="team"]');
+  await fogOn(host);
+  await E(host, () => setLobbySize(2));
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const friends = [];
+  for (let i = 1; i < 4; i++) {
+    const f = await open(roomOf(link));
+    if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000)) { check(S, false, `friend ${i} sees an open place`); return; }
+    await f.click('#mp [data-slot]');
+    if (!await waitFor(f, () => net.state === 'lobby', null, 10000)) { check(S, false, `friend ${i} is seated`); return; }
+    friends.push(f);
+  }
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  const all = await Promise.all([host, ...friends].map(p => toBattle(p)));
+  check(S, all.every(Boolean), `all 4 pages start the battle (${all.filter(Boolean).length})`);
+  if (!all.every(Boolean)) return;
+  await Promise.all([host, ...friends].map(p => waitFor(p, () => countdown === 0)));
+  const hostTeam = await E(host, () => myTeam());
+  const info = await Promise.all(friends.map(f => E(f, () => ({ team: myTeam(), slot: net.slot, army: myArmy }))));
+  const gi = info.findIndex(x => x.team === hostTeam), gone = friends[gi], slot = info[gi].slot;
+  const stay = friends.filter(f => f !== gone);
+  await sleep(25000);   // some battle first, so there is something to catch up on
+  // 1. the friend's page closes: the computer takes the army, and the join list offers it back
+  await gone.context().close(); pages.splice(pages.indexOf(gone), 1);
+  const toAi = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai' && net.free.includes(s); }, slot, 15000);
+  const hs = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return { owner: A && A.owner, free: net.free, fr: (net.gNow || {}).fr, open: (net.gNow || {}).open, over }; }, slot);
+  check(S, toAi, `the friend's page closes: the computer plays the army and the place is free to take back (${toAi ? 'yes' : 'no'}; ${JSON.stringify(hs)})`);
+  await sleep(4000);
+  const back = await open(roomOf(link));
+  await back.fill('#nickIn', 'Returner');   // a name of its own (open() numbers pages by count, and one has closed)
+  const rival = await open(roomOf(link));
+  await rival.fill('#nickIn', 'Rival');
+  const listed = await waitFor(back, () => { const b = document.querySelector('#mp [data-tb]'); return !!b && /Take back an army/.test(b.textContent); }, null, 10000);
+  const label = listed ? await E(back, () => document.querySelector('#mp [data-tb]').textContent) : null;
+  check(S, listed, `a new page opened from the link lists "${label}"`);
+  if (!listed) return;
+  await waitFor(rival, () => !!document.querySelector('#mp [data-tb]'), null, 10000);
+  const nick = await E(back, () => pref.nick);
+  const t0 = Date.now();
+  await back.click('#mp [data-tb]');
+  const playing = await waitFor(back, () => net.state === 'playing' && started && net.lastSnap > 0, null, 10000);
+  // 2. within 5 s the returning page shows the host's men per army (read on both pages at the same moment)
+  // while men fall, a friend's page is a snapshot behind the host: the returned page counts as caught up once it shows the
+  // host's numbers, or the very numbers of a friend who never left (read at the same moment)
+  let same = false, last = null;
+  while (playing && Date.now() - t0 < 5000 && !same) {
+    const [h, b, ...o] = await Promise.all([E(host, MEN), E(back, MEN), ...stay.map(f => E(f, MEN))]);
+    last = { host: h, back: b, others: o }; same = [h, ...o].some(x => JSON.stringify(x) === JSON.stringify(b));
+    if (!same) await sleep(100);
+  }
+  const sameAt = (Date.now() - t0) / 1000;
+  check(S, playing && same, `the new page takes the army back and shows the same men per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
+  const owner = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return A ? A.owner : null; }, slot);
+  const mineNow = await E(back, () => myArmy);
+  const banners = await Promise.all([host, ...stay].map(p => E(p, () => document.getElementById('banner').textContent)));
+  check(S, owner === 'peer' && mineNow === info[gi].army && banners.every(t => t.includes(nick + ' is back')), `the army is the friend's again on the host (${owner}), the same army on the new page (${mineNow}); banners: ${banners.map(t => '"' + t + '"').join(', ')}`);
+  // 3. a second claim on the same army is refused
+  const game = await E(host, () => ({ c: net.code, p: myPeer() }));
+  const refused = await E(rival, ([g, s]) => { joinLobby(g.c, g.p, s, true); return true; }, [game, slot]);
+  const told = refused && await waitFor(rival, () => net.state === 'browsing' && /can no longer be taken back/.test(document.getElementById('mp').textContent), null, 10000);
+  const owner2 = await E(host, s => LINEUP.sl[s].nm, slot);
+  check(S, told && owner2 === nick, `a second claim from another page is refused ("${told ? 'That army can no longer be taken back.' : 'no message'}"; the place stays with ${owner2})`);
+  await rival.context().close(); pages.splice(pages.indexOf(rival), 1);
+  // 4. the returned page gives orders
+  await orderTest(S, host, back);
+  const pmax = await E(host, () => window.__pmax);
+  check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes, the re-sent start included (limit 4,096)`);
+  // 5. the other team concedes; the reports agree on every page, the returned one too
+  for (const [i, f] of friends.entries()) if (f !== gone && info[i].team !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
+  // after a concession the winners keep cutting down the fleeing men on the host's page for a while, so the pages are
+  // compared once the host's losses have stood still for 6 s (team4 ends with the armies apart; here they are often in contact)
+  await Promise.all([host, ...stay, back].map(p => waitFor(p, () => over, null, 30000)));
+  let lost = '', still = Date.now();
+  for (const t0 = Date.now(); Date.now() - t0 < 60000 && Date.now() - still < 6000;) {
+    const l = await E(host, () => JSON.stringify(stats.lost));
+    if (l !== lost) { lost = l; still = Date.now(); }
+    await sleep(250);
+  }
+  note(S, `the host's losses stood still from ${lost}`);
+  await endTest(S, host, [...stay, back]);
+  await noErrors(S, [host, ...stay, back]);
+  for (const p of [host, ...stay, back]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
 async function main() {
   build({ test: true });
-  relay = await startRelay(8795);
+  relay = await startRelay(Number(process.env.RELAY_PORT) || 8795);   // RELAY_PORT: another port when several runs share a computer
   browser = await chromium.launch({ headless: !args.includes('--headed') });
   try {
     if (want('duel')) await duel();
@@ -416,6 +512,7 @@ async function main() {
     if (want('team6')) await team('team6', 3);
     if (want('ffa7')) await team('ffa7', 7, 'ffa');
     if (want('team8')) await team('team8', 4);
+    if (want('takeback')) await takeback();
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
     await browser.close();

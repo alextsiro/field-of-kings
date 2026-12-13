@@ -36,7 +36,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [ ] C3 room size with real people: open, #12.
 - [ ] C4 units per player in 7-8 army battles: open, #15. A turned view for all-against-all players at the sides: open, #27.
 - [x] D1 player names: done 4 Dec 2026, with two differences from the brief: names are up to 16 characters (`cleanNick`), and the deploy screen's ally zones still say "friend" or "computer", not the name. Shown in the lobby's "Who" column, quick-message toasts, `#ffaList`, the battle report, Classic's HUD and every player's commander name plate (`armyNick`, `armyWho`). Checked by `online.mjs` in the duel and team games, not by an eight-player mock game.
-- [ ] D2 coming back after a drop: open, #17.
+- [x] D2 coming back after a drop: built 13 Dec 2026, #17
 - [ ] D3 say what happens when the host leaves: open, #35. Checked 13 Dec 2026: neither lobby (`renderMpN` for the host and the friends, `renderMp` for the Classic duel) has the note; friends only learn it at the end ("The host left the game").
 - [x] D4 pause online: built 13 Dec 2026, #16
 - [ ] D5 no sitting back: partly. The flood (4 Dec 2026, `rules.fl`, off by default) gives every mode an optional end time, decided by `clockWinner`. Still open, #20: objectives are not on by default in the new modes (`pref.obj` is false), there is no end time with objectives and the flood both off, and `clockWinner` still ranks by share of men left, which rewards an army that avoided every fight.
@@ -183,7 +183,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In an eight-player mock game every page shows the same eight names in the lobby, in messages and in the report.
 
 ### D2. Coming back after a drop
-- **Status.** Open, #17.
+- **Status.** Built 13 Dec 2026 (#17), new modes only: a dropped or reloaded friend's place is listed as "Take back an army" while the battle runs; the host re-sends `start` beside the snapshots (which keep running, so nobody else waits) until the returning page has built the battle; the first claim wins. Tests: `online.mjs takeback`, `trouble.mjs reload`.
 - **Problem.** In `onPeersN`, a friend who disappears after the lobby is replaced by the computer for good. A refresh or a short connection loss ends their game.
 - **What.**
   - While a battle runs, a place that was a friend's and is now the computer's shows in the join list as "Take back an army" (the host keeps `open` true for it and marks the place).

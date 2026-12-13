@@ -1,6 +1,6 @@
 // Things that go wrong in real play (group T5, and T4.5), on the website's own stack: real game pages, the relay under
 // `wrangler dev`, a test build with the bad-connection settings (TT3: delays, `__net.stall(ms)`, `__net.drop(ms)`).
-//   node tests/trouble.mjs [drops] [limits] [slow] [hidden] [--hide=60] [--friend-hide=30] [--sleep=60] [--slow=20]
+//   node tests/trouble.mjs [drops] [limits] [slow] [hidden] [reload] [--hide=60] [--friend-hide=30] [--sleep=60] [--slow=20]
 // - drops (window-less Chromium, 2 v 2 of four people, good connection):
 //     T4.5 orders given during a stall; T5.3 a friend's line drops for 5 s; T5.5 the host's for 5 s; T5.4 a friend's
 //     for 15 s; T5.10 a friend's computer sleeps (the page's scripts paused) for a minute; T5.5 the host's line drops for 15 s.
@@ -9,6 +9,8 @@
 //     during a battle; T5.11 the daily allowance used up (a second relay told to pretend).
 // - hidden (Edge in real windows, since a window-less browser never hides a page): Classic duel; T5.1 the host's tab
 //     hidden for --hide seconds, then its window minimised as long; T5.2 the friend's tab hidden for --friend-hide s.
+// - reload (window-less Chromium, 2 v 2): a friend reloads the page mid-battle; the computer plays the army until the
+//     reloaded page takes it back from the join list (D2), then its units are drawn where the host has them and it gives orders.
 // Builds a test build first and the normal build again at the end. Writes tests/out/trouble.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -257,7 +259,7 @@ async function limits() {
   await closeAll([host, ...friends]);
 
   // T5.11: the daily allowance used up
-  const full = await startRelay(8797, { vars: { PRETEND_FULL: '1' } });
+  const full = await startRelay((Number(process.env.RELAY_PORT) || 8796) + 1, { vars: { PRETEND_FULL: '1' } });
   try {
     const p = await (async () => { const ctx = await browser.newContext(); const pg = await ctx.newPage(); pages.push(pg); await pg.goto(full.url + '/?net=' + NET + '#FULL22'); return pg; })();
     const said = await waitFor(p, () => document.getElementById('mpNote').textContent === 'Online play is full for today. It is back after midnight UTC.', null, 20000);
@@ -377,15 +379,47 @@ async function slow() {
   await closeAll([host, friend]);
 }
 
+// ---------- reload (D2): a friend refreshes the page mid-battle and takes the army back ----------
+async function reload() {
+  const S = 'reload';
+  console.log(`\n${S}: 2 v 2 of four people, a friend reloads the page during the battle`);
+  const { host, friends } = await lobby(browser, 3);
+  if (!await begin(host, friends)) { check(S, 'setup', false, 'all four pages start the battle'); return; }
+  const F = friends[0], info = await E(F, () => ({ slot: net.slot, army: myArmy, nick: pref.nick }));
+  await sleep(5000);
+  let dialog = null;
+  F.on('dialog', d => { dialog = d.type(); d.accept().catch(() => {}); });
+  const t0 = Date.now();
+  await F.reload();
+  await F.waitForFunction(() => typeof net === 'object' && !!net.room, null, { timeout: 15000 });
+  await E(F, n => { pref.nick = n; }, info.nick);
+  const toAi = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai'; }, info.slot, 30000);
+  const listed = await waitFor(F, () => !!document.querySelector('#mp [data-tb]'), null, 15000);
+  const listAt = (Date.now() - t0) / 1000;
+  if (listed) await F.click('#mp [data-tb]');
+  const t1 = Date.now();
+  const playing = listed && await waitFor(F, () => net.state === 'playing' && started && net.lastSnap > 0 && countdown === 0, null, 10000);
+  const backAt = (Date.now() - t1) / 1000;
+  await sleep(2000);
+  const owner = await ownerOf(host, info.slot), army = await E(F, () => myArmy);
+  const settled = playing ? await lag(host, F) : null, ordered = playing && await quickOrder(host, F);
+  check(S, 'D2', dialog === 'beforeunload' && toAi && listed && playing && /^peer/.test(owner || '') && army === info.army && settled != null && settled <= 15 && ordered,
+    `a friend reloads mid-battle (the browser asks first: ${dialog || 'no question'}): the computer takes the army (${toAi ? 'yes' : 'no'}); "Take back an army" listed ${r1(listAt)} s after the reload; back in the battle ${r1(backAt)} s after the click, the same army (${army}, host: ${owner}); 2 s later units drawn ${settled} map units from their place (median; target 15); a new order reaches the host (${ordered ? 'yes' : 'no'})`);
+  const errs = [host, ...friends].flatMap((p, i) => p.errors.map(e => `page ${i}: ${e}`));
+  check(S, 'errors', errs.length === 0, `no script errors on any page (${errs.length})`, errs.length ? errs.slice(0, 5) : undefined);
+  await closeAll([host, ...friends]);
+}
+
 async function main() {
   build({ test: true });
-  relay = await startRelay(8796);
+  relay = await startRelay(Number(process.env.RELAY_PORT) || 8796);   // RELAY_PORT: another port when several runs share a computer
   browser = await chromium.launch();
   try {
     if (want('drops')) await drops();
     if (want('limits')) await limits();
     if (want('slow')) await slow();
     if (want('hidden')) await hidden();
+    if (want('reload')) await reload();
   } catch (e) {
     console.log('FAIL  run stopped: ' + (e && e.stack || e)); failed++;
   } finally {
