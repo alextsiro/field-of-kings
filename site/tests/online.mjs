@@ -1,7 +1,7 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less browser (Chromium unless
 // --browser= names firefox or webkit), the relay under `wrangler dev`, the room stand-in in every page, friends joining
 // only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit] [--port=8795]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -411,7 +411,7 @@ async function team(S, size, kind = 'team') {
 
 async function main() {
   build({ test: true });
-  relay = await startRelay(8795);
+  relay = await startRelay(Number(opt('port', 8795)));
   browser = await playwright[BROWSER].launch({ headless: !args.includes('--headed') });
   console.log(`${BROWSER} ${browser.version()}`);
   try {

@@ -2,6 +2,7 @@
 //   node tests/e2e.mjs                 every group below
 //   node tests/e2e.mjs solo input      only the groups named
 //   --browsers=chromium,firefox        only these browsers (default: all three where the group uses them)
+//   --port=8790                        the local server's port (another when several runs share a computer)
 // Groups (Phase 1, solo play):
 //   solo     T6.1 solo part: every mode (Classic, Team battle, Friends vs computer, All against all, the lesson) from the
 //            menu through muster and deploy to the end screen and back to the menu, with no script errors; all browsers
@@ -33,7 +34,7 @@ async function launch(name) {
   try { return await BROWSERS[name].launch(); }
   catch (e) { noStart.add(name); R.check(false, `${name} does not start: ${e.message.split('\n')[0]}`); console.log(''); return null; }
 }
-const site = await startSite();
+const site = await startSite(Number((args.find(a => a.startsWith('--port=')) || '=8790').split('=')[1]));
 out.version = site.version;
 console.log(`Built page ${site.version}, served at ${site.url}\n`);
 

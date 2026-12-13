@@ -12,7 +12,7 @@ All commands run in `site/` after `npm ci`.
 | After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4` | about 15 s | Friends' pages still follow the host |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
 
-GitHub runs build-check and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. Pull requests that touch `gaugamela-poc/index.html` or `site/` also run the browser suites (`.github/workflows/browser.yml`, also by hand): `e2e.mjs` in Chromium, Firefox and WebKit (perf in Chromium under xvfb) and `online.mjs` once per browser (`--browser=`). There `PERF_REPORT_ONLY=1` prints the speed targets that depend on the computer (T3.1 to T3.5 frames a second and milliseconds, T3.6 load times) as `miss` without failing; on Windows they stay strict. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 
@@ -28,7 +28,7 @@ GitHub runs build-check and T1.1 on every push and pull request (`.github/workfl
 
 **Heavy runs on the owner's computer need the owner's yes first**: say what will run, how long, and how much of the machine it takes. In a cloud session or in CI you may run them freely.
 
-Known limits: on the owner's Windows computer Smart App Control blocks Playwright's Firefox and its full Chromium; window-less Chromium and WebKit run, and real-window tests use Edge. Firefox is still untested there.
+Known limits: on the owner's Windows computer Smart App Control blocks Playwright's Firefox and its full Chromium; window-less Chromium and WebKit run, and real-window tests (e2e `perf`, trouble `hidden`) use Edge. On other systems those tests use Playwright's Chromium in a window (on Linux without a screen: `xvfb-run -a node tests/e2e.mjs perf`). Firefox runs only on GitHub's Linux runner (`browser.yml`). When several runs share a computer, `--port=` moves `e2e.mjs`'s server (default 8790) and `online.mjs`'s relay (default 8795).
 
 ## Writing a new test
 
