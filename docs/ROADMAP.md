@@ -6,7 +6,9 @@ Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/
 
 ## Where the project stands
 
-Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, a measured test coverage, play tests with real people, and Parts C and D of the improvements plan.
+Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, a measured test coverage, play tests with real people, and most of Parts C and D of the improvements plan.
+
+Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), the flood (4 Dec 2026) answers part of D5 (the rest is #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18. **D3 (a lobby note that the battle ends for everyone if the host leaves) is not built and has no issue yet.**
 
 ## Order
 
@@ -33,7 +35,7 @@ Goal: automatic checks on every change, and line coverage of at least 70% overal
 | 7 | Unit tests for the relay and the stand-in | M | 3 |
 | 8 | Tests for the site build | S | 3 |
 | 9 | Reach 70% coverage and enforce it on every pull request | M | 3 to 8 |
-| 10 | Bring the plans up to date with what is built | S | |
+| 10 | Bring the plans up to date with what is built (done 13 Dec 2026) | S | |
 
 Start with 1, 3 and 10 (no dependencies). Then 2, 4, 5, 7, 8 can run side by side. 9 closes the milestone.
 
