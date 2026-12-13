@@ -1,7 +1,8 @@
 # Standing checks on every push and pull request (issue #1):
 # the site still builds with its content policy (build-check), the build's refusals,
 # hashes, version and test cut (unit-build, issue #8), the game's pure helpers give their
-# exact results (unit tests, issue #4), and
+# exact results (unit tests, issue #4), the relay and stand-in
+# unit tests (issue #7), and
 # Classic battles are identical to classic.html (T1.1). Nothing is deployed.
 name: Checks
 
@@ -59,3 +60,6 @@ jobs:
 
       - name: T1.1 Classic matches classic.html
         run: node tests/t1.mjs 1.1
+
+      - name: Relay and stand-in unit tests
+        run: npm run test:relay-unit

@@ -11,7 +11,7 @@
 //   them by name, and the offset inside V8's wrapper is found from the named functions (tests/lib/cover.mjs).
 // - Browser tests run with COVERAGE=1: every Chromium page records Playwright's page.coverage (tests/e2e/lib.mjs).
 // - A line counts as covered when any run reached it. The relay (site/worker.js) runs inside wrangler dev's own runtime
-//   (workerd), which neither can see, so it counts only what Node tests reach by loading it (none yet).
+//   (workerd), which neither can see, so it counts what tests/unit-relay.mjs reaches by importing it in Node (issue 7).
 // Writes site/coverage/summary.json and site/coverage/lcov.info; the test logs go to site/coverage/logs/.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -27,6 +27,7 @@ const SUITES = QUICK ? [
   ['build-check', ['tests/build-check.mjs']],
   ['unit-build', ['tests/unit-build.mjs']],
   ['unit', ['tests/unit-game.mjs']],
+  ['relay unit', ['tests/unit-relay.mjs']],
   ['t1 1.1 1.4', ['tests/t1.mjs', '1.1', '1.4']],
   ['t2 short', ['--no-warnings', 'tests/t2.mjs', '2.1', '2.4', '2.6', '2.7', '2.8', '2.9']],
   ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', '--browsers=chromium']],
@@ -35,6 +36,7 @@ const SUITES = QUICK ? [
   ['build-check', ['tests/build-check.mjs']],
   ['unit-build', ['tests/unit-build.mjs']],
   ['unit', ['tests/unit-game.mjs']],
+  ['relay unit', ['tests/unit-relay.mjs']],
   ['t1', ['tests/t1.mjs']],
   ['t2', ['--no-warnings', 'tests/t2.mjs']],
   ['e2e', ['tests/e2e.mjs']],

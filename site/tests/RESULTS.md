@@ -93,6 +93,14 @@ The functions the issue lists (36 counted, 246 lines with code) are covered in f
 
 Finding (not changed here, out of scope): with eight armies of the Macedonians, or eight of the Vikings, `assignPals` finds no spare tint left for the eighth (each of the eight tints clashes with the nation's colours or an earlier army's; for the Macedonians the teal and the light blue are too close to their blue), falls back to `TINTS[0]` (teal) and the eighth army clashes with the first. The test states this exact behaviour, so a fix will show up there.
 
+### Relay and stand-in unit tests (issue 7), 13 Dec 2026, branch issue-7-relay-unit-tests on 03997e3
+
+`npm run test:relay-unit` (`tests/unit-relay.mjs`, new): 114 checks, all passed (121 after review round 1: every limit pinned; the relay's 10 s grace and 15 s silence and the stand-in's 15 s silence and 8 KB receipt at their edges, each shown to fail when its number moves: window 33,000, relay grace 11,000 and silence 16,000, stand-in silence 16,000, receipt at 8,000), 0.1-0.2 s (Linux cloud session, Node 22.23.5). The relay (`worker.js`) and the stand-in (`room-shim.js`) run in plain Node on a fake clock; see `CLAUDE.md`, Website, Tests. To be sure the checks bite, ten single changes were each tried on a copy of the two files: the relay's 12 connections to 13, the burst 60 to 70, the 32 KB window to 64 KB, the 10 s grace to 1 s, the presence limit 4,096 to 5,000, `PRETEND_FULL`'s 4002 to 4001; the stand-in's 10 s grace to 20 s, 4002 read as 'full', `undefined` sent as is, and the receipt every 16 KB instead of 8. Each turned 1 to 3 checks red.
+
+`npm run test:relay -- --minutes=1 --rooms-minutes=1` (T2.1 to T2.9 against `wrangler dev`, port 8794 as 8793 was held by another checkout): 35 checks, all passed, about 4 minutes. The real relay behaves as before (no change to `worker.js` or `room-shim.js`).
+
+`npm run coverage -- --quick`, with the unit tests added to both forms: relay 136 of 136 lines (100.0%, was 0.0%), stand-in 168 of 168 (100.0%, was 96.4%), game script 3,165 of 3,991 (79.3%), build 114 of 117 (97.4%), overall 3,583 of 4,412 (81.2%, was 78.4-78.8%). The unit tests alone reach 100% of both files. Suites: build-check, relay unit, T1.1/T1.4, short T2 and the online duel passed; e2e failed only T6.3 "camera speed the same at every rate" (609 / 635 / 697; again alone without coverage: 616 / 694 / 698), the busy-machine failure recorded above, not this change.
+
 ## T1 The battle itself (Node, no browser): `npm test`
 
 ### T1.6 The battle report's length on a friend's page (issue 38), 13 Dec 2026: `node tests/t1.mjs 1.6`
