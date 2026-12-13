@@ -300,11 +300,16 @@ async function pauseTest(S, host, friends, ally, foe) {
   // 2. another page (an ally of the host) ends it with the button; friends' units must not jump
   for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0, measured: 0 }));
   // an order given during the pause: the unit marches once the battle goes on
-  await E(foe, () => {
+  const ordered = await E(foe, () => {
     const u = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.engFlag && !(r.t && r.t.bodyguard));
     if (u) { const sd = u.a + Math.PI / 2; u.tx = Math.round(u.x + 200 * Math.cos(sd)); u.ty = Math.round(u.y + 200 * Math.sin(sd)); u.target = null; u.tfacing = null; u.hold = false; sendOrder(u); }
+    return u ? { id: u.id, tx: u.tx, ty: u.ty } : null;
   });
   await sleep(300);
+  // drawn places on both friends' pages before the resume and 3 s after it, whatever their frame rate (issue 46): the
+  // ordered unit must have marched toward its target, and no unit may have gone further than its top speed allows
+  const PLACES = () => ({ hT: net.hT, u: regs.filter(r => r.alive && !r.wait && !r.ghost).map(r => [r.id, r.x, r.y, r.t.speed]) });
+  const place0 = await Promise.all([ally, foe].map(f => E(f, PLACES)));
   const hT = await E(host, () => time);
   t0 = Date.now();
   await ally.click('#pauseBtn');
@@ -312,13 +317,23 @@ async function pauseTest(S, host, friends, ally, foe) {
   await rates(S, 'after the resume', host, friends);
   await sleep(3000);
   const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves, n: window.__rec.measured }))));
+  const place1 = await Promise.all([ally, foe].map(f => E(f, PLACES)));
   const hT2 = await E(host, () => time);
-  // moves are measured only between frames under 0.25 s apart; a page drawing fewer than 4 frames a second (WebKit with
-  // four pages on GitHub's runner, issue 46) gives none, and then that the units march again is a timing target
-  const unmeasured = rec.every(r => r.n === 0);
-  const resumeText = `every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen in ${rec.reduce((s, r) => s + r.n, 0)} measured frame pairs of ${rec.reduce((s, r) => s + r.f, 0)} frames)`;
-  if (unmeasured) speed(S, false, `pause: another friend resumes with the button; no frames under 0.25 s apart to see units march in (${resumeText})`);
-  check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && (unmeasured || rec.some(r => r.m > 0)),
+  // between the two reads a unit may cover at most a boosted charge's speed (1.6 x 1.25 x top speed) over the battle time
+  // that passed (the host's, or the page's own news if more), plus 10 map units for prediction
+  let worstOver = 0, worstUnit = null, orderedGain = null;
+  for (const [k, a] of place0.entries()) {
+    const b = place1[k], m = new Map(b.u.map(e => [e[0], e])), el = Math.max(hT2 - hT, (b.hT || 0) - (a.hT || 0), 0);
+    for (const [id, x, y, sp] of a.u) {
+      const e = m.get(id); if (!e) continue;
+      const d = Math.hypot(e[1] - x, e[2] - y), lim = 1.6 * 1.25 * sp * el + 10;
+      if (d / lim > worstOver) { worstOver = d / lim; worstUnit = { page: k ? 'foe' : 'ally', id, d: Math.round(d), lim: Math.round(lim) }; }
+      if (k === 1 && ordered && id === ordered.id) orderedGain = Math.hypot(ordered.tx - x, ordered.ty - y) - Math.hypot(ordered.tx - e[1], ordered.ty - e[2]);
+    }
+  }
+  check(S, orderedGain != null && orderedGain > 10 && worstOver <= 1,
+    `pause: after the resume the unit ordered during the pause came ${orderedGain == null ? '-' : Math.round(orderedGain)} map units nearer its target on its friend's page (target over 10), and no unit on the two friends' pages moved further than its top speed allows over ${r1(hT2 - hT)} s of battle (worst ${worstUnit ? worstUnit.d + ' of ' + worstUnit.lim : '-'} map units)`, { orderedGain, worstUnit });
+  check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && rec.some(r => r.m > 0),
     `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
   // 3. the same friend's second pause ends by itself after 60 s
   t0 = Date.now();
