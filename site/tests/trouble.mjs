@@ -1,6 +1,7 @@
 // Things that go wrong in real play (group T5, and T4.5), on the website's own stack: real game pages, the relay under
 // `wrangler dev`, a test build with the bad-connection settings (TT3: delays, `__net.stall(ms)`, `__net.drop(ms)`).
 //   node tests/trouble.mjs [drops] [limits] [slow] [hidden] [reload] [--hide=60] [--friend-hide=30] [--sleep=60] [--slow=20]
+//   [--port=N (the relay's first port, default 8796; the pretend-full relay takes the next free one after it)]
 // - drops (window-less Chromium, 2 v 2 of four people, good connection):
 //     T4.5 orders given during a stall; T5.3 a friend's line drops for 5 s; T5.5 the host's for 5 s; T5.4 a friend's
 //     for 15 s; T5.10 a friend's computer sleeps (the page's scripts paused) for a minute; T5.5 the host's line drops for 15 s.
@@ -259,7 +260,7 @@ async function limits() {
   await closeAll([host, ...friends]);
 
   // T5.11: the daily allowance used up
-  const full = await startRelay(8797, { vars: { PRETEND_FULL: '1' } });
+  const full = await startRelay(relay.port + 1, { vars: { PRETEND_FULL: '1' } });
   try {
     const p = await (async () => { const ctx = await browser.newContext(); const pg = await ctx.newPage(); pages.push(pg); await pg.goto(full.url + '/?net=' + NET + '#FULL22'); return pg; })();
     const said = await waitFor(p, () => document.getElementById('mpNote').textContent === 'Online play is full for today. It is back after midnight UTC.', null, 20000);
@@ -412,7 +413,7 @@ async function reload() {
 
 async function main() {
   build({ test: true });
-  relay = await startRelay(8796);
+  relay = await startRelay(opt('port', 8796));
   browser = await chromium.launch();
   try {
     if (want('drops')) await drops();
