@@ -365,3 +365,22 @@ Cloud session (Linux, 4 cores shared with other builders; load average 11 to 17 
 Finding outside this issue: the report chart's last time comes from the host's end time rounded to tenths (`E` in the snapshot), so a battle that ends at x.95 s or later shows one second more on friends' pages than on the host's (T4.6 compares the text).
 
 After merging main (review round 1): a fifth pause check writes a third request straight into the friend's presence, past its own count; the host ignores it (no page paused, that army's pauses used 2). `build-check` passes, T1.1 6 of 6, T1.4 pass (3,874 bytes). `online.mjs team4` twice with load average 12-13: every pause check passes (shown on every page after 237-487 ms; resumed after 341-562 ms, no jumps; automatic end after 60.0-60.2 s; host's largest presence 2,415 bytes); T4.3 failed both times in the watch before any pause (95 in 100 at 283 and 333 ms against 250), as in the loaded runs above.
+
+## Relay restarts keep their port (issue 45), 13 Dec 2026, branch issue-45-t2-6-port on 598ce19
+
+Cloud session (Linux, 4 cores shared with other builders; load average 4 to 8 during the runs). Test helpers only; the game file, relay and stand-in are unchanged.
+
+What changed in `tests/lib/relay.mjs`: each run claims its relay ports in `<tmp>/field-of-kings-relay-ports/<port>` (its process id; the file is created only if missing, so two runs starting together cannot both take a port; kept until the run exits, a claim of a process that has ended is taken over). Other runs skip a claimed port even while its relay is stopped for a restart. `startRelay(port, { strict: true })` starts on exactly that port or throws an error naming it (claimed by another run: at once; held by another program: after 10 s). T2.6 and T2.9 restart with `strict` on `relay.port`. Wrangler now gets `--inspector-port 0`: two wranglers starting at the same moment both took the debugger port 9229 and one stopped with "Address already in use", seen twice in the side-by-side runs before this. `t2.mjs`, `online.mjs` and `trouble.mjs` take `--port=N`.
+
+| Run | Result |
+|---|---|
+| `node tests/build-check.mjs` | all build checks pass |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:relay -- --minutes=1 --rooms-minutes=1` (twice) | all T2 checks pass both times; 8793 was held by another builder in the second run, so it ran on 8794 and restarted there. T2.6 restart 3.2 s and 2.2 s; T2.2 7,301 messages, 0 lost, 7.4 / 5.5 ms for 95 in 100; T2.3 72,849 / 73,010 messages, 0 lost, 20.6 / 8.7 ms for 95 in 100 |
+| `node tests/t2.mjs 2.6 --port=8893`, two runs side by side, started 0, 2 and 4 s apart (3 pairs) | all 6 runs pass all three T2.6 checks; each pair split over 8893 and 8894 and each restarted on its own port in 1.6 to 3.3 s; the claim files were gone afterwards |
+| New T2.6 check: while this run's relay is stopped, another run asking for its port | gets another port (8894 to 8896 seen) and this run restarts on its own. With the claim check turned off (old behaviour) the other run got 8893: the check fails |
+| New T2.6 check: a restart on a port another program holds | fails after 10 s with "port N is still taken after 10 s; the relay cannot restart there" |
+
+Before these changes, side by side (strict restarts but no claims yet): two runs started at the same moment both reported their relay up on 8893 (the second wrangler could not bind, and the page the first one served is the same checkout's), and one run then failed its strict restart with "port 8893 is claimed by another test run". One earlier pair under load average 8 also had a T2.6 restart (4.4 s) whose pages were not back within 10 s; not seen again in the 8 runs after the inspector-port change.
+
+Not run: `online.mjs` and `trouble.mjs` (no Playwright browsers in this session; their change is only the `--port=` option and the pretend-full relay asking for `relay.port + 1`), and the coverage report (it needs the browser suites). Coverage cannot change: no measured file (game script, `worker.js`, `room-shim.js`, `build.mjs`) was touched.

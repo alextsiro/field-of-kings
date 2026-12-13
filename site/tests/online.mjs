@@ -15,6 +15,7 @@
 // turns), T4.6 (end screen and battle report on every page) and T4.7 (bytes a second into a friend's page).
 // --net sets the bad-connection settings (TT3) of every friend's page: one of the plan's four connections (default good)
 // or TT3 settings; the host's page is on the good connection unless --host-net names another (or "same").
+// --port=N: the relay's first port (default 8795; the next free one is taken if it is busy).
 // Builds a test build first and the normal build again at the end. Writes tests/out/online.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -561,7 +562,7 @@ async function takeback() {
 
 async function main() {
   build({ test: true });
-  relay = await startRelay(8795);
+  relay = await startRelay(Number(opt('port', 8795)));
   browser = await chromium.launch({ headless: !args.includes('--headed') });
   try {
     if (want('duel')) await duel();
