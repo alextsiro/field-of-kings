@@ -7,7 +7,8 @@
 // - ffa7:  all against all of seven people on the large Crossroads field (the same steps; every friend concedes).
 // - takeback: 2 v 2; a friend's page closes mid-battle and a new page takes the army back by the invite link (D2).
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
-// pause ends by itself after 60 s, a third is refused. Every team game reports the host's largest presence.
+// pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
+// host leaves (D3) on every page, and that it fits at 1366 x 768 and 820 x 600. Every team game reports the host's largest presence.
 // During each battle (TT4) it reads the host's page and friends' pages at the same moment and measures T4.1 (how far a
 // friend draws a moving unit from where it is), T4.2 (largest move between two frames against the unit's top speed,
 // and moves backwards), T4.3 (snapshot age), T4.4 (a friend's order: until the host has it, until the friend's unit
@@ -327,6 +328,35 @@ async function duel() {
 
 // ---------- team battles of people only ----------
 // kind 'team': size people a side; kind 'ffa': all against all of size people (each their own team)
+// D3 (#35): every lobby page (host and friends) shows the line that the battle ends if the host leaves, and it fits
+// without overflow at 1366 x 768 and in a narrow window (820 x 600; below 800 wide the site covers the page)
+const HOST_LINE = "The host's page runs the battle: if the host leaves, it ends for everyone.";
+async function hostNoteTest(S, host, friends) {
+  const list = [host, ...friends];
+  const shown = await Promise.all(list.map(p => waitFor(p, t => {
+    const e = document.getElementById('hostNote');
+    return !!e && e.textContent === t && e.getClientRects().length > 0 && !e.closest('.hidden');
+  }, HOST_LINE, 5000)));
+  check(S, shown.every(Boolean), `the host-leaves line shows in the lobby on the host's page and every friend's page (${shown.filter(Boolean).length} of ${list.length})`);
+  const fits = [];
+  for (const [w, h] of [[1366, 768], [820, 600]]) {
+    for (const p of list) {
+      await p.setViewportSize({ width: w, height: h });
+      const r = await E(p, () => {
+        const e = document.getElementById('hostNote'), card = e && e.closest('.card');
+        if (!e || !card) return { ok: false };
+        const a = e.getBoundingClientRect(), c = card.getBoundingClientRect();
+        return { ok: e.scrollWidth <= e.clientWidth && a.left >= c.left - 0.5 && a.right <= c.right + 0.5 && a.right <= innerWidth && card.scrollWidth <= card.clientWidth,
+          w: Math.round(a.width), lines: Math.round(a.height / (parseFloat(getComputedStyle(e).lineHeight) || 20)) };
+      });
+      fits.push({ w, h, ...r });
+    }
+  }
+  for (const p of list) await p.setViewportSize({ width: 1280, height: 800 });
+  const bad = fits.filter(f => !f.ok);
+  check(S, !bad.length, `the line fits without overflow at 1366 x 768 and 820 x 600 on all ${list.length} pages` + (bad.length ? ` (${bad.length} overflow)` : ''), fits);
+}
+
 async function team(S, size, kind = 'team') {
   const n = kind === 'team' ? size * 2 : size;
   console.log(`\n${S}: ${kind === 'team' ? `${size} v ${size}` : `all against all, ${n} armies`}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
@@ -349,6 +379,7 @@ async function team(S, size, kind = 'team') {
   }
   const seated = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
   check(S, seated === n - 1, `${n - 1} friends took places through the link (${seated} seated)`);
+  if (S === 'team4') await hostNoteTest(S, host, friends);
   await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
   await host.click('#mpBegin');
   const all = await Promise.all([host, ...friends].map(p => toBattle(p)));
