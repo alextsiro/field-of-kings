@@ -8,7 +8,7 @@ Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/
 
 Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, play tests with real people, and most of Parts C and D of the improvements plan.
 
-Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), the flood (4 Dec 2026) answers part of D5 (the rest is #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18. **D3 (a lobby note that the battle ends for everyone if the host leaves) is not built: #35.**
+Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), the flood (4 Dec 2026) answers part of D5 (the rest is #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18. D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
 
 ## Order
 
