@@ -125,7 +125,7 @@ const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { t
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
 const RECORDER = () => {
-  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [], moves: 0 };
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [], moves: 0, measured: 0 };
   let lastB = 0;
   (function loop() {
     const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
@@ -140,6 +140,7 @@ const RECORDER = () => {
         const p = R.prev.get(r.id);
         let proj = 0;
         if (p && dt > 0 && dt < 0.25) {
+          R.measured++;
           const dx = r.x - p.x, dy = r.y - p.y, d = Math.hypot(dx, dy);
           const ratio = d / Math.max(r.t.speed * 1.6 * 1.25 * dt, 1e-6);   // a charge with a King's boost is the fastest a unit goes
           if (ratio > R.worst) { R.worst = ratio; R.worstAt = { id: r.id, d: +d.toFixed(1), dt: Math.round(dt * 1000), speed: r.t.speed, o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), age: window.__stats.snapAge, mine: mine(r) }; }
@@ -224,10 +225,44 @@ async function orderTest(scn, host, friend) {
     `T4.4 a friend's order reached the host in ${hostMs} ms; the unit turned on the friend's page after ${turnMs} ms (target ${2 * delay + 200})`, { hostMs, turnMs });
 }
 
+// issue 46: how each page keeps up, printed as a note: frames a second, battle and drawing ms a frame, snapshots a second
+// and ms since the newest one (friends), and how far the page's newest news is behind the host's battle time
+async function rates(S, label, host, friends) {
+  const all = [host, ...friends];
+  const r = await Promise.all(all.map(p => E(p, () => ({ fps: __stats.fps, up: __stats.updateMs, draw: __stats.renderMs, snaps: __stats.snaps, age: __stats.snapAge,
+    t: time, hT: mode === 'guest' ? net.hT : null, vis: document.visibilityState, over, round: net.round, cd: net.cdReq || 0, mc: !!myConcede, paused }))));
+  const ht = r[0].t;
+  const row = (x, i) => `${i ? 'f' + i : 'host'} ${x.fps} fps, ${x.up}+${x.draw} ms` + (i ? `, ${x.snaps} snaps/s, age ${x.age} ms, behind ${x.hT == null ? '-' : Math.round((ht - x.hT) * 1000)} ms` : `, t ${Math.round(ht * 10) / 10} s`) + (x.vis !== 'visible' ? ' ' + x.vis : '');
+  note(S, `${label}: ` + r.map(row).join(' | '), r);
+  return r;
+}
+// a friend concedes (two clicks within 3 s); returns ms between the clicks and whether the page then counts as conceded
+// The two clicks go to the button's place with the mouse, without Playwright's wait for a steady element before each:
+// with seven or eight WebKit pages on GitHub's 4-core runner each such wait took over 3 s, so the second click armed the
+// button again instead of conceding (issue 46). The first click still waits until the button can be clicked.
+async function concedeBy(f) {
+  const t0 = Date.now();
+  const btn = f.locator('#concedeBtn');
+  await btn.waitFor({ state: 'visible', timeout: 10000 });
+  const b = await btn.boundingBox(), x = b.x + b.width - 8, y = b.y + b.height / 2;   // the button grows to the left when armed
+  await f.mouse.click(x, y);
+  const t1 = Date.now();
+  await f.mouse.click(x, y);
+  const t2 = Date.now();
+  const st = await E(f, () => ({ mc: !!myConcede, cd: net.cdReq || 0, round: net.round, armed: concedeArmT }));
+  return { first: t1 - t0, between: t2 - t1, ...st };
+}
+
 // T4.6: the end on every page
 async function endTest(scn, host, friends) {
   const ok = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 30000)));
   check(scn, ok.every(Boolean), `every page shows the end screen (${ok.filter(Boolean).length} of ${ok.length})`);
+  if (!ok.every(Boolean)) {   // say why, then stop this game: nothing after it can pass
+    await rates(scn, 'no end screen', host, friends);
+    const h = await E(host, () => ARMIES.map(A => ({ id: A.id, team: A.team, owner: A.owner, conceded: !!A.conceded, up: regs.filter(r => r.army === A.id && r.alive && !r.flee && !r.wait).length })));
+    note(scn, 'host armies: ' + h.map(a => `${a.id} team ${a.team} ${a.owner}${a.conceded ? ' conceded' : ''} ${a.up} up`).join(', '), h);
+    return false;
+  }
   await sleep(3000);   // the last snapshots and the report's final samples
   const ends = await Promise.all([host, ...friends].map(p => E(p, () => ({ w: winner, lost: JSON.stringify(stats.lost), t: Math.round(time),
     report: ((document.getElementById('endReport') || {}).innerText || '').replace(/ \((you|your team)\)/g, '') }))));   // each page marks its own army "(you)" and team "(your team)"
@@ -237,6 +272,7 @@ async function endTest(scn, host, friends) {
   check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`);
   check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
     sameReport ? undefined : ends.map(e => e.report));
+  return true;
 }
 
 // D4: pause in an online battle of the new modes
@@ -262,20 +298,41 @@ async function pauseTest(S, host, friends, ally, foe) {
   const stepped = await E(host, () => { const t = time; step(0.05, 0.3); return time === t; });   // what the hidden page's timer calls
   check(S, stepped, 'pause: the host\'s step for a hidden page (hiddenTicker) does not move the battle');
   // 2. another page (an ally of the host) ends it with the button; friends' units must not jump
-  for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0 }));
+  for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0, measured: 0 }));
   // an order given during the pause: the unit marches once the battle goes on
-  await E(foe, () => {
+  const ordered = await E(foe, () => {
     const u = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.engFlag && !(r.t && r.t.bodyguard));
     if (u) { const sd = u.a + Math.PI / 2; u.tx = Math.round(u.x + 200 * Math.cos(sd)); u.ty = Math.round(u.y + 200 * Math.sin(sd)); u.target = null; u.tfacing = null; u.hold = false; sendOrder(u); }
+    return u ? { id: u.id, tx: u.tx, ty: u.ty } : null;
   });
   await sleep(300);
+  // drawn places on both friends' pages before the resume and 3 s after it, whatever their frame rate (issue 46): the
+  // ordered unit must have marched toward its target, and no unit may have gone further than its top speed allows
+  const PLACES = () => ({ hT: net.hT, u: regs.filter(r => r.alive && !r.wait && !r.ghost).map(r => [r.id, r.x, r.y, r.t.speed]) });
+  const place0 = await Promise.all([ally, foe].map(f => E(f, PLACES)));
   const hT = await E(host, () => time);
   t0 = Date.now();
   await ally.click('#pauseBtn');
   at = await goneOn(5000);
+  await rates(S, 'after the resume', host, friends);
   await sleep(3000);
-  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves }))));
+  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves, n: window.__rec.measured }))));
+  const place1 = await Promise.all([ally, foe].map(f => E(f, PLACES)));
   const hT2 = await E(host, () => time);
+  // between the two reads a unit may cover at most a boosted charge's speed (1.6 x 1.25 x top speed) over the battle time
+  // that passed (the host's, or the page's own news if more), plus 10 map units for prediction
+  let worstOver = 0, worstUnit = null, orderedGain = null;
+  for (const [k, a] of place0.entries()) {
+    const b = place1[k], m = new Map(b.u.map(e => [e[0], e])), el = Math.max(hT2 - hT, (b.hT || 0) - (a.hT || 0), 0);
+    for (const [id, x, y, sp] of a.u) {
+      const e = m.get(id); if (!e) continue;
+      const d = Math.hypot(e[1] - x, e[2] - y), lim = 1.6 * 1.25 * sp * el + 10;
+      if (d / lim > worstOver) { worstOver = d / lim; worstUnit = { page: k ? 'foe' : 'ally', id, d: Math.round(d), lim: Math.round(lim) }; }
+      if (k === 1 && ordered && id === ordered.id) orderedGain = Math.hypot(ordered.tx - x, ordered.ty - y) - Math.hypot(ordered.tx - e[1], ordered.ty - e[2]);
+    }
+  }
+  check(S, orderedGain != null && orderedGain > 10 && worstOver <= 1,
+    `pause: after the resume the unit ordered during the pause came ${orderedGain == null ? '-' : Math.round(orderedGain)} map units nearer its target on its friend's page (target over 10), and no unit on the two friends' pages moved further than its top speed allows over ${r1(hT2 - hT)} s of battle (worst ${worstUnit ? worstUnit.d + ' of ' + worstUnit.lim : '-'} map units)`, { orderedGain, worstUnit });
   check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && rec.some(r => r.m > 0),
     `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
   // 3. the same friend's second pause ends by itself after 60 s
@@ -332,7 +389,7 @@ async function duel() {
   await Promise.all([host, friend].map(p => waitFor(p, () => countdown === 0)));
   await orderTest(S, host, friend);
   await watch(S, host, [friend], SECONDS);
-  await friend.click('#concedeBtn'); await friend.click('#concedeBtn');
+  await concedeBy(friend);
   await endTest(S, host, [friend]);
   await Promise.all([host.click('#rematchBtn'), friend.click('#rematchBtn')]);
   const re = await Promise.all([toBattle(host, 2), toBattle(friend, 2)]);
@@ -416,6 +473,7 @@ async function team(S, size, kind = 'team') {
   }
   const field = await E(host, () => ({ armies: ARMIES.length, units: regs.filter(r => !r.ghost).length, map: mapId, fs: FS }));
   note(S, `${field.armies} armies, ${field.units} units, map ${field.map}, field scale ${field.fs}`);
+  await rates(S, 'battle start', host, friends);
   await orderTest(S, host, foe);
   await watch(S, host, kind === 'ffa' ? friends.slice(0, 2) : [ally, foe].filter(Boolean), SECONDS);
   const largest = await E(host, () => window.__stats.bytesOut);
@@ -424,8 +482,12 @@ async function team(S, size, kind = 'team') {
   const pmax = await E(host, () => window.__pmax);
   check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes (limit 4,096)`);
   // the other team concedes; the host's team wins
-  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
-  await endTest(S, host, friends);
+  await rates(S, 'before the concession', host, friends);
+  const cds = [];
+  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) cds.push(await concedeBy(f));
+  check(S, cds.every(c => c.mc), `every conceding friend's page has conceded after its two clicks (${cds.filter(c => c.mc).length} of ${cds.length}; ms to the first click and between the clicks: ${cds.map(c => c.first + '+' + c.between).join(', ')})`, cds);
+  if (!cds.every(c => c.mc)) return;
+  if (!await endTest(S, host, friends)) return;
   await Promise.all([host, ...friends].map(p => p.click('#rematchBtn')));
   const re = await Promise.all([host, ...friends].map(p => toBattle(p, 2)));
   const st = re.every(Boolean) ? undefined : await Promise.all([host, ...friends].map(p => E(p, () => ({ s: net.state, started, round: net.round, ph: net.ph, over, re: net.wantRe,
@@ -437,7 +499,7 @@ async function team(S, size, kind = 'team') {
   const want = names[0].filter(Boolean).length;
   check(S, want === n && names.every(a => JSON.stringify(a) === JSON.stringify(names[0])), `every page shows the ${n} players' names (${names[0].join(', ')})`);
   // party play: after the battle the host takes everyone back to the lobby, friends keep their places, a new battle on another field
-  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
+  for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) await concedeBy(f);
   const ended = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 20000)));
   if (!ended.every(Boolean)) { check(S, false, 'the second battle ends on every page'); return; }
   await waitFor(host, () => !document.getElementById('lobbyBtn').classList.contains('hidden'), null, 5000);
