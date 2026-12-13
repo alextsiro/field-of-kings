@@ -4174,7 +4174,7 @@ function renderMp(msg) {
   if (net.v2 && net.state !== 'browsing') { renderMpN(box, msg); return; }
   if (net.state === 'hosting') {
     box.innerHTML = `<div>Game code</div><div class="code">${esc(net.code)}</div>
-      <p class="note">Waiting for your friend.${net.room.link ? ' Send them the link below.' : ` They open this same page and click <b>Join a friend's game</b>.`} You lead the ${esc(FACTIONS[prefFaction].name)} on the ${esc(MAP.name)}${esc(rulesText(rules, net.side))}.</p>${linkBox()}
+      <p class="note">Waiting for your friend.${net.room.link ? ' Send them the link below.' : ` They open this same page and click <b>Join a friend's game</b>.`} You lead the ${esc(FACTIONS[prefFaction].name)} on the ${esc(MAP.name)}${esc(rulesText(rules, net.side))}.</p>${linkBox()}${hostNote()}
       <div class="row"><button class="ghost" id="mpCancel">Cancel</button></div>`;
   } else if (net.state === 'joining') {
     box.innerHTML = `<div>Joining game <b>${esc(net.code)}</b>…</div><div class="row" style="margin-top:10px"><button class="ghost" id="mpCancel">Cancel</button></div>`;
@@ -4570,7 +4570,7 @@ function renderMpN(box, msg) {
   if (net.role === 'host') {
     const prob = lobbyProblem(LINEUP);
     box.innerHTML = `<div>Game code</div><div class="code">${esc(net.code)}</div>
-      <p class="note">${net.room.link ? 'Friends open the link below and pick an open place.' : `Friends open this page, click <b>Join a friend's game</b> and pick an open place.`} ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP.map].name)}. You can change the places until you begin.</p>${linkBox()}
+      <p class="note">${net.room.link ? 'Friends open the link below and pick an open place.' : `Friends open this page, click <b>Join a friend's game</b> and pick an open place.`} ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP.map].name)}. You can change the places until you begin.</p>${linkBox()}${hostNote()}
       ${prob ? `<p class="note">${esc(prob)}</p>` : ''}
       <div class="row"><button id="mpBegin"${prob ? ' disabled' : ''}>Begin: everyone musters</button><button class="ghost" id="mpCancel">Cancel</button></div>`;
     document.getElementById('mpBegin').onclick = hostBegin;
@@ -4578,7 +4578,7 @@ function renderMpN(box, msg) {
     box.innerHTML = `<div>Joining game <b>${esc(net.code)}</b>…</div><div class="row" style="margin-top:10px"><button class="ghost" id="mpCancel">Cancel</button></div>`;
   } else {
     box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}In game <b>${esc(net.code)}</b>: ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP ? LINEUP.map : 'plain'].name)}.</div>
-      <p class="note">Waiting for the host to begin. ${KIND === 'bots' ? 'You share the host\'s nation.' : 'Pick your nation in your row of the table.'}</p>
+      <p class="note">Waiting for the host to begin. ${KIND === 'bots' ? 'You share the host\'s nation.' : 'Pick your nation in your row of the table.'}</p>${hostNote()}
       <div class="row"><button class="ghost" id="mpCancel">Leave</button></div>`;
   }
   const c = document.getElementById('mpCancel');
@@ -4645,6 +4645,8 @@ document.getElementById('nickIn').addEventListener('input', e => {
 document.getElementById('nickIn').addEventListener('change', e => { e.target.value = pref.nick; });
 document.getElementById('hostBtn').onclick = () => needNick() ? null : KIND !== 'classic' ? hostLobby() : hostGame();
 document.getElementById('joinBtn').onclick = showJoinList;
+// D3: the host's page runs the battle, so every lobby says what happens if the host leaves (menu text only)
+function hostNote() { return '<p class="note" id="hostNote">The host\'s page runs the battle: if the host leaves, it ends for everyone.</p>'; }
 // the website's invite link (net.room.link exists only there; the published page has none)
 function linkBox() { const l = net.room && net.room.link; return l ? `<div style="margin:10px 0">Send this link to your friends</div><div class="row"><input id="mpLinkTxt" readonly value="${esc(l)}" aria-label="Invite link" style="flex:1;min-width:0;font:inherit;padding:6px 8px;background:#0005;color:inherit;border:1px solid #4a3d2a;border-radius:4px"><button class="ghost" id="mpCopy">Copy</button></div>` : ''; }
 document.getElementById('mp').addEventListener('click', e => {
