@@ -22,7 +22,7 @@ M2 ready for real players (owner) ───────────────�
 
 ## M1 Test foundation and 70% coverage
 
-Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 79% overall; game script 80%, relay 0%, stand-in 96%, build 97%.
+Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 78-79% overall; game script 80%, relay 0%, stand-in 96%, build 97%.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
