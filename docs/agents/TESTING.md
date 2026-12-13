@@ -12,7 +12,7 @@ All commands run in `site/` after `npm ci`.
 | After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4` | about 15 s | Friends' pages still follow the host |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
 
-A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 

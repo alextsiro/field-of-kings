@@ -2,6 +2,19 @@
 
 Every run that counts is written here with its date, the build's version and the measured numbers. The newest run comes first within each test. Computer: AMD Ryzen 7 5700X (8 cores, 16 threads), Windows 11, Node 24.14.
 
+## Automatic checks on GitHub (issue 1): `.github/workflows/checks.yml`, 13 Dec 2026
+
+GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm ci` in `site/`, every line of the game file still ends in CRLF, `node tests/build-check.mjs`, `node tests/t1.mjs 1.1`. Both tests passed on Linux unchanged. Target: the whole job under 3 minutes.
+
+| Run | Commit | Result | Job time |
+|---|---|---|---|
+| [push, actions v4](https://github.com/alextsiro/field-of-kings/actions/runs/49151016815) | 148bfba | green: CRLF 5,370 of 5,370 lines, build checks passed, T1.1 6/6 identical (10 s); warned that the v4 actions run on Node 20, so v5 is used since | 32 s (npm ci 12 s) |
+| [push, actions v5](https://github.com/alextsiro/field-of-kings/actions/runs/49151149503) | 54835af | green, T1.1 6/6 (7 s) | 20 s |
+| [push](https://github.com/alextsiro/field-of-kings/actions/runs/49151250646) and [pull request #34](https://github.com/alextsiro/field-of-kings/actions/runs/49151254183) | 3d4db0d | both green | 29 s, 41 s |
+| [red trial](https://github.com/alextsiro/field-of-kings/actions/runs/49151388013), branch `issue-1-ci-red-trial` (never merged) | 04784cb | **red**, as intended: Companion Cavalry attack 2.6 to 2.7 without a guard; T1.1 4/6 identical, FAIL (macedon v persia: 157.8 s instead of 140.9; vikings v macedon: 132.9 s instead of 128.7) | 21 s |
+
+The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
+
 ## T8 The real site
 
 ### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
