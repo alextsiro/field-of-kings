@@ -232,19 +232,25 @@ group('armies', () => {
       for (let i = 1; i < n; i++) assert.match(same[i].pal.id, /t\d$/);
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) assert.equal(G.palClash(same[i].pal, same[j].pal), false, `${n} ${f}: armies ${i} and ${j} clash`);
     }
-    // eight of one nation: the eighth takes a spare tint unlike all others when one is left, else the first tint (teal).
-    // Found by this test (13 Dec 2026): for the Macedonians and the Vikings no tint is left, and the teal clashes with
-    // the nation's own colours (reported in the pull request; the game is not changed here)
+    // eight of one nation: eight distinct colours, no two clashing (issue 51, 13 Dec 2026: before the emerald and
+    // ultramarine tints the eighth Macedonian or Viking army fell back to the teal, which clashes with the first)
     for (const f of NATIONS) {
       const same = mk(Array(8).fill(f));
       G.assignPals(same);
-      const clashes = [];
-      for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) if (G.palClash(same[i].pal, same[j].pal)) clashes.push(i + '-' + j);
-      assert.equal(new Set(same.slice(0, 7).map(B => B.pal.id)).size, 7);
-      if (clashes.length) {
-        assert.ok(['macedon', 'vikings'].includes(f), `8 ${f}: clashes ${clashes}`);
-        assert.equal(same[7].pal.inf, G.TINTS[0].inf); assert.deepEqual(clashes.map(c => c.split('-')[1]), ['7']);
-      }
+      assert.equal(same[0].pal, FACTIONS[f].pal, 'the first keeps its nation\'s colours');
+      assert.equal(new Set(same.map(B => B.pal.id)).size, 8, `8 ${f}: distinct colours`);
+      for (let i = 0; i < 8; i++) for (let j = i + 1; j < 8; j++) assert.equal(G.palClash(same[i].pal, same[j].pal), false, `8 ${f}: armies ${i} and ${j} clash`);
+    }
+    // every tint clashes with no other tint, and every nation has at least seven tints unlike its own colours
+    G.TINTS.forEach((t, i) => G.TINTS.forEach((u, j) => { if (i < j) assert.equal(G.palClash(t, u), false, `tints ${i} and ${j} clash`); }));
+    for (const f of NATIONS) assert.ok(G.TINTS.filter(t => !G.palClash(FACTIONS[f].pal, t)).length >= 7, f);
+    // any eight nations in any order (seeded sample of 2,000 lineups): no two armies clash
+    let seed = 51;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    for (let k = 0; k < 2000; k++) {
+      const n = 2 + Math.floor(rnd() * 7), A = mk(Array.from({ length: n }, () => NATIONS[Math.floor(rnd() * NATIONS.length)]));
+      G.assignPals(A);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) assert.equal(G.palClash(A[i].pal, A[j].pal), false, `${A.map(B => B.faction)}: armies ${i} and ${j} clash`);
     }
     const two = mk(['macedon', 'macedon']);
     G.assignPals(two);

@@ -641,7 +641,8 @@ const ABILITIES = {
 // when both armies look alike (same nation, or close colours), the northern one wears teal
 const ALT_PAL = { inf: '#2a8c9a', cav: '#7cc4cd', mis: '#4fa7b3', banner: '#1d6570', dark: '#164f58', light: '#86ccd4', bar: '#3fa9b6', plate: '#9fd9df' };
 const colDist = (a, b) => { const h = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)); const x = h(a), y = h(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
-// spare colours for the new modes, so up to eight armies can be told apart (the first is the Classic teal)
+// spare colours for the new modes, so up to eight armies can be told apart (the first is the Classic teal);
+// emerald and ultramarine (13 Dec 2026) clash with no nation, so eight armies of any nations always find a free tint
 const TINTS = [ALT_PAL,
   { inf: '#c9a227', cav: '#e8cf74', mis: '#d6b84a', banner: '#9a7a12', dark: '#7a600c', light: '#ecd78a', bar: '#d9b53a', plate: '#f0de9a' },
   { inf: '#d8d4c8', cav: '#f2efe6', mis: '#e4e0d4', banner: '#a8a496', dark: '#86837a', light: '#f6f3ea', bar: '#e0dccf', plate: '#faf8f0' },
@@ -650,6 +651,8 @@ const TINTS = [ALT_PAL,
   { inf: '#8a5a2e', cav: '#c49468', mis: '#a6764a', banner: '#5e3a1a', dark: '#4a2e14', light: '#d0a47a', bar: '#b07c4a', plate: '#e0b890' },
   { inf: '#5fb8e0', cav: '#a6dcf2', mis: '#80c8e8', banner: '#2f86b0', dark: '#246a8c', light: '#b4e2f4', bar: '#6cc0e4', plate: '#c4e8f6' },
   { inf: '#86b82a', cav: '#bedc7a', mis: '#a0c84e', banner: '#5a8a12', dark: '#466c0c', light: '#c8e28a', bar: '#94c43a', plate: '#d4ea9e' },
+  { inf: '#14b848', cav: '#7fdc98', mis: '#44c86c', banner: '#0a8430', dark: '#086826', light: '#8ee2a6', bar: '#2cc05c', plate: '#a8ecbc' },
+  { inf: '#2020d0', cav: '#8080f0', mis: '#5050e0', banner: '#12128c', dark: '#0e0e6c', light: '#9090f2', bar: '#4040dc', plate: '#b0b0f6' },
 ];
 const palClash = (a, b) => colDist(a.inf, b.inf) < 70 || colDist(a.banner, b.banner) < 60;
 // each army its nation's colours, or the first spare tint unlike every army before it
@@ -2198,8 +2201,11 @@ function showEnd(win, title, sub) {
   document.getElementById('endSub').textContent = sub || s;
   const teamsL = [...new Set(ARMIES.map(A => A.team))];
   const tLabel = tm => N && KIND !== 'ffa' ? teamName(tm) : armyAdj(ARMIES.find(A => A.team === tm));
+  // the battle's end time as the report keeps it (the host's to the millisecond on every page), not this page's clock,
+  // which runs on after the end and on a friend's page comes in tenths of a second (issue 44)
+  const endT = histFinal && hist.t.length ? hist.t[hist.t.length - 1] : time;
   document.getElementById('endStats').textContent =
-    `Battle time ${fmtTime(time)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
+    `Battle time ${fmtTime(endT)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
     (!N && mode === 'solo' ? ` · Computer: ${LEVELS[level].name}` : '');
   sampleHist(true); histFinal = true; renderReport(); reportT = 1;
   document.getElementById('end').classList.remove('hidden');
