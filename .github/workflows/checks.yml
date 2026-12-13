@@ -1,7 +1,8 @@
 # Standing checks on every push and pull request (issue #1):
-# the site still builds with its content policy (build-check), and
-# Classic battles are identical to classic.html (T1.1), and the game's pure helpers
-# give their exact results (unit tests, issue #4). Nothing is deployed.
+# the site still builds with its content policy (build-check), the build's refusals,
+# hashes, version and test cut (unit-build, issue #8), the game's pure helpers give their
+# exact results (unit tests, issue #4), and
+# Classic battles are identical to classic.html (T1.1). Nothing is deployed.
 name: Checks
 
 on:
@@ -49,6 +50,9 @@ jobs:
 
       - name: Build check
         run: node tests/build-check.mjs
+
+      - name: Build tests (refusals, script hashes, version, TT3)
+        run: node tests/unit-build.mjs
 
       - name: Unit tests of the game's pure helpers
         run: npm run test:unit
