@@ -30,7 +30,7 @@ The list comes from a review on 2 Dec 2026. I played through the menu, muster, d
 - [x] B4 battle report: table plus strength chart. Identical on host and friend pages after a 98-second online 2 v 2.
 - [x] B5 lesson, "First battle: a short lesson" on the main menu.
 - [ ] Part C: not started.
-- [ ] Part D (added 2 Dec 2026, second review): not started.
+- [ ] Part D (added 2 Dec 2026, second review): D4 pause online built (13 Dec 2026, issue 16); see the parts below for the rest.
 
 Classic still matches `classic.html` (6 of 6 seeded battles). The online mock test passed: largest presence write 2,496 bytes, no rejects.
 
@@ -190,6 +190,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
   - Anyone can end the pause. It ends by itself after 60 seconds. Each player gets two pauses per battle.
   - The battle clock and the report samples stand still while paused.
 - **Done when.** In the mock room a friend pauses, every page stops and shows who paused, and the battle resumes on a second press or after 60 seconds.
+- [x] **Built 13 Dec 2026 (issue 16).** Tested in `site/tests/online.mjs` team4 on the local relay: every page stopped and named the friend within 109-309 ms, resumed by another page with no jumps, a second pause ended by itself after 60.0-60.2 s, a third was refused. Also stand still: the flood, the fog's lifting, ability cooldowns, fighting sounds. Details in `CLAUDE.md` (Online play, Pause online).
 
 ### D5. No sitting back when objectives are off
 - **Problem.** The clock only runs with objectives on (`checkEnd`). With them off, two human teams can wait each other out, and in all against all the best plan is to let the others fight.
