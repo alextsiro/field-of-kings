@@ -261,6 +261,9 @@
   /* concede, and the choice once your army is out of a battle that goes on */
   #concedeBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(54px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
   #concedeBtn.armed{background:#7e2a1f;color:#fff;border-color:#e2563f}
+  /* pause in online battles of the new modes: under Concede; the quick messages move down below it */
+  #pauseBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(84px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
+  body.pz #chat{top:calc(120px + env(safe-area-inset-top,0px))!important}
   #chat{top:calc(90px + env(safe-area-inset-top,0px))!important}
   .float{position:fixed;left:50%;transform:translateX(-50%);background:#221c14f2;border:1px solid #9c7f48;border-radius:6px;box-shadow:0 8px 30px #000a;padding:14px 20px;text-align:center;z-index:7;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box}
   .float p{margin:0 0 10px;font-size:15px}
@@ -294,6 +297,7 @@
 <button id="sndBtn" aria-pressed="true" title="Turn all sound off or on (N)"><span id="sndLbl">Sound on</span><kbd>N</kbd></button>
 <canvas id="mini" class="hidden" aria-label="Minimap: click or drag to move the view"></canvas>
 <button id="concedeBtn" class="hidden" title="Give up this battle">Concede</button>
+<button id="pauseBtn" class="hidden" title="Pause the battle for everyone, or go on (Space)">Pause (Space)</button>
 <div id="outBox" class="float hidden" role="dialog" aria-live="polite"><p id="outText"></p><div class="menu" id="outBtns"></div></div>
 <div id="tutBox" class="float hidden" aria-live="polite"><div class="lbl" id="tutStep"></div><p id="tutText"></p><div class="menu"><button class="ghost" id="tutSkip">End the lesson</button></div></div>
 <div id="banner"></div>
@@ -2762,7 +2766,9 @@ function render() {
     if (p.text) { ctx.font = '600 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = hexA(p.col, a.toFixed(3)); ctx.fillText(p.text, sx, sy - 34); }
   }
   if (paused && !over && started) {
-    ctx.font = '28px Georgia, serif'; ctx.fillStyle = '#f1d48a'; ctx.fillText('Paused', W / 2, H / 2);
+    ctx.font = '28px Georgia, serif'; ctx.fillStyle = '#f1d48a'; ctx.fillText(pauseText(), W / 2, H / 2);
+    const sub = pauseSub();
+    if (sub) { ctx.font = '15px Georgia, serif'; ctx.fillText(sub, W / 2, H / 2 + 28); }
   }
 }
 // a deployment zone in screen space: rectangle or circle, dashed, with a label at its top
@@ -2857,7 +2863,7 @@ function updateHud() {
   netRedT = ns === 'bad' ? netRedT + 0.15 : 0;
   dot.className = ns && ns !== 'ok' ? ns : ns ? '' : 'hidden';
   dot.title = ns === 'bad' ? 'No news from the host for over a second' : ns === 'slow' ? 'News from the host is late' : 'Connected';
-  document.getElementById('speed').textContent = (timed ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? 'online' : paused ? 'paused' : speed + '× speed');
+  document.getElementById('speed').textContent = (timed ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? (paused ? 'paused' : 'online') : paused ? 'paused' : speed + '× speed');
   for (const [id, t] of [['macScore', 0], ['perScore', 1]]) {
     const el = document.getElementById(id);
     el.classList.toggle('hidden', !obj);
@@ -2973,7 +2979,7 @@ cvs.addEventListener('wheel', e => {
 addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   if (!started) return;
-  if (e.code === 'Space') { e.preventDefault(); if (mode === 'solo') paused = !paused; }
+  if (e.code === 'Space') { e.preventDefault(); if (mode === 'solo') paused = !paused; else pauseKey(); }
   if (mode === 'solo' && (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd')) speed = Math.min(3, speed + 1);
   if (mode === 'solo' && (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract')) speed = Math.max(1, speed - 1);
   const dg = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -3166,6 +3172,7 @@ function frame(now) {
 // 20 a second (full is the whole gap) makes the time up with up to four more steps of at most 0.05 s each (step 3.2), so
 // the battle does not run in slow motion for its friends. Solo and friends' pages take one step, as before.
 function step(real, full = real) {
+  if (mode === 'host' && net.pz && performance.now() >= net.pz.until) pauseSet(-1, false);   // a pause ends by itself
   const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
   const dt = n > 1 ? Math.min(full, 0.25) / n : real;
   for (let k = 0; k < n; k++) stepOnce(dt);
@@ -3182,7 +3189,7 @@ function stepOnce(real) {
   const cel = document.getElementById('count');
   if (cel.textContent !== cd) { cel.textContent = cd; cel.classList.toggle('hidden', !cd); }
   if (deploying) animate(real);
-  else if (started && mode === 'guest') replicaUpdate(over ? real * 0.5 : real);
+  else if (started && mode === 'guest') { if (!paused || over) replicaUpdate(over ? real * 0.5 : real); }
   else if (started && !paused && !over && !countdown) for (let i = 0; i < speed; i++) update(real);
   else if (started && over) update(real * 0.5);
   // a snapshot part every 0.1 s (the time owed is kept, so 30 frames a second give 10 parts, not 7.5); skipped while this
@@ -3836,7 +3843,10 @@ const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const net = { room: null, state: 'idle', role: null, side: 'mac', code: null, foe: null, snapT: 0, seq: 0, lastSnap: 0, orders: new Map(), orderSeq: 0, seen: new Map(), foeO: null,
   round: 1, startedRound: 0, wantRe: false,
   // the new modes: v2 (this page is in an eight-place game), ph (the host's phase), slot (this page's place), and what the host has seen of each friend
-  v2: false, ph: null, slot: -1, oSeen: new Map(), abSeen: new Map(), pingSeen: new Map(), parts: null, part: 0, startData: null, readyArmy: null, abReq: 0, foeAb: 0 };
+  v2: false, ph: null, slot: -1, oSeen: new Map(), abSeen: new Map(), pingSeen: new Map(), parts: null, part: 0, startData: null, readyArmy: null, abReq: 0, foeAb: 0,
+  // pause (new modes): pz the pause now ({by: place, n, until}), pzUsed pauses per army, pzN pauses so far, pzMine this page's own,
+  // pzLast the last pause shown, pzOn shown now; a friend's requests pzReq [round, pzSeq, 1 pause / 0 go on], pzSeen the host's last seen per friend
+  pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzSeq: 0, pzReq: null, pzSeen: new Map() };
 
 function myPeer() { const me = net.room && net.room.peers().find(p => p.sameTab); return me ? me.peer : null; }
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
@@ -3942,6 +3952,7 @@ function sendSnap() {
     const h = { s: ++net.seq, t: Math.round(time * 10), T: Math.round(time * 1000), o: winner == null ? 0 : winner < 0 ? -1 : winner + 1, l: stats.lost };
     if (obj) h.b = packObj();
     if (countdown > 0) h.k = Math.ceil(countdown * 10);
+    if (net.pz) h.z = [net.pz.by, net.pz.n, Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))];   // paused: by which place, which pause, seconds left
     if (over && net.endT != null) h.E = Math.round(net.endT * 10);   // when the battle ended, for the report's chart
     return h;
   };
@@ -4031,6 +4042,7 @@ function applySnap(sn) {
     hist.t[hist.t.length - 1] = E;
   }
   countdown = clamp(Number(sn.k) / 10 || 0, 0, 3);
+  pauseFrom(Array.isArray(sn.z) ? sn.z : null);
   const now = performance.now();
   // the host's battle time of this part, to the millisecond (a host without T gives tenths)
   const T = Number.isFinite(sn.T) ? sn.T / 1000 : time;
@@ -4380,7 +4392,7 @@ const hostNG = extra => ({ v: 2, code: net.code, role: 'host', kind: KIND, map: 
   open: net.ph === 'lobby' ? 1 : 0, n: net.round, sw: LINEUP.sw || 0, re: net.wantRe ? net.round : 0, ...(net.startPending && net.startData ? { start: net.startData } : {}), ...extra });
 const hostNames = sl => { for (const x of sl) x.nm = x.k === 'h' ? pref.nick : x.k === 'p' ? x.nm || '' : ''; return sl; };
 const guestNG = extra => ({ v: 2, code: net.code, role: 'guest', slot: net.slot, fac: prefFaction, nm: pref.nick, o: [...net.orders.values()], ab: net.abReq || 0,
-  started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.cdReq ? { cd: net.cdReq } : {}), ...(net.readyArmy && net.state === 'setup' ? { ready: 1, army: net.readyArmy } : {}), ...extra });
+  started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.cdReq ? { cd: net.cdReq } : {}), ...(net.pzReq ? { pz: net.pzReq } : {}), ...(net.readyArmy && net.state === 'setup' ? { ready: 1, army: net.readyArmy } : {}), ...extra });
 function lobbyGuest(peers, peer) {
   const p = peers.find(q => q.peer === peer && !q.sameTab), g = p && p.presence.g;
   return g && g.v === 2 && g.role === 'guest' && g.code === net.code ? g : null;
@@ -4388,7 +4400,7 @@ function lobbyGuest(peers, peer) {
 function hostLobby() {
   if (!net.room || !LINEUP) return;
   Object.assign(net, { v2: true, state: 'lobby', role: 'host', ph: 'lobby', code: newCode(), round: 1, wantRe: false, startPending: false, startData: null, parts: null });
-  net.seen = new Map(); net.oSeen = new Map(); net.abSeen = new Map();
+  net.seen = new Map(); net.oSeen = new Map(); net.abSeen = new Map(); net.pzSeen = new Map();
   match.me = match.foe = match.draw = 0;
   // the computer's places on your side open up for friends (in Friends vs computer, the computer's own armies stay)
   for (const x of LINEUP.sl) if (x.k === 'a' && !(KIND === 'bots' && x.team === 1)) x.k = 'o';
@@ -4420,7 +4432,7 @@ function launchN(armies, specs) {
   net.state = 'playing'; net.ph = 'battle'; net.wantRe = false; net.parts = null;
   const sp = specs.map((x, i) => validateSpec(armies[i], x));
   net.startData = { n: net.round, a: sp.map(packSpec) }; net.startPending = LINEUP.sl.some(x => x.k === 'p');
-  for (const p of (net.room ? net.room.peers() : [])) { const g = p.presence.g; if (g && g.v === 2 && g.code === net.code) { net.oSeen.set(p.peer, g.o); net.abSeen.set(p.peer, Number(g.ab) | 0); } }
+  for (const p of (net.room ? net.room.peers() : [])) { const g = p.presence.g; if (g && g.v === 2 && g.code === net.code) { net.oSeen.set(p.peer, g.o); net.abSeen.set(p.peer, Number(g.ab) | 0); net.pzSeen.set(p.peer, Array.isArray(g.pz) ? Number(g.pz[1]) | 0 : 0); } }
   setPresence({ g: hostNG(), snap: null });
   startBattleN('host', armies, sp);
 }
@@ -4510,6 +4522,8 @@ function onPeersN(peers) {
       const ab = Number(g.ab) | 0;
       if (ab > (net.abSeen.get(x.peer) | 0)) { net.abSeen.set(x.peer, ab); const h = regs.find(r => r.hero && r.army === A.id); if (h) useAbility(h); }
       if (!over && (Number(g.cd) | 0) === net.round) concedeArmy(A.id);
+      const z = g.pz;
+      if (Array.isArray(z) && (Number(z[0]) | 0) === net.round && (Number(z[1]) | 0) > (net.pzSeen.get(x.peer) | 0)) { net.pzSeen.set(x.peer, Number(z[1]) | 0); pauseSet(A.id, !!z[2]); }
     }
     if (over && net.wantRe && LINEUP.sl.every(x => x.k !== 'p' || (lobbyGuest(peers, x.peer) || {}).re === net.round)) hostRematchN();
     else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
@@ -4794,6 +4808,56 @@ function concede() {
   else { concedeArmy(myArmy); if (mode === 'solo') endAsDefeat(); }
   updateHud();
 }
+// ---------- pause in online battles of the new modes ----------
+// Any player may pause with Space or the Pause button. A friend asks in its own entry (pz: [round, seq, 1 pause / 0 go on]);
+// the host stops the battle, and every snapshot part carries z: [place of the player who paused, pause number, seconds
+// left], so every page shows who paused and stands still. Anyone can end a pause; it ends by itself after PAUSE_S seconds;
+// each player has PAUSES pauses a battle. Battle time stands still, so the clock, the flood, the fog's lifting, ability
+// cooldowns and the report's samples do too; the hidden page's timer steps through step(), which does nothing while paused.
+const PAUSE_S = 60, PAUSES = 2;
+const pauseOnline = () => net.v2 && KIND !== 'classic' && (mode === 'host' || mode === 'guest');
+function pauseKey() {
+  if (!pauseOnline() || !started || over || deploying || countdown > 0) return;
+  const want = !paused;
+  if (want && net.pzMine >= PAUSES) { toast('You have used both your pauses in this battle.'); return; }
+  if (mode === 'host') pauseSet(myArmy, want);
+  else { net.pzSeq++; net.pzReq = [net.round, net.pzSeq, want ? 1 : 0]; setPresence({ g: guestNG() }); }
+}
+// host: start a pause for army id (this page's own or a friend's request), or end the pause (want false; anyone may)
+function pauseSet(id, want) {
+  if (mode !== 'host' || !net.v2 || !started || over || countdown > 0) return;
+  if (!want) { if (net.pz) { net.pz = null; paused = false; net.snapT = 0; pauseShow(null); } return; }
+  const A = ARMIES[id];
+  if (net.pz || !A || (net.pzUsed[id] | 0) >= PAUSES) return;   // a third request is ignored
+  net.pzUsed[id] = (net.pzUsed[id] | 0) + 1;
+  net.pz = { by: A.slot, n: ++net.pzN, until: performance.now() + PAUSE_S * 1000 };
+  paused = true; net.snapT = 0; pauseShow(net.pz);   // the next part goes out at once
+}
+// a friend: the pause as the host's snapshot gives it
+function pauseFrom(z) {
+  if (z) { net.pz = { by: Number(z[0]) | 0, n: Number(z[1]) | 0, until: performance.now() + clamp(Number(z[2]) || 0, 0, PAUSE_S) * 1000 }; paused = !over; }
+  else if (net.pz) { net.pz = null; paused = false; }
+  pauseShow(net.pz);
+}
+// every page: a message when a pause begins or ends; this page's own pauses are counted
+function pauseShow(z) {
+  if (z && z.n !== net.pzLast) {
+    net.pzLast = z.n;
+    if (ARMIES[myArmy] && z.by === ARMIES[myArmy].slot) net.pzMine++;
+    toast(pauseText() + '.');
+  } else if (!z && net.pzOn) toast('The battle goes on.');
+  net.pzOn = !!z;
+}
+function pauseText() {
+  if (!net.pz || !pauseOnline()) return 'Paused';
+  const A = ARMIES.find(B => B.slot === net.pz.by);
+  return 'Paused by ' + (A ? armyNick(A) || armyAdj(A) : 'a player');
+}
+function pauseSub() {
+  if (!net.pz || !pauseOnline()) return '';
+  return `The battle goes on by itself in ${Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))} s, or when anyone presses Space or Resume.`;
+}
+document.getElementById('pauseBtn').onclick = e => { e.currentTarget.blur(); pauseKey(); updateHud(); };
 document.getElementById('concedeBtn').onclick = () => {
   const now = performance.now();
   if (now < concedeArmT) { concedeArmT = 0; concede(); }
@@ -4806,6 +4870,9 @@ function updateConcede() {
   btn.classList.toggle('hidden', !live || !up || myConcede);
   const armed = performance.now() < concedeArmT;
   btn.classList.toggle('armed', armed); btn.textContent = armed ? 'Concede? Click again' : 'Concede';
+  const pb = document.getElementById('pauseBtn'), pzOk = live && pauseOnline();
+  pb.classList.toggle('hidden', !pzOk); document.body.classList.toggle('pz', pzOk);
+  if (pzOk) { const t = paused ? 'Resume (Space)' : 'Pause (Space)'; if (pb.textContent !== t) pb.textContent = t; }
   const out = live && !up && !outDismissed, box = document.getElementById('outBox');
   const key = out ? mode + (myConcede ? 'c' : '') : '';
   if (key === outKey) return;
@@ -4932,6 +4999,7 @@ function updateTut() {
 function resetBattleExtras() {
   groups = {}; lastRecall = { g: 0, t: 0 };
   myConcede = false; concedeArmT = 0; outDismissed = false; outKey = ''; net.cdReq = 0;
+  Object.assign(net, { pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzReq: null });
   hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null;
   tut = null; document.getElementById('tutBox').classList.add('hidden'); document.getElementById('outBox').classList.add('hidden');
 }

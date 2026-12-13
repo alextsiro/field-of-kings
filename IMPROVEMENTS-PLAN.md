@@ -38,7 +38,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [x] D1 player names: done 4 Dec 2026, with two differences from the brief: names are up to 16 characters (`cleanNick`), and the deploy screen's ally zones still say "friend" or "computer", not the name. Shown in the lobby's "Who" column, quick-message toasts, `#ffaList`, the battle report, Classic's HUD and every player's commander name plate (`armyNick`, `armyWho`). Checked by `online.mjs` in the duel and team games, not by an eight-player mock game.
 - [ ] D2 coming back after a drop: open, #17.
 - [ ] D3 say what happens when the host leaves: open, #35. Checked 13 Dec 2026: neither lobby (`renderMpN` for the host and the friends, `renderMp` for the Classic duel) has the note; friends only learn it at the end ("The host left the game").
-- [ ] D4 pause online: open, #16.
+- [x] D4 pause online: built 13 Dec 2026, #16
 - [ ] D5 no sitting back: partly. The flood (4 Dec 2026, `rules.fl`, off by default) gives every mode an optional end time, decided by `clockWinner`. Still open, #20: objectives are not on by default in the new modes (`pref.obj` is false), there is no end time with objectives and the flood both off, and `clockWinner` still ranks by share of men left, which rewards an army that avoided every fight.
 - [ ] D6 varied computer armies: open, #21.
 - [ ] D7 computer allies that answer pings: open, #22 (`sendPing` still works only online).
@@ -205,6 +205,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
   - Anyone can end the pause. It ends by itself after 60 seconds. Each player gets two pauses per battle.
   - The battle clock and the report samples stand still while paused.
 - **Done when.** In the mock room a friend pauses, every page stops and shows who paused, and the battle resumes on a second press or after 60 seconds.
+- [x] **Built 13 Dec 2026 (issue 16).** Tested in `site/tests/online.mjs` team4 on the local relay: every page stopped and named the friend within 163-287 ms, resumed by another page with no jumps, a second pause ended by itself after 60.0-60.2 s, a third was refused. Also stand still: the flood, the fog's lifting, ability cooldowns, fighting sounds. Details in `CLAUDE.md` (Online play, Pause online).
 
 ### D5. No sitting back when objectives are off
 - **Status.** Partly: the flood (4 Dec 2026) is an optional end time in every mode. The rest is open, #20.
