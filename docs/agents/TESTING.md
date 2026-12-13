@@ -9,7 +9,7 @@ All commands run in `site/` after `npm ci`.
 | When | Command | Time | What it proves |
 |---|---|---|---|
 | After every change to `gaugamela-poc/index.html` | `node tests/t1.mjs 1.1` | about 10 s | Classic battles are identical to `classic.html` (seeded, six battles) |
-| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4` | about 15 s | Friends' pages still follow the host |
+| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4 1.6` | about 15 s | Friends' pages still follow the host, and their battle report ends when the host's does (T1.6) |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
 
 GitHub runs build-check and T1.1 on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. Pull requests that touch `gaugamela-poc/index.html` or `site/` also run the browser suites (`.github/workflows/browser.yml`, also by hand): `e2e.mjs` in Chromium, Firefox and WebKit (perf in Chromium under xvfb) and `online.mjs` once per browser (`--browser=`). There `PERF_REPORT_ONLY=1` prints the targets that depend on the computer (T3.1 to T3.5 frames a second and milliseconds, T3.6 load times, T6.3 camera speed; in `online.mjs` T4.1, T4.2 jumps, T4.3, T4.4, T4.7 and how soon a pause shows, since one runner plays every page) as `miss`/`MISS` without failing; on Windows they stay strict. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
