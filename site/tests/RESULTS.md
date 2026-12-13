@@ -32,6 +32,28 @@ https://field-of-kings.fieldofkings.workers.dev, run from this computer right af
 
 T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.4 (the day after: requests on Cloudflare's dashboard) need people and are still to do.
 
+## Coverage: `npm run coverage -- --quick` (issue 3)
+
+### Baseline, 13 Dec 2026, commit 08062dc plus the coverage report's test changes (game file unchanged)
+
+Run in a Linux cloud session (Intel Xeon, 4 cores shared with other work, Node 22.23.5, Playwright 1.65.2 with its window-less Chromium 1243 linked in for the expected 1255), not on the owner's computer. Quick form, twice: 3 min 46 s and 4 min 2 s.
+
+| Part | Lines with code | Run 1 | Run 2 |
+|---|---|---|---|
+| Game script | 3,901 | 2,925 (75.0%) | 2,936 (75.3%) |
+| Relay | 136 | 0 (0.0%) | 0 (0.0%) |
+| Stand-in | 168 | 162 (96.4%) | 162 (96.4%) |
+| Build | 117 | 114 (97.4%) | 114 (97.4%) |
+| Overall | 4,322 | 3,201 (74.1%) | 3,212 (74.3%) |
+
+Reports joined (Node / browser pages): game 3 / 9, stand-in 2 / 11, build 3 / 0. T1.1 alone reaches 1,300 lines of the game script (33.3%). The two runs differ by 0.3 points: battles in the browser suites are not seeded, so a few rarely reached lines come and go.
+
+Suites inside the runs: build-check, T1.1/T1.4/T1.5 and the short T2 checks passed both times. The e2e run failed one check both times: T6.3 "camera speed the same at every rate" (574 / 622 / 711 and similar map units a second; the 144-a-second screen got only about 87 frames a second on the shared cores; it fails the same way without coverage: 630 / 595 / 680). The online duel failed T4.2 in run 1 (largest move between frames 6.5 times top speed, 2 moves over 3 times) and passed in run 2; without coverage it passed. Coverage slows the pages, and the cores were shared with other builders.
+
+Ten largest gaps in the game script (run 2): `render` 52 of 234 lines, `drawFigure` 39 of 113, `drawObjectives` 34 of 36, `onPeersChange` 34 of 39, `giveOrder` 32 of 32 (never ran), `onPeersN` 27 of 64, `renderMp` 26 of 30, `updateObjectives` 25 of 25 (never ran), `updateSight` 23 of 23 (never ran), `makeObjectives` 19 of 19 (never ran).
+
+The full form (`npm run coverage`) was not run here: it takes over 30 minutes and the cores were shared.
+
 ## T1 The battle itself (Node, no browser): `npm test`
 
 ### Run of 2 Dec 2026, game at commit e7d50e1 plus the `__stats` code (step 1.3): all passed, 253 s

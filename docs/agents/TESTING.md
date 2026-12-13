@@ -69,4 +69,34 @@ Rules for every pull request:
 3. **No gaming.** Do not exclude files or lines to reach the number, and do not write tests that run code without checking its result. Excluding something needs a written reason in the pull request.
 4. Coverage is a floor, not the goal. The standing checks and the acceptance criteria still decide whether the work is right.
 
-Status: the coverage report and the 70% gate are built by the issues in the milestone **M1 Test foundation and 70% coverage**. Until `npm run coverage` exists, rule 2 applies (add the tests the issue lists) and the figure is not yet measured. Once it exists, this section must give the command, the current figures and the date.
+Status: the 70% gate is built by issue 9 of the milestone **M1 Test foundation and 70% coverage**. The report exists (issue 3):
+
+- **Command**: `npm run coverage -- --quick` in `site/` (about 4 minutes: build-check, T1.1 and T1.4/T1.5, T2.1, T2.4, T2.6 to T2.9, the e2e groups solo, input, storage, touch and refresh in Chromium, the online duel). `npm run coverage` is the full form (all of T1 and T2, every e2e group, every online game; T2 alone takes about 25 minutes). `npm run coverage -- --report` prints the report again without running tests.
+- **Output**: a table on the console (part, lines, covered, percent, overall, and the ten largest gaps in the game script), `site/coverage/summary.json`, `site/coverage/lcov.info` (open with any lcov viewer) and each suite's log in `site/coverage/logs/`. `site/coverage/` is not committed.
+- **How**: Node tests run under `NODE_V8_COVERAGE`; `tests/lib/load.mjs` and `tests/lib/players.mjs` give the game's script and the stand-in a source name (`//# sourceURL=`, added by the loader, never in the game file) so V8 reports them by name. Browser tests run with `COVERAGE=1`: every Chromium page records Playwright's `page.coverage` (`coverPage` in `tests/e2e/lib.mjs`; Firefox and WebKit have no such report). All reports are joined: a line is covered when any test reached it. A line counts when it has code: blank lines, comment-only lines and lines of only closing brackets do not. A suite whose checks fail still counts for coverage, and the runner lists it.
+- **The relay** (`site/worker.js`) runs inside `wrangler dev`'s own runtime, which neither kind of coverage sees; it counts only what Node tests reach by loading it, none yet (issue 7).
+
+Baseline, 13 Dec 2026, commit 08062dc plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
+
+| Part | Lines with code | Covered | Percent (run 1 / run 2) |
+|---|---|---|---|
+| Game (`gaugamela-poc/index.html` script) | 3,901 | 2,925 / 2,936 | 75.0% / 75.3% |
+| Relay (`site/worker.js`) | 136 | 0 | 0.0% |
+| Stand-in (`site/room-shim.js`) | 168 | 162 | 96.4% |
+| Build (`site/build.mjs`) | 117 | 114 | 97.4% |
+| **Overall** | 4,322 | 3,201 / 3,212 | **74.1% / 74.3%** |
+
+The Node battle tests alone (T1.1) reach 33.3% of the game script; the browser suites bring the rest. The relay is the part below 70%. Ten largest gaps in the game script (run 2; uncovered lines counted in the innermost named function):
+
+| Function (line in `index.html`) | Uncovered lines with code | Lines with code in it |
+|---|---|---|
+| `render` (2469) | 52 | 234 |
+| `drawFigure` (2284) | 39 | 113 |
+| `drawObjectives` (2788) | 34 | 36 |
+| `onPeersChange` (3869), the Classic duel's online play | 34 | 39 |
+| `giveOrder` (2996), orders from keys and the command bar: never ran | 32 | 32 |
+| `onPeersN` (4475), the new modes' online play | 27 | 64 |
+| `renderMp` (4158) | 26 | 30 |
+| `updateObjectives` (1355): never ran | 25 | 25 |
+| `updateSight` (1638), the computer's fog of war: never ran | 23 | 23 |
+| `makeObjectives` (1330): never ran | 19 | 19 |

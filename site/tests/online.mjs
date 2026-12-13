@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from '../build.mjs';
 import { startRelay } from './lib/relay.mjs';
+import { coverPage } from './e2e/lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -63,6 +64,7 @@ const pages = [];
 async function open(hash = '', net = hash ? NET : HOST_NET) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
+  await coverPage(page);   // only with COVERAGE=1 (npm run coverage)
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });

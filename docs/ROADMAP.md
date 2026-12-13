@@ -20,13 +20,13 @@ M2 ready for real players (owner) ───────────────�
 
 ## M1 Test foundation and 70% coverage
 
-Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage has not been measured yet; #3 gives the first figure.
+Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 74% overall; game script 75%, relay 0%, stand-in 96%, build 97%.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
 | 1 | Run the standing checks automatically on every push and pull request | S | |
 | 2 | Make the browser test suites run on Linux and in CI (first Firefox run) | M | 1 |
-| 3 | Build the coverage report and measure the baseline | M | |
+| 3 | Build the coverage report and measure the baseline (done 13 Dec 2026) | M | |
 | 4 | Unit tests for the game's pure helpers | M | 3 |
 | 5 | Seeded battle scenarios for every mode and every extra | M | 3 |
 | 6 | Browser tests for the menu, muster, deploy, orders and end screen | M | 2, 3 |
