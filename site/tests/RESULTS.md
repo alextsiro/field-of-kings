@@ -2,6 +2,19 @@
 
 Every run that counts is written here with its date, the build's version and the measured numbers. The newest run comes first within each test. Computer: AMD Ryzen 7 5700X (8 cores, 16 threads), Windows 11, Node 24.14.
 
+## Automatic checks on GitHub (issue 1): `.github/workflows/checks.yml`, 13 Dec 2026
+
+GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm ci` in `site/`, every line of the game file still ends in CRLF, `node tests/build-check.mjs`, `node tests/t1.mjs 1.1`. Both tests passed on Linux unchanged. Target: the whole job under 3 minutes.
+
+| Run | Commit | Result | Job time |
+|---|---|---|---|
+| [push, actions v4](https://github.com/alextsiro/field-of-kings/actions/runs/49151016815) | 148bfba | green: CRLF 5,370 of 5,370 lines, build checks passed, T1.1 6/6 identical (10 s); warned that the v4 actions run on Node 20, so v5 is used since | 32 s (npm ci 12 s) |
+| [push, actions v5](https://github.com/alextsiro/field-of-kings/actions/runs/49151149503) | 54835af | green, T1.1 6/6 (7 s) | 20 s |
+| [push](https://github.com/alextsiro/field-of-kings/actions/runs/49151250646) and [pull request #34](https://github.com/alextsiro/field-of-kings/actions/runs/49151254183) | 3d4db0d | both green | 29 s, 41 s |
+| [red trial](https://github.com/alextsiro/field-of-kings/actions/runs/49151388013), branch `issue-1-ci-red-trial` (never merged) | 04784cb | **red**, as intended: Companion Cavalry attack 2.6 to 2.7 without a guard; T1.1 4/6 identical, FAIL (macedon v persia: 157.8 s instead of 140.9; vikings v macedon: 132.9 s instead of 128.7) | 21 s |
+
+The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
+
 ## T8 The real site
 
 ### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
@@ -330,3 +343,19 @@ Open after the full run: T3.6 (9 KB over), the soak's processor use, Firefox unt
 - **T3.6:** the fonts trimmed (see Fonts above): **128 KB with both fonts** (was 159), menu 85 KB, usable after 1.4 s on a fast line and 1.8 s at 1.6 Mbit/s. The perf group of `e2e.mjs` passes in full (T3.1 to T3.6).
 
 Still open: Firefox (blocked by Smart App Control on this computer).
+
+## Pause online (D4, issue 16), 13 Dec 2026, branch issue-16-online-pause on 08062dc
+
+Cloud session (Linux, 4 cores shared with other builders; load average 11 to 17 during the runs), window-less Chromium, local relay under `wrangler dev`, good line (`delay:20`).
+
+| Run | Result |
+|---|---|
+| `node tests/build-check.mjs` | all 20 checks pass |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `node tests/t1.mjs 1.4` (now with a 3-second pause at 20 s) | pass: largest presence 3,874 bytes (unchanged), none refused, news every 0.2 s; during the pause the friend's page shows "Paused by Persian 1", the host's battle time and the friend's units stand still, then it goes on; T1.5 0 differences |
+| `online.mjs duel team4` | all 38 checks pass. Pause: every page shows "Paused by Player 3" 163-287 ms after the friend's Space (target 500); 1.5 s later battle time, report samples and units unchanged on all 4 pages; the host's `step` (the hidden page's timer) does not move the battle; resumed by another friend's button, every page goes on after 314-450 ms, then 3 s with 69 unit moves, at most 1.62 times top speed, no jumps, none backwards; a second pause ended by itself after 60.0-60.2 s; a third refused with "You have used both your pauses in this battle."; host's largest presence 2,423 bytes |
+| `online.mjs` (all five), under the heaviest load | the pause checks all pass; host's largest presence 2,423 (2 v 2), 3,102 (3 v 3), 2,927 (all against all of 7), 3,242 (4 v 4) bytes. 8 timing checks failed with the machine overloaded: T4.3 in team4, team6, ffa7, team8 (95 in 100 at 300-567 ms against 250), T4.2 in team4, team6, team8 (1-2 moves over 3 times top speed, during the watch before any pause), and T4.6 in team4 (the report chart's end read 0:49 on the host and 0:50 on friends; see below). The same team4 and duel passed in full on the rerun above |
+
+Finding outside this issue: the report chart's last time comes from the host's end time rounded to tenths (`E` in the snapshot), so a battle that ends at x.95 s or later shows one second more on friends' pages than on the host's (T4.6 compares the text).
+
+After merging main (review round 1): a fifth pause check writes a third request straight into the friend's presence, past its own count; the host ignores it (no page paused, that army's pauses used 2). `build-check` passes, T1.1 6 of 6, T1.4 pass (3,874 bytes). `online.mjs team4` twice with load average 12-13: every pause check passes (shown on every page after 237-487 ms; resumed after 341-562 ms, no jumps; automatic end after 60.0-60.2 s; host's largest presence 2,415 bytes); T4.3 failed both times in the watch before any pause (95 in 100 at 283 and 333 ms against 250), as in the loaded runs above.

@@ -5,6 +5,8 @@
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
 // - ffa7:  all against all of seven people on the large Crossroads field (the same steps; every friend concedes).
+// team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
+// pause ends by itself after 60 s, a third is refused. Every team game reports the host's largest presence.
 // During each battle (TT4) it reads the host's page and friends' pages at the same moment and measures T4.1 (how far a
 // friend draws a moving unit from where it is), T4.2 (largest move between two frames against the unit's top speed,
 // and moves backwards), T4.3 (snapshot age), T4.4 (a friend's order: until the host has it, until the friend's unit
@@ -75,6 +77,17 @@ async function open(hash = '', net = hash ? NET : HOST_NET) {
   return page;
 }
 const E = (page, fn, arg) => page.evaluate(fn, arg);
+// the host's whole presence after each write, in bytes (the room refuses one over 4,096)
+const PRESENCE_METER = () => {
+  const r = net.room, write = r.presence.bind(r), cur = {}, enc = new TextEncoder();
+  window.__pmax = 0;
+  r.presence = patch => {
+    for (const k in patch) { if (patch[k] === null || patch[k] === undefined) delete cur[k]; else cur[k] = patch[k]; }
+    const n = enc.encode(JSON.stringify(cur)).length;
+    if (n > window.__pmax) window.__pmax = n;
+    return write(patch);
+  };
+};
 const roomOf = link => link.slice(link.indexOf('#') + 1);
 
 // muster and deploy with the defaults, until the battle runs
@@ -97,7 +110,7 @@ const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { t
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
 const RECORDER = () => {
-  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [] };
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [], moves: 0 };
   let lastB = 0;
   (function loop() {
     const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
@@ -116,6 +129,7 @@ const RECORDER = () => {
           const ratio = d / Math.max(r.t.speed * 1.6 * 1.25 * dt, 1e-6);   // a charge with a King's boost is the fastest a unit goes
           if (ratio > R.worst) { R.worst = ratio; R.worstAt = { id: r.id, d: +d.toFixed(1), dt: Math.round(dt * 1000), speed: r.t.speed, o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), age: window.__stats.snapAge, mine: mine(r) }; }
           if (ratio > 3 && d > 1) R.jumps++;
+          if (d > 0.5) R.moves++;
           proj = (dx * Math.cos(r.a) + dy * Math.sin(r.a)) / Math.max(dt, 1e-6);
           if (!r.flee && !r.engFlag && p.proj > 5 && proj < -5) { R.back++; if (R.backs.length < 6) R.backs.push({ id: r.id, mine: mine(r), was: Math.round(p.proj), now: Math.round(proj), dt: Math.round(dt * 1000), a: +(r.a - p.a).toFixed(2), o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), hFlee: !!r.hFlee, order: r.orderUntil > now }); }
         }
@@ -209,6 +223,67 @@ async function endTest(scn, host, friends) {
     sameReport ? undefined : ends.map(e => e.report));
 }
 
+// D4: pause in an online battle of the new modes
+async function pauseTest(S, host, friends, ally, foe) {
+  const all = [host, ...friends];
+  const name = await E(foe, () => pref.nick);
+  const pausedAt = () => Promise.all(all.map(p => p.waitForFunction(n => paused && pauseText() === 'Paused by ' + n ? Date.now() : 0, name, { timeout: 5000, polling: 'raf' }).then(h => h.jsonValue(), () => 0)));
+  const goneOn = ms => Promise.all(all.map(p => p.waitForFunction(() => !paused ? Date.now() : 0, null, { timeout: ms, polling: 'raf' }).then(h => h.jsonValue(), () => 0)));
+  const still = () => Promise.all(all.map(p => E(p, () => ({ t: time, h: hist.t.length, u: regs.filter(r => r.alive).map(r => [r.x, r.y]), btn: document.getElementById('pauseBtn').textContent }))));
+  // 1. a friend of the other team pauses with Space: every page stops and names them
+  let t0 = Date.now();
+  await foe.keyboard.press('Space');
+  let at = await pausedAt();
+  const ms = at.map(t => t ? t - t0 : null);
+  check(S, at.every(Boolean) && Math.max(...ms) <= 500, `pause: a friend presses Space; every page shows "Paused by ${name}" after ${ms.join(', ')} ms (target 500 or less)`);
+  const a = await still();
+  await sleep(1500);
+  const b = await still();
+  const moved = a.map((x, i) => Math.max(0, ...x.u.map((u, k) => Math.hypot(u[0] - b[i].u[k][0], u[1] - b[i].u[k][1]))));
+  check(S, a.every((x, i) => x.t === b[i].t && x.h === b[i].h) && moved.every(d => d === 0) && b.every(x => x.btn === 'Resume (Space)'),
+    `pause: over 1.5 s battle time stands still on every page (${b.map(x => x.t).join(', ')} s), report samples too, units moved at most ${Math.max(...moved)} map units; the button reads "${b[0].btn}"`);
+  const stepped = await E(host, () => { const t = time; step(0.05, 0.3); return time === t; });   // what the hidden page's timer calls
+  check(S, stepped, 'pause: the host\'s step for a hidden page (hiddenTicker) does not move the battle');
+  // 2. another page (an ally of the host) ends it with the button; friends' units must not jump
+  for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0 }));
+  // an order given during the pause: the unit marches once the battle goes on
+  await E(foe, () => {
+    const u = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.engFlag && !(r.t && r.t.bodyguard));
+    if (u) { const sd = u.a + Math.PI / 2; u.tx = Math.round(u.x + 200 * Math.cos(sd)); u.ty = Math.round(u.y + 200 * Math.sin(sd)); u.target = null; u.tfacing = null; u.hold = false; sendOrder(u); }
+  });
+  await sleep(300);
+  const hT = await E(host, () => time);
+  t0 = Date.now();
+  await ally.click('#pauseBtn');
+  at = await goneOn(5000);
+  await sleep(3000);
+  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves }))));
+  const hT2 = await E(host, () => time);
+  check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && rec.some(r => r.m > 0),
+    `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
+  // 3. the same friend's second pause ends by itself after 60 s
+  t0 = Date.now();
+  await foe.keyboard.press('Space');
+  at = await pausedAt();
+  const p0 = Math.min(...at.filter(Boolean));
+  at = await goneOn(70000);
+  const lasted = at.map(t => t ? (t - p0) / 1000 : null);
+  check(S, at.every(Boolean) && lasted.every(x => x >= 59 && x <= 62), `pause: a second pause ends by itself after ${lasted.map(x => x && x.toFixed(1)).join(', ')} s on the pages (target 60)`);
+  // 4. a third is refused, with a message on the friend's page
+  await sleep(500);
+  await foe.keyboard.press('Space');
+  await sleep(1500);
+  const third = await Promise.all(all.map(p => E(p, () => paused)));
+  const msg = await E(foe, () => document.getElementById('toasts').textContent);
+  check(S, third.every(x => !x) && /used both your pauses/.test(msg), `pause: a third pause by the same friend is refused (paused on ${third.filter(Boolean).length} pages; message "${/used both your pauses/.test(msg) ? 'You have used both your pauses in this battle.' : msg}")`);
+  // 5. a third request written straight into the friend's presence, past its own count: the host must ignore it
+  await E(foe, () => { net.pzSeq++; net.pzReq = [net.round, net.pzSeq, 1]; setPresence({ g: guestNG() }); });
+  await sleep(1500);
+  const forced = await Promise.all(all.map(p => E(p, () => paused)));
+  const used = await E(host, () => net.pzUsed.slice());
+  check(S, forced.every(x => !x), `pause: a third request written straight into the friend's presence is ignored by the host (paused on ${forced.filter(Boolean).length} pages; pauses used per army ${JSON.stringify(used)})`);
+}
+
 async function noErrors(scn, list) {
   const errs = list.flatMap((p, i) => p.errors.map(e => `page ${i}: ${e}`));
   check(scn, errs.length === 0, `no script errors on any page (${errs.length})`, errs.length ? errs.slice(0, 5) : undefined);
@@ -257,6 +332,7 @@ async function team(S, size, kind = 'team') {
   const n = kind === 'team' ? size * 2 : size;
   console.log(`\n${S}: ${kind === 'team' ? `${size} v ${size}` : `all against all, ${n} armies`}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
   const host = await open();
+  await E(host, PRESENCE_METER);
   await host.click(`#modeSeg button[data-kind="${kind}"]`);
   await fogOn(host);
   await E(host, k => setLobbySize(k), size);
@@ -297,6 +373,9 @@ async function team(S, size, kind = 'team') {
   await watch(S, host, kind === 'ffa' ? friends.slice(0, 2) : [ally, foe].filter(Boolean), SECONDS);
   const largest = await E(host, () => window.__stats.bytesOut);
   note(S, `the host sent ${largest} bytes a second at the end of the watch`);
+  if (S === 'team4') await pauseTest(S, host, friends, ally, foe);
+  const pmax = await E(host, () => window.__pmax);
+  check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes (limit 4,096)`);
   // the other team concedes; the host's team wins
   for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
   await endTest(S, host, friends);
