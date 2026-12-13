@@ -14,13 +14,14 @@ All commands run in `site/` after `npm ci`.
 | After any change to `site/build.mjs`, `site/wrapper/` or `site/room-shim.js` | `node tests/unit-build.mjs` | about a second | The build refuses every forbidden tag, a second script and each test word (altered copies in a temporary folder); script hashes after CRLF to LF; `window.__BUILD` with `-changed`; the `/*TT3*/` cut (issue 8) |
 | After any change to the game file | `npm run test:unit` (`tests/unit-game.mjs`) | under a second | The pure helpers (rules, army building, specs, field, flood, names, lineups) give their exact results |
 
-GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 and the relay and stand-in unit tests on every push and pull request (`.github/workflows/checks.yml`, about half a minute); a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 and the relay and stand-in unit tests on every push and pull request (`.github/workflows/checks.yml`, about half a minute), and the seeded scenarios on pull requests that touch the game file or the scenarios; a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 
 | Area changed | Run | Time | Heavy? |
 |---|---|---|---|
 | Battle rules, combat, movement, computer | `npm test` (build-check + T1.1 to T1.5) | about 4 min, 14 threads | yes |
+| Any change to the game file | `npm run test:scenarios` (15 seeded battles: every mode, stratagem and extra, compared with `tests/scenarios.json`; `--update` rewrites them only when a change was meant to alter battles, and the pull request must say so and why) | about 40 s, 3 threads | no |
 | Menu, HUD, input, storage, drawing | `node tests/e2e.mjs` (groups: solo, input, storage, touch, refresh, perf) | about 5 min | medium |
 | Online play in the game file | `npm run test:online` (duel, team4, team6, ffa7, team8; `--fog`, `--flood`, `--net=`) | about 4 min | medium |
 | Relay (`worker.js`) or stand-in (`room-shim.js`) | `npm run test:relay-unit` (`tests/unit-relay.mjs`: both in plain Node with a fake clock, every limit and drop-out case; also in CI), then `npm run test:relay` (T2.1 to T2.9 against the real runtime; shorten with `--minutes=` and `--rooms-minutes=`) | under 1 s; 25 min full | no; yes |

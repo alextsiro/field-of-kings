@@ -63,3 +63,49 @@ jobs:
 
       - name: Relay and stand-in unit tests
         run: npm run test:relay-unit
+
+  # issue 5: the seeded scenario battles (every mode and extra, about half a minute on four cores), on pull requests that
+  # touch the game file or the scenarios themselves
+  scenarios:
+    name: Seeded scenarios
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Does this pull request touch the game or the scenarios?
+        id: touch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(gaugamela-poc/index\.html|site/tests/scenarios\.(mjs|json)|site/tests/lib/(load|harness)\.mjs)$'; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.touch.outputs.run == '1'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        if: steps.touch.outputs.run == '1'
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Scenarios match tests/scenarios.json
+        if: steps.touch.outputs.run == '1'
+        run: npm run test:scenarios
