@@ -3176,8 +3176,10 @@ function step(real, full = real) {
   const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
   const dt = n > 1 ? Math.min(full, 0.25) / n : real;
   for (let k = 0; k < n; k++) stepOnce(dt);
-  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') net.endT = time; } }
+  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') endTime(); } }
 }
+// the host's end time, kept to the millisecond as its snapshots send it, so every page's report ends at the same moment
+function endTime() { net.endT = Math.round(time * 1000) / 1000; if (hist.t.length) hist.t[hist.t.length - 1] = net.endT; }
 function stepOnce(real) {
   // the 3-second count before a battle: the host's count starts once the friend has the start
   if (started && countdown > 0 && !paused && !(mode === 'host' && net.startPending)) {
@@ -3954,7 +3956,7 @@ function sendSnap() {
     if (obj) h.b = packObj();
     if (countdown > 0) h.k = Math.ceil(countdown * 10);
     if (net.pz) h.z = [net.pz.by, net.pz.n, Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))];   // paused: by which place, which pause, seconds left
-    if (over && net.endT != null) h.E = Math.round(net.endT * 10);   // when the battle ended, for the report's chart
+    if (over && net.endT != null) h.E = Math.round(net.endT * 1000);   // when the battle ended, in milliseconds, for the report's chart
     return h;
   };
   if (!net.parts || net.part >= net.parts.length) {
@@ -4038,7 +4040,7 @@ function applySnap(sn) {
   if (obj && sn.b) unpackObj(sn.b);
   // the report's chart ends when the host's battle ended, not when this page heard of it
   if (Number.isFinite(sn.E) && histFinal && hist.t.length) {
-    const E = sn.E / 10;
+    const E = sn.E / 1000;
     while (hist.t.length > 1 && hist.t[hist.t.length - 2] >= E) { hist.t.splice(-2, 1); hist.v.splice(-2, 1); }
     hist.t[hist.t.length - 1] = E;
   }
