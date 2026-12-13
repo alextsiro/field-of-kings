@@ -2,6 +2,19 @@
 
 Every run that counts is written here with its date, the build's version and the measured numbers. The newest run comes first within each test. Computer: AMD Ryzen 7 5700X (8 cores, 16 threads), Windows 11, Node 24.14.
 
+## Automatic checks on GitHub (issue 1): `.github/workflows/checks.yml`, 13 Dec 2026
+
+GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm ci` in `site/`, every line of the game file still ends in CRLF, `node tests/build-check.mjs`, `node tests/t1.mjs 1.1`. Both tests passed on Linux unchanged. Target: the whole job under 3 minutes.
+
+| Run | Commit | Result | Job time |
+|---|---|---|---|
+| [push, actions v4](https://github.com/alextsiro/field-of-kings/actions/runs/49151016815) | 148bfba | green: CRLF 5,370 of 5,370 lines, build checks passed, T1.1 6/6 identical (10 s); warned that the v4 actions run on Node 20, so v5 is used since | 32 s (npm ci 12 s) |
+| [push, actions v5](https://github.com/alextsiro/field-of-kings/actions/runs/49151149503) | 54835af | green, T1.1 6/6 (7 s) | 20 s |
+| [push](https://github.com/alextsiro/field-of-kings/actions/runs/49151250646) and [pull request #34](https://github.com/alextsiro/field-of-kings/actions/runs/49151254183) | 3d4db0d | both green | 29 s, 41 s |
+| [red trial](https://github.com/alextsiro/field-of-kings/actions/runs/49151388013), branch `issue-1-ci-red-trial` (never merged) | 04784cb | **red**, as intended: Companion Cavalry attack 2.6 to 2.7 without a guard; T1.1 4/6 identical, FAIL (macedon v persia: 157.8 s instead of 140.9; vikings v macedon: 132.9 s instead of 128.7) | 21 s |
+
+The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
+
 ## T8 The real site
 
 ### T8.1 Smoke run against the deployed site: `npm run test:live`, 3 Dec 2026, version 0.1.0+e872223
@@ -322,3 +335,5 @@ Cloud session (Linux, 4 cores shared with other builders; load average 11 to 17 
 | `online.mjs` (all five), under the heaviest load | the pause checks all pass; host's largest presence 2,423 (2 v 2), 3,102 (3 v 3), 2,927 (all against all of 7), 3,242 (4 v 4) bytes. 8 timing checks failed with the machine overloaded: T4.3 in team4, team6, ffa7, team8 (95 in 100 at 300-567 ms against 250), T4.2 in team4, team6, team8 (1-2 moves over 3 times top speed, during the watch before any pause), and T4.6 in team4 (the report chart's end read 0:49 on the host and 0:50 on friends; see below). The same team4 and duel passed in full on the rerun above |
 
 Finding outside this issue: the report chart's last time comes from the host's end time rounded to tenths (`E` in the snapshot), so a battle that ends at x.95 s or later shows one second more on friends' pages than on the host's (T4.6 compares the text).
+
+After merging main (review round 1): a fifth pause check writes a third request straight into the friend's presence, past its own count; the host ignores it (no page paused, that army's pauses used 2). `build-check` passes, T1.1 6 of 6, T1.4 pass (3,874 bytes). `online.mjs team4` twice with load average 12-13: every pause check passes (shown on every page after 237-487 ms; resumed after 341-562 ms, no jumps; automatic end after 60.0-60.2 s; host's largest presence 2,415 bytes); T4.3 failed both times in the watch before any pause (95 in 100 at 283 and 333 ms against 250), as in the loaded runs above.

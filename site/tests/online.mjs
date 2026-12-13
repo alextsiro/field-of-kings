@@ -274,6 +274,12 @@ async function pauseTest(S, host, friends, ally, foe) {
   const third = await Promise.all(all.map(p => E(p, () => paused)));
   const msg = await E(foe, () => document.getElementById('toasts').textContent);
   check(S, third.every(x => !x) && /used both your pauses/.test(msg), `pause: a third pause by the same friend is refused (paused on ${third.filter(Boolean).length} pages; message "${/used both your pauses/.test(msg) ? 'You have used both your pauses in this battle.' : msg}")`);
+  // 5. a third request written straight into the friend's presence, past its own count: the host must ignore it
+  await E(foe, () => { net.pzSeq++; net.pzReq = [net.round, net.pzSeq, 1]; setPresence({ g: guestNG() }); });
+  await sleep(1500);
+  const forced = await Promise.all(all.map(p => E(p, () => paused)));
+  const used = await E(host, () => net.pzUsed.slice());
+  check(S, forced.every(x => !x), `pause: a third request written straight into the friend's presence is ignored by the host (paused on ${forced.filter(Boolean).length} pages; pauses used per army ${JSON.stringify(used)})`);
 }
 
 async function noErrors(scn, list) {
