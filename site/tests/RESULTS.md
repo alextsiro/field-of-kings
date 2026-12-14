@@ -794,3 +794,20 @@ Seven armies with fog (21 battles, seed 81): 637 s (median 635, longest 720, 20 
 | `node tests/scenarios.mjs --workers=2`, then `--update`, then again | 33 of 40 unchanged; the 7 all-against-all battles with fog changed: `ffa-7-crossroads-fog` (winner 4 to 0, 317.0 to 535.6 s), `ffa-clock-01` (247.6 to 259.3), `-04` (winner 5 to 1, 320.7 to 350.1), `-07` (336.5 to 348.0), `-16` (302.2 to 358.7), `-19` (winner 1 to 0, 397.6 to 298.0), `ffa-6-idle-army` (winner 1 to 2, 292.2 to 437.7; the idle army still loses). Single seeds move both ways; the 90- and 21-battle runs above are the measure. Stored with `--update` on purpose; then all 40 pass |
 | `npm run coverage -- --quick` (with the session's Playwright Chromium) | **gate passed**: game script 89.7% (7 Node / 19 browser reports), relay 100%, stand-in 100%, build 97.4%, overall 90.6%. Two timing checks failed on the shared machine (another builder's browser tests ran at the same time), both reported only under `PERF_REPORT_ONLY=1`, and neither touches the computer's play: e2e T6.3 "camera speed the same at every rate (599 / 604 / 694)" and online duel T4.2 "largest move between frames 8 times top speed" (a Classic duel) |
 | Not run | the other browser suites; GitHub Actions is off, so these session runs stand in for the GitHub checks |
+
+## e2e `tablet`: order bar check flaky at 1024 x 768 (issue 83), 14 Dec 2026, branch issue-83-tablet-flake on 73e3c03
+
+Cloud session (Linux, 4 cores shared with another builder's balance runs), Playwright 1.65.2 with the installed Chromium (headless shell 1243 linked under the 1255 name); Firefox and WebKit are not installed, so Chromium only. Actions is off: these session runs stand in for the GitHub checks.
+
+Cause: the tablet group selects a unit by tap, then waited until `#orders` was not hidden and counted its buttons. With abilities on (the group turns them on for the King's button), `updateHud` already shows the bar before any selection, holding only the King's ability button; the unit orders (Charge, Run, Hold, Formation, Halt, Order) appear at the HUD's next refresh, which `frame` runs only every 0.15 s. So the wait passed at once, and when the page's frames lagged (a loaded machine) the count ran before that refresh: 4 buttons (Concede, Keys, Sound and the ability), read as "the order bar's 1 buttons". The game's layout was never at fault. Fix: the test now waits until the bar is shown and its Charge button is no longer hidden (the state the check is about); the check itself is unchanged (at least 9 buttons, each at least 44 px and reached by a tap).
+
+| Run | Result |
+|---|---|
+| `e2e.mjs tablet`, before the fix, unloaded and 3 times with 6 busy loops on the 4 cores | all pass (the race was not hit) |
+| `e2e.mjs tablet`, before the fix, with a temporary probe (not committed): bar state read just before the tap, then `hudT = 1` (the next HUD refresh 1 s late, as on a lagging page) | before the tap: bar shown, only `ability` visible; FAIL "battle: the order bar's 1 buttons" at both 800 x 1100 and 1024 x 768 (the issue's exact message) |
+| the same probe after the fix | pass at both sizes, 7 order-bar buttons |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium --port=8890`, five full runs in a row | all five pass, every check (147 per run, of which 3 to 5 speed targets T3.1 to T3.3 and T6.3 missed and reported only); 246, 244, 250, 252, 250 s; the tablet order-bar check found 7 buttons at both sizes every time |
+| CRLF of `gaugamela-poc/index.html` (unchanged) | 5,812 of 5,812 lines end in CRLF |
+| `node tests/build-check.mjs`, `node tests/unit-build.mjs`, `npm run test:unit`, `node tests/t1.mjs 1.1`, `npm run test:relay-unit` | all build checks; 53 build tests; 57 unit checks; Classic 6 of 6 identical (21 s); 121 relay and stand-in checks |
+| `PERF_REPORT_ONLY=1 xvfb-run -a npm run coverage -- --quick` | gate passed: game 89.8% (3,776 of 4,206), relay 100%, stand-in 100%, build 97.4%, overall 90.6% (4,194 of 4,627) |
+| Not run | `npm run test:scenarios` (game file unchanged); Firefox and WebKit (not installed) |
