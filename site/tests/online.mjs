@@ -976,7 +976,7 @@ async function main() {
   build({ test: true });
   relay = await startRelay(Number(opt('port', 8795)));
   browser = await playwright[BROWSER].launch({ headless: !args.includes('--headed') });
-  browser.on('disconnected', () => console.log(`LOST  the browser disconnected at ${((Date.now() - t00) / 1000).toFixed(1)} s`));
+  browser.on('disconnected', () => browser.__closing || console.log(`LOST  the browser disconnected at ${((Date.now() - t00) / 1000).toFixed(1)} s`));
   console.log(`${BROWSER} ${browser.version()}`);
   // each game on its own: a game that stops early (a failed check, or a script error such as a click timing out) is a
   // failure, then its pages are closed so they do not slow the next games; before issue 68 they kept running, and one
@@ -1004,6 +1004,7 @@ async function main() {
     if (want('clock')) await game('clock', clockGame);
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
+    browser.__closing = true;   // closed by the test: not lost
     await browser.close();
     await relay.stop();
     build();
