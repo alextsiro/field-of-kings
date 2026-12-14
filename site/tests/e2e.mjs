@@ -733,7 +733,10 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       // tap selects; a tap on open ground clears the selection
       await tap(mid.sx, mid.sy);
       const sel1 = await page.evaluate(id => selected.size === 1 && selected.has(byId.get(id)), mid.id);
-      await page.waitForFunction(() => !document.getElementById('orders').classList.contains('hidden'), null, { timeout: 3000 });
+      // with abilities on the bar is already shown before the tap, holding only the King's button; the unit orders
+      // appear at the HUD's next refresh (every 0.15 s of frames), so wait for them, not for the bar (issue 83)
+      await page.waitForFunction(() => !document.getElementById('orders').classList.contains('hidden')
+        && !document.querySelector('#orders button[data-order="charge"]').classList.contains('hidden'), null, { timeout: 3000 });
       await sizeCheck('battle', 'body > button, #orders button, #chat button');
       R.check(res.battle.n >= 9, `battle: the order bar's ${res.battle.n - 3} buttons with Halt and Order, Concede, Keys and Sound checked`);
       // the help folds behind its button on touch screens and names the gestures
