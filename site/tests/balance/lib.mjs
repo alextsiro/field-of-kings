@@ -49,6 +49,8 @@ export function wilson(w, n, z = 1.96) {
 //   force { nation: '3-1-1-3-1' }: every army of that nation fields exactly these counts, in roster order
 //     (validateSpec still applies its budget and unit cap, so the army fielded is the one recorded in comps),
 //   full: fill every army to its unit cap (harness fullSpec)
+//   lvl 'captain' | 'major' | 'general' (kind 'bots' only, issue 24): team 1 is the computer at that level, owner 'ai'
+//     (its level's damage, morale and think, and its budget factor bud in buildArmies); team 0 stays unhandicapped 'peer'
 // NK and PRESET_N are put back to the game's own values before every battle, so one job's overrides never reach the next.
 export const BALANCE = `
 var __NK0 = JSON.stringify(NK), __PN0 = JSON.stringify(PRESET_N);
@@ -75,9 +77,10 @@ var balanceBattle = function (job) {
   }
   KIND = job.kind; rules = { obj: !!job.obj, clock: job.clock || 12, hc: { mac: 100, per: 100 }, x: job.x == null ? 1 : job.x };
   const L = { kind: job.kind, map: job.map, sw: job.sw || 0, sl: __slots(job.facs, job.teams) };
+  if (job.kind === 'bots') L.sl.forEach(s => { if (s.k === 'a') s.lvl = job.lvl || 'major'; });
   LINEUP = L;
   const A = buildArmies(L, -1);
-  for (const a of A) a.owner = 'peer';
+  for (const a of A) if (!(job.kind === 'bots' && a.team === 1)) a.owner = 'peer';
   const force = job.force || {};
   const specs = A.map(a => force[a.faction] ? validateSpec(a, { faction: a.faction, f: 'line', c: countsOf(a.faction, force[a.faction]) })
     : job.full ? fullSpec(a) : defaultSpec(a));
