@@ -3246,7 +3246,7 @@ function step(real, full = real) {
   const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
   const dt = n > 1 ? Math.min(full, 0.25) / n : real;
   for (let k = 0; k < n; k++) stepOnce(dt);
-  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') endTime(); } }
+  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { if (mode === 'host' && KIND !== 'classic') endRep = reportNow(); sampleHist(true); histFinal = true; if (mode === 'host') endTime(); } }
 }
 // the host's end time, kept to the millisecond as its snapshots send it, so every page's report ends at the same moment
 function endTime() { net.endT = Math.round(time * 1000) / 1000; if (hist.t.length) hist.t[hist.t.length - 1] = net.endT; }
@@ -4034,6 +4034,7 @@ function sendSnap() {
     if (countdown > 0) h.k = Math.ceil(countdown * 10);
     if (net.pz) h.z = [net.pz.by, net.pz.n, Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))];   // paused: by which place, which pause, seconds left
     if (over && net.endT != null) h.E = Math.round(net.endT * 1000);   // when the battle ended, in milliseconds, for the report's chart
+    if (over && endRep) h.R = endRep.flat();   // issue 67: the report's Standing and Units broken per army, as they were at the end
     return h;
   };
   if (net.wWait && net.v2) watchLapse();   // D10: a watcher that never builds the battle is not waited for past 15 s
@@ -4125,6 +4126,11 @@ function applySnap(sn) {
     const E = sn.E / 1000;
     while (hist.t.length > 1 && hist.t[hist.t.length - 2] >= E) { hist.t.splice(-2, 1); hist.v.splice(-2, 1); }
     hist.t[hist.t.length - 1] = E;
+  }
+  // issue 67: the host's report as it stood at the end; the field behind the end screen runs on, the report does not
+  if (sn.o && Array.isArray(sn.R) && KIND !== 'classic') {
+    endRep = ARMIES.map((A, i) => [Math.max(0, Number(sn.R[i * 2]) | 0), Math.max(0, Number(sn.R[i * 2 + 1]) | 0)]);
+    if (histFinal && hist.v.length) hist.v[hist.v.length - 1] = endRep.map(e => e[0]);
   }
   countdown = clamp(Number(sn.k) / 10 || 0, 0, 3);
   pauseFrom(Array.isArray(sn.z) ? sn.z : null);
@@ -5124,11 +5130,15 @@ document.getElementById('outBtns').addEventListener('click', e => {
 });
 
 // ---------- battle report: men still fighting, sampled every 5 s of battle time on every page ----------
-let hist = { t: [], v: [] }, histNext = 0, histFinal = false, reportT = 0;
+// endRep: in an online battle of the new modes, each army's [men still fighting, units broken] when the host's battle ended
+// (issue 67). The host's field runs on behind the end screen (the flood drowns, the winners cut down fleeing men), so
+// the host keeps the numbers of the end and sends them in its snapshots, and every page's report shows those.
+let hist = { t: [], v: [] }, histNext = 0, histFinal = false, reportT = 0, endRep = null;
+const reportNow = () => ARMIES.map(A => [strength(A.id)[0], regs.filter(r => r.army === A.id && (!r.alive || r.flee)).length]);
 function sampleHist(force) {
   if (!regs || !ARMIES.length) return;
   if (!force && time < histNext) return;
-  const v = ARMIES.map(A => strength(A.id)[0]);
+  const v = endRep ? endRep.map(e => e[0]) : ARMIES.map(A => strength(A.id)[0]);
   // after the end the last sample keeps the battle's end time and only takes the final numbers
   if (histFinal && hist.t.length) { hist.v[hist.v.length - 1] = v; return; }
   if (hist.t.length && hist.t[hist.t.length - 1] >= time) { hist.v[hist.v.length - 1] = v; return; }
@@ -5144,8 +5154,8 @@ function renderReport() {
   if (!regs || !ARMIES.length) { el.innerHTML = ''; return; }
   const teamFirst = new Set([...new Set(ARMIES.map(A => A.team))].map(t => ARMIES.find(A => A.team === t).id));
   const rows = ARMIES.map(A => {
-    const units = regs.filter(r => r.army === A.id), [n, n0] = strength(A.id), h = units.find(r => r.hero);
-    const broke = units.filter(r => !r.alive || r.flee).length;
+    const units = regs.filter(r => r.army === A.id), [n1, n0] = strength(A.id), h = units.find(r => r.hero), e = endRep && endRep[A.id];
+    const n = e ? e[0] : n1, broke = e ? e[1] : units.filter(r => !r.alive || r.flee).length;
     return `<tr><td><i style="background:${A.pal.bar}"></i>${esc(armyWho(A))}${A.id === myArmy ? ' (you)' : ''}</td><td>${h ? esc(HEROES[h.hero].name) : ''}</td>` +
       `<td class="n">${n0.toLocaleString()}</td><td class="n">${(stats.lost[A.id] || 0).toLocaleString()}</td><td class="n">${n.toLocaleString()}</td><td class="n">${broke} of ${units.length}</td>` +
       (obj ? `<td class="n">${teamFirst.has(A.id) ? obj.score[A.team] || 0 : ''}</td>` : '') + '</tr>';
@@ -5226,7 +5236,7 @@ function resetBattleExtras() {
   groups = {}; lastRecall = { g: 0, t: 0 };
   myConcede = false; concedeArmT = 0; outDismissed = false; outKey = ''; net.cdReq = 0;
   Object.assign(net, { pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzReq: null });
-  hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null;
+  hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null; endRep = null;
   tut = null; document.getElementById('tutBox').classList.add('hidden'); document.getElementById('outBox').classList.add('hidden');
 }
 
