@@ -16,7 +16,8 @@
 //          toast "<army>: on our way" shows. Online 2 v 2 of host + computer against a friend + computer: the friend's
 //          "Attack here" moves two units of the host's computer ally of the friend's team (the friend's page shows the
 //          toast), and the host's "Hold" makes its own computer ally hold.
-// - clock: 2 v 2 with objectives off ended by the 8-minute clock (issue 20): the same clock end on every page.
+// - clock: 2 v 2 with objectives off ended by the 8-minute clock (issue 20): the same clock end on every page, and the
+//   battle report frozen at the end on every page while men still fall on the host's field behind the end screen (issue 67).
 // --obj: objectives on in every game (by default the tests switch them off, as before issue 20 made them the new modes' default).
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
 // pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
@@ -973,6 +974,28 @@ async function clockGame() {
   const want = e => h.w === -1 ? ['A draw', 'Time is up: both sides kept as large a share of their men'] : e.team === h.w ? ['Victory', 'Time is up: your side kept the larger share of its men'] : ['Defeat', 'Time is up: your side kept a smaller share of its men'];
   const texts = ends.every(e => e.title === want(e)[0] && e.sub === want(e)[1]);
   check(S, texts && /Battle time 8:00/.test(h.stats), `the clock-ended end screen on every page: ${ends.map(e => e.title + ' / ' + e.sub).join(' | ')}`);
+  // issue 67: the host's field runs on behind the end screen (here: men of both teams fall there and a unit is cut down to
+  // its last man), but the report keeps the numbers of the end: read on every page at the same moment, it is identical,
+  // and identical to what it showed before those men fell
+  // the text of the table and the chart's labels, and the chart's last sample (time and men still fighting per army)
+  const rep = () => Promise.all(all.map(p => E(p, () => ((document.getElementById('endReport') || {}).innerText || '').replace(/ \((you|your team)\)/g, '') +
+    ' | last sample ' + JSON.stringify([hist.t[hist.t.length - 1], hist.v[hist.v.length - 1]]))));
+  let r0, same0 = false;
+  for (const t0 = Date.now(); ;) { r0 = await rep(); same0 = r0.every(r => r === r0[0]); if (same0 || Date.now() - t0 > 30000) break; await sleep(500); }
+  check(S, same0 && /standing/i.test(r0[0]) && /last sample \[48[0-9]/.test(r0[0]), `the battle report is identical on every page after the clock end (${r0[0].length} characters)`, same0 ? undefined : r0);
+  if (!same0) r0.forEach((r, i) => console.log(`      ${S}  ${i ? 'page ' + i : 'host'} report: ${JSON.stringify(r)}`));
+  const fell = await E(host, () => {
+    const a = regs.filter(r => r.alive && !r.flee && !r.hero), u = a.find(r => r.team === 0 && r.n > 10), v = a.filter(r => r.team === 1).sort((x, y) => x.n - y.n)[0];
+    let k = 0;
+    for (let i = 0; i < 8 && u.alive; i++) { killOne(u); k++; }
+    while (v.alive) { killOne(v); k++; }
+    return { k, standing: ARMIES.map(A => strength(A.id)[0]) };
+  });
+  await sleep(4000);   // snapshots carry the new men to the friends' pages, and every page refreshes its report
+  const r1 = await rep();
+  const kept = r1.every(r => r === r0[0]);
+  check(S, kept, `after the end ${fell.k} more men fell on the host's field (now ${fell.standing.join(', ')} still fighting), and the report read on every page at the same moment is unchanged`, kept ? undefined : r1);
+  if (!kept) r1.forEach((r, i) => console.log(`      ${S}  ${i ? 'page ' + i : 'host'} report: ${JSON.stringify(r)}`));
   await noErrors(S, all);
   for (const p of all) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
