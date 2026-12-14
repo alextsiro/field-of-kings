@@ -774,8 +774,11 @@ without fog are unchanged (12 of the no-fog jobs replayed: identical lines).
 Start places: every place's range after the change contains the even 16.7%, and the six counts against an even split
 give chi-square 5.1 on 5 degrees of freedom (p about 0.4; before with fog 2.8, without fog 3.6). Against the ranges of
 the runs without the change, place 0 (13.3%) is just under the before-with-fog range (14.9-31.8) and place 2 (12.2%) just
-under the without-fog range (14.0-30.6); each other place is inside both. 90 battles a place-set give about +/-9 points;
-this was not run with more rounds for lack of time.
+under the without-fog range (14.0-30.6); each other place is inside both. 90 battles give about +/-9 points a place, so a
+second set was played with fog, before and after (`--seed 26`, 90 battles each): 546 s (median 550, 75 past 8:00) before,
+383 s (383, 1 past 8:00, longest 486) after; places after 15 / 9 / 12 / 19 / 23 / 12. Both sets pooled (180 battles a
+place): before 18.3 / 17.8 / 13.3 / 16.1 / 18.9 / 15.6% (95% ranges 13.4-24.6, 12.9-24.0, 9.1-19.1, 11.5-22.2, 13.8-25.2,
+11.0-21.6), after 15.0 / 15.6 / 12.8 / 17.2 / 21.7 / 17.8%: every place after the change inside its range before it.
 
 Seven armies with fog (21 battles, seed 81): 637 s (median 635, longest 720, 20 of 21 past 8:00) before, 405 s (420,
 473, none past 8:00) after.
