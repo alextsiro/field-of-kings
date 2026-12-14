@@ -3948,8 +3948,10 @@ function leaveGame() {
     else for (const x of LINEUP.sl) if (x.k === 'o' || x.k === 'p') { x.k = 'a'; x.peer = 0; }
   }
   net.state = 'idle'; net.code = null; net.foe = null; net.v2 = false; net.ph = null; net.readyArmy = null; net.startPending = false; net.startData = null;
-  net.tb = false; net.free = []; net.rejoin = null; net.listMsg = ''; net.watch = false; net.wWait = false; net.wSeen = 0;
+  net.tb = false; net.tbSeat = false; net.tbBack = false; net.free = []; net.rejoin = null; net.listMsg = ''; net.watch = false; net.wWait = false; net.wSeen = 0;
 }
+// issue 48: a friend's page whose army the computer now plays goes back to the join list, where it can take it back
+function backToList(msg) { backToMenu(); showJoinList(); renderMp(net.listMsg = msg); }
 
 function onPeersChange(change) {
   const peers = change.peers;
@@ -4525,7 +4527,7 @@ function hostBegin() {
   openSetupN();
 }
 function joinLobby(code, hostPeer, slot, tb) {
-  Object.assign(net, { v2: true, watch: false, state: 'joining', role: 'guest', code, foe: hostPeer, slot, tb: !!tb, catchUp: 0, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, readyArmy: null, lobbyKey: null });
+  Object.assign(net, { v2: true, watch: false, state: 'joining', role: 'guest', code, foe: hostPeer, slot, tb: !!tb, tbSeat: false, tbBack: false, catchUp: 0, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, readyArmy: null, lobbyKey: null });
   net.orders = new Map();
   match.me = match.foe = match.draw = 0;
   setPresence({ g: guestNG(), snap: null });
@@ -4678,11 +4680,14 @@ function onPeersN(peers) {
   if (net.state === 'joining' && net.tb) {
     // D2: taking an army back: wait for the host to seat this page and send the battle's start again
     if (mine >= 0) {
+      net.tbSeat = true;
       if (hg.ph === 'battle' && hg.start && (Number(hg.start.n) | 0) === (Number(hg.n) | 0)) {
         net.slot = mine; net.catchUp = performance.now() + 2000; net.tb = false; guestLaunchN(hg); net.slSeen = { n: Number(hg.n) | 0, sl };
-        banner('You have your army back.');
+        if (net.state !== 'playing') net.tb = true;   // not built yet: still asking
+        else { net.tbBack = true; banner('You have your army back.'); }
       }
-    } else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
+    } else if (net.tbSeat) { backToList(LAPSED); return; }   // seated, then the claim lapsed (15 s): the computer plays the army again
+    else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
     return;
   }
   if (net.state === 'joining') {
@@ -4702,9 +4707,9 @@ function onPeersN(peers) {
   }
   if (net.state === 'setup') { if (hg.start && Number(hg.start.n) > net.startedRound) guestLaunchN(hg); return; }
   if (net.state === 'playing' && mine < 0 && !over) {
-    // back after too long away: the host has already given this army to the computer
-    net.state = 'idle'; setPresence({ g: null, snap: null, pg: null });
-    over = true; showEnd(false, 'Connection lost', 'You were away too long: the computer has taken over your army.');
+    // back after too long away, or a take-back that lapsed as this page built the battle: the host has given this army to
+    // the computer; the page goes back to the join list, which offers the army back while the battle runs (issue 48)
+    backToList(net.tbBack ? LAPSED : 'You were away too long: the computer took over your army. You can take it back below.');
     return;
   }
   if (net.state === 'playing') {
@@ -4740,6 +4745,7 @@ function watchPeers(peers, h, hg, sl) {
   if (over && hg.start && Number(hg.start.n) > net.round) guestLaunchN(hg);
   else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
 }
+const LAPSED = 'Your army could not be taken back in time: the computer plays it. You can try again below.';
 // host: give army A back to the friend on peer; the battle's start goes out again until that page has built it
 function takeBack(peer, g, i, x, A) {
   x.k = 'p'; x.peer = peer; x.nm = cleanNick(g.nm);
