@@ -662,7 +662,7 @@ async function takeback() {
   // real fighting first, so there is something to catch up on: the computer plays every army on the host's page until men
   // have fallen and a unit has broken (at most 90 s), then the people's armies are theirs again
   const owners = await E(host, () => { const o = ARMIES.map(A => A.owner); for (const A of ARMIES) A.owner = 'ai'; return o; });
-  const fought = await waitFor(host, () => stats.lost.reduce((t, n) => t + n, 0) >= 60 && regs.some(r => r.broken), null, 90000);
+  const fought = await waitFor(host, () => stats.lost.reduce((t, n) => t + n, 0) >= 60 && regs.some(r => r.broken), null, 180000);   // WebKit on GitHub's runner needs more than 90 s (issue 61)
   await E(host, o => ARMIES.forEach((A, i) => { A.owner = o[i]; }), owners);
   const pre = await E(host, MEN);
   check(S, fought, `the armies fight before the drop (men still fighting, lost, units broken per army: ${JSON.stringify(pre)})`);
@@ -706,13 +706,16 @@ async function takeback() {
   // while men fall, a friend's page is a snapshot behind the host: the returned page counts as caught up once it shows the
   // host's numbers, or the very numbers of a friend who never left (read at the same moment)
   let same = false, last = null;
-  while (playing && Date.now() - t0 < 5000 && !same) {
+  // the numbers must agree (strict); doing so within 5 s is a timing target (reported only on GitHub's runner, where WebKit
+  // took 5.3 s just to build the battle), so the page is given up to 30 s to agree
+  while (playing && Date.now() - t0 < 30000 && !same) {
     const [h, b, ...o] = await Promise.all([E(host, MEN), E(back, MEN), ...stay.map(f => E(f, MEN))]);
     last = { host: h, back: b, others: o }; same = [h, ...o].some(x => JSON.stringify(x) === JSON.stringify(b));
     if (!same) await sleep(100);
   }
   const sameAt = (Date.now() - t0) / 1000;
-  check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
+  check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left (${JSON.stringify(last)})`);
+  speed(S, playing && same && sameAt <= 5, `the returned page agreed after ${r1(sameAt)} s (target 5)`);
   const owner = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return A ? A.owner : null; }, slot);
   const mineNow = await E(back, () => myArmy);
   const banners = await Promise.all([host, ...stay].map(p => E(p, () => document.getElementById('banner').textContent)));
