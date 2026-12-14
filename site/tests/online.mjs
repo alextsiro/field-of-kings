@@ -271,14 +271,26 @@ async function endTest(scn, host, friends) {
     return false;
   }
   await sleep(3000);   // the last snapshots and the report's final samples
-  const ends = await Promise.all([host, ...friends].map(p => E(p, () => ({ w: winner, lost: JSON.stringify(stats.lost), t: Math.round(time),
+  // Every page is read at the same moment. A page refreshes its report once a second of its own frames, which on GitHub's
+  // shared runner (1-3 frames a second with many pages) can take many seconds, so the pages are read again every 0.5 s
+  // for up to 30 s until one reading agrees; each check still needs every page to show exactly the same at that reading.
+  const read = () => Promise.all([host, ...friends].map(p => E(p, () => ({ w: winner, lost: JSON.stringify(stats.lost), t: Math.round(time),
     report: ((document.getElementById('endReport') || {}).innerText || '').replace(/ \((you|your team)\)/g, '') }))));   // each page marks its own army "(you)" and team "(your team)"
-  const h = ends[0];
-  const same = ends.every(e => e.w === h.w && e.lost === h.lost);
-  const sameReport = ends.every(e => e.report === h.report);
+  let ends, same = false, sameReport = false, reads = 0;
+  for (const t0 = Date.now(); ;) {
+    ends = await read(); reads++;
+    same = ends.every(e => e.w === ends[0].w && e.lost === ends[0].lost);
+    sameReport = ends.every(e => e.report === ends[0].report);
+    if (same && sameReport || Date.now() - t0 > 30000) break;
+    await sleep(500);
+  }
+  const h = ends[0], who = i => i ? 'page ' + i : 'host';
+  if (reads > 1) note(scn, `T4.6 the pages agreed at reading ${reads} (one every 0.5 s after the first)`);
   check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`, same ? undefined : ends.map(e => [e.w, e.lost, e.t]));
+  if (!same) ends.forEach((e, i) => console.log(`      ${scn}  ${who(i)}: winner ${e.w}, men lost ${e.lost}, battle time ${e.t} s`));
   check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
     sameReport ? undefined : ends.map(e => e.report));
+  if (!sameReport) ends.forEach((e, i) => console.log(`      ${scn}  ${who(i)} report: ${JSON.stringify(e.report)}`));
   return true;
 }
 
@@ -650,7 +662,7 @@ async function takeback() {
   // real fighting first, so there is something to catch up on: the computer plays every army on the host's page until men
   // have fallen and a unit has broken (at most 90 s), then the people's armies are theirs again
   const owners = await E(host, () => { const o = ARMIES.map(A => A.owner); for (const A of ARMIES) A.owner = 'ai'; return o; });
-  const fought = await waitFor(host, () => stats.lost.reduce((t, n) => t + n, 0) >= 60 && regs.some(r => r.broken), null, 90000);
+  const fought = await waitFor(host, () => stats.lost.reduce((t, n) => t + n, 0) >= 60 && regs.some(r => r.broken), null, 180000);   // WebKit on GitHub's runner needs more than 90 s (issue 61)
   await E(host, o => ARMIES.forEach((A, i) => { A.owner = o[i]; }), owners);
   const pre = await E(host, MEN);
   check(S, fought, `the armies fight before the drop (men still fighting, lost, units broken per army: ${JSON.stringify(pre)})`);
@@ -694,13 +706,16 @@ async function takeback() {
   // while men fall, a friend's page is a snapshot behind the host: the returned page counts as caught up once it shows the
   // host's numbers, or the very numbers of a friend who never left (read at the same moment)
   let same = false, last = null;
-  while (playing && Date.now() - t0 < 5000 && !same) {
+  // the numbers must agree (strict); doing so within 5 s is a timing target (reported only on GitHub's runner, where WebKit
+  // took 5.3 s just to build the battle), so the page is given up to 30 s to agree
+  while (playing && Date.now() - t0 < 30000 && !same) {
     const [h, b, ...o] = await Promise.all([E(host, MEN), E(back, MEN), ...stay.map(f => E(f, MEN))]);
     last = { host: h, back: b, others: o }; same = [h, ...o].some(x => JSON.stringify(x) === JSON.stringify(b));
     if (!same) await sleep(100);
   }
   const sameAt = (Date.now() - t0) / 1000;
-  check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
+  check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left (${JSON.stringify(last)})`);
+  speed(S, playing && same && sameAt <= 5, `the returned page agreed after ${r1(sameAt)} s (target 5)`);
   const owner = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return A ? A.owner : null; }, slot);
   const mineNow = await E(back, () => myArmy);
   const banners = await Promise.all([host, ...stay].map(p => E(p, () => document.getElementById('banner').textContent)));
@@ -718,16 +733,15 @@ async function takeback() {
   check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes, the re-sent start included (limit 4,096)`);
   // 5. the other team concedes; the reports agree on every page, the returned one too
   for (const [i, f] of friends.entries()) if (f !== gone && info[i].team !== hostTeam) await concedeBy(f);
-  // after a concession the winners keep cutting down the fleeing men on the host's page for a while, so the pages are
-  // compared once the host's losses have stood still for 6 s (team4 ends with the armies apart; here they are often in contact)
+  // after a concession the winners keep cutting down the fleeing men on the host's field behind the end screen; those men
+  // no longer count once the battle has ended (issue 61: before, the host's losses kept rising for minutes, and friends'
+  // pages showed them at their own moments), so the host's losses must stand still from the end on
   await Promise.all([host, ...stay, back].map(p => waitFor(p, () => over, null, 30000)));
-  let lost = '', still = Date.now();
-  for (const t0 = Date.now(); Date.now() - t0 < 60000 && Date.now() - still < 6000;) {
-    const l = await E(host, () => JSON.stringify(stats.lost));
-    if (l !== lost) { lost = l; still = Date.now(); }
-    await sleep(250);
-  }
-  note(S, `the host's losses stood still from ${lost}`);
+  const lostEnd = await E(host, () => JSON.stringify(stats.lost));
+  const lostSeen = new Set([lostEnd]), tEnd = await E(host, () => time);
+  for (const t0 = Date.now(); Date.now() - t0 < 8000;) { lostSeen.add(await E(host, () => JSON.stringify(stats.lost))); await sleep(250); }
+  const tNow = await E(host, () => time);
+  check(S, lostSeen.size === 1, `after the end the host's losses stand still (${[...lostSeen].join(' then ')} over ${r1(tNow - tEnd)} s of the host's battle time running on)`);
   await endTest(S, host, [...stay, back]);
   await noErrors(S, [host, ...stay, back]);
   for (const p of [host, ...stay, back]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
