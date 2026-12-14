@@ -563,3 +563,42 @@ Cloud session (Linux, 4 cores shared with other builders), Playwright 1.65.2 wit
 | `npm run coverage -- --quick` (with the `tablet` group added to it) | gate passed: game 89.6% (3,731 of 4,165), relay 100%, stand-in 100%, build 97.4%, overall 90.5% (4,149 of 4,586); floor raised from 89.5 / 90.4 |
 
 Review round 1 (Order could lock a touch player out): Order now turns itself off when nothing of yours is selected (the selected unit routed or died) and is reset at every battle start. Two new `tablet` checks per size: Order on, the selected unit routs, Order turns off and a tap selects another unit; a new battle starts with Order off although it was on at the end of the last. Runs after the fix: CRLF 0 of 5,755 lines without CR; build-check passed; unit-build 53; unit 49; T1.1 6 of 6 identical; relay-unit 121; scenarios all 40 unchanged; `e2e.mjs tablet` 47 checks pass (45 s); `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium` all 144 checks pass, 3 speed targets reported only (T6.3 camera 612 / 625 / 698, T3.2 16.5 frames/s, T3.3 13.9 frames/s), 226 s.
+
+## All against all: the computer turns on the leader (D8, issue 23), 14 Dec 2026, branch issue-23-turn-on-leader
+
+Cloud session (Linux, 4 cores shared with another builder), Node 22, balance runs on 2 worker threads.
+
+Job lists: `node tests/balance/make.mjs ffa --armies 4 --rounds 20 --seed 23` (80 battles: every army starts 20 times from
+each place) and `--armies 6 --rounds 12 --seed 23` (72 battles), Macedonians on Crossroads, abilities on, objectives off
+(so the 12-minute clock of the new modes applies). "Before" = `origin/main` at 844ed07 through `run.mjs --game`; "first
+try" = the rule without the clear-choice margin; "after" = the rule as merged (`MAIN_GAP` 1.1). The leader at half time is
+the army with the most men still fighting at half the battle's length (`half` in each result line, new in `lib.mjs`;
+`sum.mjs` prints its win rate; ties are left out). Time: 3.4-5 min for the 80 battles of four, 8-10 min for the 72 of six.
+
+| | Before | First try | After |
+|---|---|---|---|
+| Four armies, wins by place 0 / 1 / 2 / 3 | 25 / 25 / 12 / 18 (31.3 / 31.3 / 15.0 / 22.5%) | 23 / 19 / 22 / 16 (28.7 / 23.8 / 27.5 / 20.0%) | 22 / 19 / 17 / 22 (27.5 / 23.8 / 21.3 / 27.5%) |
+| Four armies, the leader at half time wins | 62 of 80, 77.5% (95% 67-85) | 50 of 79, 63.3% | 51 of 80, 63.7% (95% 53-73) |
+| Four armies, average length | 4.8 min | 5.2 min | 5.1 min |
+| Six armies, wins by place 0 to 5 | 10 / 11 / 11 / 12 / 13 / 15 (13.9-20.8%) | 3 / 18 / 19 / 2 / 7 / 23 (2.8-31.9%) | 9 / 10 / 17 / 13 / 12 / 11 (12.5-23.6%) |
+| Six armies, the leader at half time wins | 50 of 72, 69.4% (95% 58-79) | 39 of 71, 54.9% | 42 of 71, 59.2% (95% 47-70) |
+| Six armies, average length | 6.2 min | 6.1 min | 6.1 min |
+
+Every battle ended (0 draws, 0 past the time limit). The first try sent both neighbours of the top and bottom starts of six
+at them (a probe: army 1 picked army 0 at 997 map units over army 2 at 998), so those places won 3-4%; with the margin a
+near tie gives no main enemy and the units fight the nearest as before, and the main enemy appears once one army has
+clearly more men or more points. With the 95% ranges about +/-10 points at these sizes, no place wins clearly more than
+another after the change; the leader at half time wins 14 and 10 points less often.
+
+| Run | Result |
+|---|---|
+| CRLF check of the game file | 5,799 lines, all CRLF |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | all 53 build tests passed |
+| `npm run test:unit` | 57 checks pass (8 new in `mainFoe`: no main enemy when two neighbours stand equally near; the army keeping more men is chosen; a nearer army worn down to a fifth gives way by share / distance; kept 10 s, then chosen again; a far army's score lead wins with objectives; an army hidden by fog is never chosen; a main-enemy unit at 140 is taken over the nearest at 100, not at 160, and the filter still applies; -1 and the nearest in team battles and Classic) |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:relay-unit` | all 121 checks pass |
+| `node tests/scenarios.mjs --update`, then without | all 40 pass; the 25 all-against-all results changed (ffa-4, ffa-7 fog, both fast floods, ffa-clock-01 to -20, ffa-6-idle-army, whose idle army still loses), the 15 others unchanged |
+| `node tests/online.mjs ffa7 --port=8995` (Chromium, `PERF_REPORT_ONLY=1`) | every check passes; host's largest presence 2,927 bytes; timing targets T4.2 (one jump) and T4.3 (232 ms median) missed on the busy machine, reported only. A first run without `PERF_REPORT_ONLY` failed only T4.3 (768 ms median) while two balance workers ran beside it |
+| `npm run coverage -- --quick` | gate passed: game script 89.9%, relay 100%, stand-in 100%, build 97.4%, overall 90.8% (browser reports 19 / 19); scenarios inside it all 40 pass. One e2e check failed on the busy machine: T6.3 camera speed at 30 / 60 / 144 frames a second 607 / 616 / 690 map units/s (the 144 screen measured 114.9 frames/s; camera code untouched; battle speed 0.999 / 1.000 / 1.001 passed); 129 other e2e checks passed |
+| Not run | Firefox and WebKit (not installed in this session) |
