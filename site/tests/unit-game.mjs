@@ -730,6 +730,65 @@ group('clock', () => {
   });
 });
 
+// ---------------------------------------------------------------- computer armies (D6, issue 21)
+group('computer', () => {
+  check('aiSpec: Historical pick, a formation that is not custom, a stratagem that fits; same seed, same spec', () => {
+    const seen = { f: new Set(), st: new Set() };
+    for (const f of NATIONS) for (const L of [teams(2, 2, f), ffa(6, f), teams(4, 4, f)]) for (const B of G.buildArmies(L, 0)) {
+      if (B.owner !== 'ai') continue;
+      for (let seed = 1; seed <= 25; seed++) {
+        const s = G.aiSpec(B, seed * 7919), d = G.defaultSpec(B);
+        assert.deepEqual(s.c, d.c, 'the Historical composition');
+        assert.notEqual(s.f, 'custom'); assert.ok(FORMATIONS.some(x => x.id === s.f));
+        assert.ok(s.st && s.st.k !== 'none' && STRATAGEMS[s.st.k], 'a stratagem');
+        const S = STRATAGEMS[s.st.k];
+        if (S.unit) assert.ok(S.unit(G.unitList(f, s.c)[s.st.u].type), 'its unit suits it');
+        assert.deepEqual(G.validateSpec(B, s), s, 'validateSpec keeps it');
+        assert.deepEqual(G.specFrom(B, JSON.parse(JSON.stringify(G.packSpec(s)))), s, 'it travels in the start data');
+        assert.deepEqual(G.aiSpec(B, seed * 7919), s);
+        seen.f.add(s.f); seen.st.add(s.st.k);
+      }
+    }
+    assert.deepEqual([...seen.f].sort(), ['deep', 'left', 'line', 'right']);
+    assert.deepEqual([...seen.st].sort(), ['flank', 'fwd', 'stakes', 'vet']);
+  });
+  check('aiSpecOr: seed 0 or a person\'s army keeps the default', () => {
+    const A = G.buildArmies(teams(2, 2, 'rome'), 0);
+    assert.deepEqual(G.aiSpecOr(A[1], 0), G.defaultSpec(A[1]));
+    assert.deepEqual(G.aiSpecOr(A[0], 12345), G.defaultSpec(A[0]));
+    assert.deepEqual(G.aiSpecOr(A[1], 12345), G.aiSpec(A[1], 12345));
+  });
+  check('ten solo starts of one 2 v 2: different computer deployments, a flank march and stakes, ghosts where the ally deploys', () => {
+    const L = teams(2, 2, ['rome', 'persia', 'sparta', 'vikings']);
+    const was = Math.random; let a = 2121;
+    Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const deps = new Set(), mine = new Set(); let flank = 0, stakes = 0;
+    try {
+      for (let n = 0; n < 10; n++) {
+        globalThis.__unitV = JSON.parse(JSON.stringify(L));
+        E(`LINEUP = globalThis.__unitV; KIND = 'team'; playLocalN(); openDeploy()`);
+        const ghosts = E(`regs.filter(r => r.ghost).map(r => [r.army, r.name, Math.round(r.x), Math.round(r.y)])`);
+        assert.ok(ghosts.length > 0 && ghosts.every(g => g[0] === 1), 'ghosts of the allied computer army only, never of an enemy');
+        E(`readyN(setup.spec)`);
+        assert.equal(E('mode'), 'solo');
+        const units = E(`regs.map(r => [r.army, r.name, Math.round(r.x), Math.round(r.y), !!r.wait, !!r.stakes])`);
+        for (const [army, name, x, y] of ghosts) {
+          const u = units.find(r => r[0] === army && r[1] === name);
+          assert.ok(u, 'ghost ' + name + ' is in the battle');
+          if (!u[4]) assert.deepEqual([u[2], u[3]], [x, y], 'ghost ' + name + ' stands where the unit starts');
+        }
+        deps.add(JSON.stringify(units.filter(r => r[0] !== 0)));
+        mine.add(JSON.stringify(units.filter(r => r[0] === 0)));
+        flank += units.filter(r => r[0] !== 0 && r[4]).length; stakes += units.filter(r => r[0] !== 0 && r[5]).length;
+        assert.equal(units.filter(r => r[0] === 0 && (r[4] || r[5])).length, 0, 'the player\'s own army as mustered');
+      }
+    } finally { Math.random = was; }
+    assert.equal(deps.size, 10, 'ten different computer deployments');
+    assert.equal(mine.size, 1, 'the player\'s army the same every time');
+    assert.ok(flank > 0, 'a computer flank march'); assert.ok(stakes > 0, 'computer stakes');
+  });
+});
+
 const s = ((Date.now() - t0) / 1000).toFixed(1);
 console.log('Unit tests of the game\'s pure helpers (tests/unit-game.mjs)');
 for (const [name, p, f] of groups) console.log(`  ${f ? 'FAILED' : 'passed'}  ${name.padEnd(9)} ${p} checks passed${f ? ', ' + f + ' failed' : ''}`);

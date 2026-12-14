@@ -15,6 +15,7 @@
 //   --nk '{"4":{"rome":1}}'  NK values for these battles; --force 'rome=3-1-1-3-1,qin=3-2-1-1-2' forced compositions
 //   --preset-n '{"6":{"rome":{"Historical":{"hastati":3,"principes":1,"triarii":1,"velites":3,"equites":1}}}}'
 //   --x 1 extras bits (default 1, abilities on), --obj (objectives on), --clock 12, --max 1200 (longest battle, s), --full
+//   --ai                     every army deploys as a computer army of the game (D6, issue 21: random formation and stratagem)
 import { NATIONS, TEAM_MAPS, args, seedOf, writeLines } from './lib.mjs';
 import { mulberry32 } from '../lib/load.mjs';
 
@@ -34,6 +35,7 @@ if (a.x != null) common.x = Number(a.x);
 if (a.obj) { common.obj = true; common.clock = Number(a.clock || 12); }
 if (a.max) common.max = Number(a.max);
 if (a.full) common.full = true;
+if (a.ai) common.ai = true;
 
 const jobs = [];
 const add = job => jobs.push({ ...job, ...common, seed: seedOf(seed, jobs.length) });

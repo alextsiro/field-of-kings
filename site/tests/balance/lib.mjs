@@ -80,7 +80,7 @@ var balanceBattle = function (job) {
   for (const a of A) a.owner = 'peer';
   const force = job.force || {};
   const specs = A.map(a => force[a.faction] ? validateSpec(a, { faction: a.faction, f: 'line', c: countsOf(a.faction, force[a.faction]) })
-    : job.full ? fullSpec(a) : defaultSpec(a));
+    : job.full ? fullSpec(a) : job.ai ? aiSpec(a, job.seed) : defaultSpec(a));
   setupBattleN(A, specs);
   humanArmies = () => [];
   mode = 'none'; paused = true; started = true; countdown = 0;

@@ -1,7 +1,7 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less browser (Chromium unless
 // --browser= names firefox or webkit), the relay under `wrangler dev`, the room stand-in in every page, friends joining
 // only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [clock] [--obj] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit] [--port=8795]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [aispec] [clock] [--obj] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit] [--port=8795]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -16,6 +16,9 @@
 //          toast "<army>: on our way" shows. Online 2 v 2 of host + computer against a friend + computer: the friend's
 //          "Attack here" moves two units of the host's computer ally of the friend's team (the friend's page shows the
 //          toast), and the host's "Hold" makes its own computer ally hold.
+// - aispec: computer armies with a random formation and stratagem (D6, issue 21). 2 v 2 of host + computer against a friend
+//          + computer: the host's seed reaches the friend's muster, each deploy screen shows its computer ally where it will
+//          stand and no enemy, and both pages build the same spec for every army and the same units with the same marks.
 // - clock: 2 v 2 with objectives off ended by the 8-minute clock (issue 20): the same clock end on every page, and the
 //   battle report frozen at the end on every page while men still fall on the host's field behind the end screen (issue 67).
 // --obj: objectives on in every game (by default the tests switch them off, as before issue 20 made them the new modes' default).
@@ -931,6 +934,67 @@ async function allyPing() {
   for (const p of [host, f]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
 
+// issue 21 (D6): computer armies deploy in a random formation with a random stratagem, chosen on the host's page. A 2 v 2 of
+// host + computer against a friend + computer: every page must build the same battle (the same spec for every army, the
+// same units with the same stratagem marks where they start), and each player's deploy screen shows its computer ally
+// (r.ghost) where it will really stand, and no enemy army
+async function aiSpecs() {
+  const S = 'aispec';
+  console.log(`\n${S}: computer armies with varied formations and stratagems, the same on every page`);
+  const host = await open();
+  await host.click('#modeSeg button[data-kind="team"]');
+  await setObj(host);
+  await E(host, () => setLobbySize(2));
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const f = await open(roomOf(link));
+  if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot="4"]'), null, 10000 * WAIT_K)) { check(S, false, 'the friend sees the open place on the second team'); return; }
+  await f.click('#mp [data-slot="4"]');
+  if (!await waitFor(f, () => net.state === 'lobby', null, 10000 * WAIT_K)) { check(S, false, 'the friend is seated'); return; }
+  await host.selectOption('#lobby select[data-slot="1"][data-f="k"]', 'a');
+  await host.selectOption('#lobby select[data-slot="5"][data-f="k"]', 'a');
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  // each page: through the muster to the deploy screen, where the ghosts are read before Ready
+  const deploy = async p => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000 * WAIT_K) {
+      const g = await E(p, () => {
+        const vis = id => !document.getElementById(id).classList.contains('hidden');
+        if (vis('setup')) { document.getElementById('nextBtn').click(); return null; }
+        if (!vis('deploy')) return null;
+        return { seed: setup.aiSeed, me: setup.side.id, team: setup.side.team, ghosts: regs.filter(r => r.ghost).map(r => [r.army, ARMIES[r.army].team, r.name, Math.round(r.x), Math.round(r.y)]) };
+      });
+      if (g) return g;
+      await sleep(250);
+    }
+    return null;
+  };
+  const dep = await Promise.all([host, f].map(deploy));
+  check(S, dep.every(Boolean), 'host and friend reach the deploy screen');
+  if (!dep.every(Boolean)) return;
+  check(S, dep[0].seed > 0 && dep[0].seed === dep[1].seed, `the host's computer seed reaches the friend's muster (${dep[0].seed} / ${dep[1].seed})`);
+  check(S, dep.every(d => d.ghosts.length > 0 && d.ghosts.every(g => g[1] === d.team && g[0] !== d.me)),
+    `each deploy screen shows its computer ally only, never an enemy army (${dep.map(d => d.ghosts.length).join(' / ')} faint units)`);
+  const both = await Promise.all([host, f].map(p => toBattle(p)));
+  check(S, both.every(Boolean), 'host and friend start the battle');
+  if (!both.every(Boolean)) return;
+  // the specs each page built its battle from, and every unit as it was set up (before snapshots move a friend's units)
+  const built = await Promise.all([host, f].map(p => E(p, () => ({ specs: lastArmies.map(s => packSpec(s)), owners: ARMIES.map(A => A.owner) }))));
+  const hs = JSON.stringify(built[0].specs), fs_ = JSON.stringify(built[1].specs);
+  const ai = built[0].owners.map((o, i) => o === 'ai' ? i : -1).filter(i => i >= 0);
+  check(S, hs === fs_, `host and friend built the same spec for every army (${built[0].specs.map((s, i) => built[0].owners[i] + ' ' + s[0] + ' ' + s[1] + ' ' + (s[4] ? s[4][0] : 'none')).join('; ')})`);
+  check(S, ai.length === 2 && ai.every(i => built[0].specs[i][4] && built[0].specs[i][4][0] !== 'none'), `both computer armies carry a stratagem (armies ${ai.join(', ')})`);
+  const marks = await Promise.all([host, f].map(p => E(p, () => regs.map(r => [r.id, r.army, r.name, !!r.wait, !!r.stakes, r.mmax || 0]))));
+  check(S, JSON.stringify(marks[0]) === JSON.stringify(marks[1]), `the same ${marks[0].length} units on both pages, with the same flank march, stakes and veterans marks (${marks[0].filter(u => u[3]).length} waiting, ${marks[0].filter(u => u[4]).length} behind stakes)`);
+  // the ghosts stood where the ally's units start on the host's page (a flank march's unit starts off the field)
+  const start = await E(host, () => regs.map(r => [r.army, r.name, Math.round(r.x), Math.round(r.y), !!r.wait]));
+  const off = dep.flatMap(d => d.ghosts.filter(g => { const u = start.find(s => s[0] === g[0] && s[1] === g[2]); return !u || (!u[4] && Math.hypot(u[2] - g[3], u[3] - g[4]) > 40); }));
+  check(S, off.length === 0, `every faint unit stood where that unit started on the host's page (${off.length} off by more than 40: ${JSON.stringify(off.slice(0, 3))})`);
+  await noErrors(S, [host, f]);
+  for (const p of [host, f]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
 // issue 20 (D5): a 2 v 2 of four people with objectives off ends by the battle clock; the host's battle time is moved to just
 // before the clock, and every page must show the same clock-ended end screen, winner and battle time as the host
 async function clockGame() {
@@ -1029,6 +1093,7 @@ async function main() {
     if (want('takeback')) await game('takeback', takeback);
     if (want('watch')) await game('watch', () => team('watch', 4));
     if (want('allyping')) await game('allyping', allyPing);
+    if (want('aispec')) await game('aispec', aiSpecs);
     if (want('clock')) await game('clock', clockGame);
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});

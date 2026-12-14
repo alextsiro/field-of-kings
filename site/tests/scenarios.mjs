@@ -156,7 +156,11 @@ var runScenario = function (s) {
     for (const x of sl) if (x.k === 'a') x.lvl = s.lvl || 'major';
     LINEUP = { kind: s.kind, map: s.map, sw: 0, sl };
     const A = buildArmies(LINEUP, -1);
-    specs = A.map((a, i) => withSt(a, defaultSpec(a), i));
+    // D6 (issue 21): the computer's armies ('a') deploy as in the game: a seed drawn as the solo muster draws it, then a
+    // random formation and stratagem for each (aiSpecOr); the people's places keep the Historical line. Drawn only when a
+    // computer army is there, so the battles of people's places alone are as before
+    const aiSeed = A.some(a => a.owner === 'ai') ? aiSeedNew() : 0;
+    specs = A.map((a, i) => withSt(a, aiSpecOr(a, aiSeed), i));
     // stand: every army is a person who gives no orders, drawn up on its zone's inner edge in a line wider than the last
     // dry ground, so the flood drowns its wings while the centres stand until the waters close
     if (s.stand) specs = A.map((a, i) => {

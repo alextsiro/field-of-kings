@@ -1022,6 +1022,22 @@ function validateSpec(side, spec) {
   }
   return out;
 }
+// D6 (issue 21): a computer army of the new modes keeps its Historical pick but deploys in a random formation (not custom)
+// with a random stratagem its units allow. The draws come from a seed the page that runs the battle picks at the muster
+// (the host shares it as g.ai, so friends' deploy screens show the same allied armies); the battle itself is built from
+// the specs in the start data, like everyone else's. Seed 0: the plain default (the menu's preview, tests).
+function aiSpec(A, seed) {
+  let t0 = (seed ^ Math.imul(A.slot + 1, 0x9E3779B1)) | 0;
+  const rnd = () => { let t = t0 = (t0 + 0x6D2B79F5) | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const d = defaultSpec(A), list = unitList(A.faction, d.c);
+  const f = pick(FORMATIONS.filter(x => x.id !== 'custom')).id;
+  const k = pick(Object.keys(STRATAGEMS).filter(k => k !== 'none' && (!STRATAGEMS[k].unit || list.some(u => STRATAGEMS[k].unit(u.type))))), S = STRATAGEMS[k];
+  const u = S.unit ? pick(list.map((x, i) => S.unit(x.type) ? i : -1).filter(i => i >= 0)) : 0;
+  return validateSpec(A, { ...d, f, st: { k, u, s: rnd() < 0.5 ? 'l' : 'r' } });
+}
+const aiSpecOr = (A, seed) => A.owner === 'ai' && seed ? aiSpec(A, seed) : defaultSpec(A);
+const aiSeedNew = () => 1 + Math.floor(Math.random() * 0x7ffffffe);
 function specCost(side, spec) { return ROSTER[specFaction(side, spec)].reduce((s, e) => s + e.cost * (spec.c[e.type] || 0), 0); }
 function specUnits(side, spec) { return ROSTER[specFaction(side, spec)].reduce((s, e) => s + (spec.c[e.type] || 0), 0); }
 function specMen(side, spec) {
@@ -3868,7 +3884,7 @@ function openDeploy() {
   for (const u of layoutArmy(setup.side, validateSpec(setup.side, setup.spec))) mkReg(N ? setup.side.id : POS[setup.side], u.type, u.x, u.y, { name: u.name, hero: u.hero });
   // allied computer armies stand faintly where they will deploy (a friend's place stays secret until the battle)
   if (N) for (const B of setup.armies) if (B.id !== setup.side.id && B.team === setup.side.team && B.owner === 'ai')
-    for (const u of layoutArmy(B, defaultSpec(B))) mkReg(B.id, u.type, u.x, u.y, { name: u.name, hero: u.hero }).ghost = true;
+    for (const u of layoutArmy(B, aiSpecOr(B, setup.aiSeed))) mkReg(B.id, u.type, u.x, u.y, { name: u.name, hero: u.hero }).ghost = true;
   byId = new Map(regs.map(r => [r.id, r]));
   if (N) {   // frame your own zone between the two bars
     let Z = zoneFor(setup.side, setup.spec);
@@ -4534,11 +4550,12 @@ function openSetupN() {
   const me = localSlot(), armies = buildArmies(LINEUP, me), A = armies.find(a => a.slot === me);
   if (!A) return;
   setup.armies = armies; ARMIES = armies;
+  setup.aiSeed = net.state === 'setup' ? Number(net.aiSeed) >>> 0 : aiSeedNew();   // D6: online the host's seed, solo a new one
   openSetup(A, A.faction);
 }
 // ready on the deploy screen: solo starts at once; online the host starts once everyone is ready
 function readyN(spec) {
-  if (net.state !== 'setup') { startBattleN('solo', setup.armies, setup.armies.map(A => A.id === setup.side.id ? spec : defaultSpec(A))); return; }
+  if (net.state !== 'setup') { startBattleN('solo', setup.armies, setup.armies.map(A => A.id === setup.side.id ? spec : aiSpecOr(A, setup.aiSeed))); return; }
   setup.ready = true; setup.spec = spec; renderSetup(); renderDeploy();
   setStatus('Waiting for everyone to finish deploying.');
   if (net.role === 'guest') { net.readyArmy = packSpec(spec); setPresence({ g: guestNG() }); }
@@ -4547,7 +4564,7 @@ function readyN(spec) {
 
 // ---------- online play for the new modes: a lobby of eight places ----------
 // host presence g: { v: 2, code, role: 'host', kind, map, ru, sl: places [k, team, fac, lvl, hc, peer], ph: 'lobby' | 'muster' | 'battle',
-//   open, n: round, sw, re: the round it wants a rematch of, start: { n, a: packed specs } until every friend has started (and again for a
+//   open, n: round, sw, re: the round it wants a rematch of, ai: the computer armies' seed while mustering (D6), start: { n, a: packed specs } until every friend has started (and again for a
 //   friend taking an army back), fr: places free to take back during a battle }
 // guest presence g: { v: 2, code, role: 'guest', slot, fac, ready + army (packed spec) once deployed, o: orders, ab: abilities asked for, started, re,
 //   tb: 1 when it asks to take back the army of place slot }
@@ -4570,7 +4587,7 @@ function specFrom(A, a) {   // a packed spec for army A, or its default when mis
 }
 const hostNG = extra => ({ v: 2, code: net.code, role: 'host', kind: KIND, map: LINEUP.map, ru: packRules(), sl: packSlots(hostNames(LINEUP.sl)), ph: net.ph, ...buildV(),
   open: net.ph === 'lobby' || freeNow().length ? 1 : 0, n: net.round, sw: LINEUP.sw || 0, re: net.wantRe ? net.round : 0, ...((net.startPending || net.rejoin || net.wWait) && net.startData ? { start: net.startData } : {}),
-  ...(freeNow().length ? { fr: freeNow() } : {}), ...extra });
+  ...(freeNow().length ? { fr: freeNow() } : {}), ...(net.ph === 'muster' && net.aiSeed ? { ai: net.aiSeed } : {}), ...extra });
 // D2: places whose friend left mid-battle and whose army the computer now plays; a friend may take one back while the battle runs
 const freeNow = () => net.v2 && net.role === 'host' && net.ph === 'battle' && !over && net.free ? net.free : [];
 const hostNames = sl => { for (const x of sl) x.nm = x.k === 'h' ? pref.nick : x.k === 'p' ? x.nm || '' : ''; return sl; };
@@ -4610,7 +4627,7 @@ function hostLobby() {
 }
 function hostBegin() {
   if (lobbyProblem(LINEUP)) { renderMp(); return; }
-  net.ph = 'muster'; net.state = 'setup';
+  net.ph = 'muster'; net.state = 'setup'; net.aiSeed = aiSeedNew();
   setPresence({ g: hostNG() });
   openSetupN();
 }
@@ -4635,7 +4652,7 @@ function checkLaunchN(peers) {
   const wait = LINEUP.sl.filter(x => x.k === 'p' && !(lobbyGuest(peers, x.peer) || {}).army).length;
   if (wait) { setStatus(`Waiting for ${wait} ${wait === 1 ? 'friend' : 'friends'} to finish deploying.`); return; }
   const me = localSlot(), armies = buildArmies(LINEUP, me);
-  launchN(armies, armies.map(A => A.slot === me ? setup.spec : LINEUP.sl[A.slot].k === 'p' ? specFrom(A, (lobbyGuest(peers, LINEUP.sl[A.slot].peer) || {}).army) : defaultSpec(A)));
+  launchN(armies, armies.map(A => A.slot === me ? setup.spec : LINEUP.sl[A.slot].k === 'p' ? specFrom(A, (lobbyGuest(peers, LINEUP.sl[A.slot].peer) || {}).army) : aiSpecOr(A, setup.aiSeed)));
 }
 // host: start a battle (the first or a rematch); the start stays in presence until every friend has started it
 function launchN(armies, specs) {
@@ -4788,7 +4805,7 @@ function onPeersN(peers) {
     KIND = KINDS[hg.kind] && hg.kind !== 'classic' ? hg.kind : 'team'; rules = cleanRules(hg.ru);
     LINEUP = { kind: KIND, map: MAPS[hg.map] ? hg.map : 'plain', sl, sw: Number(hg.sw) | 0 }; net.slot = mine;
     pref.objN = rules.obj; pref.clock = rules.clock; pref.xn = rules.x; pref.fl = rules.fl;
-    if (hg.ph === 'muster' || hg.ph === 'battle') { net.state = 'setup'; openSetupN(); return; }
+    if (hg.ph === 'muster' || hg.ph === 'battle') { net.state = 'setup'; net.aiSeed = hg.ai; openSetupN(); return; }
     const key = JSON.stringify([hg.sl, hg.map, hg.ru, hg.kind]);
     if (key !== net.lobbyKey) { net.lobbyKey = key; previewN(); applyKindUI(); renderMp(); }
     return;
