@@ -446,3 +446,19 @@ What changed in `tests/lib/relay.mjs`: each run claims its relay ports in `<tmp>
 Before these changes, side by side (strict restarts but no claims yet): two runs started at the same moment both reported their relay up on 8893 (the second wrangler could not bind, and the page the first one served is the same checkout's), and one run then failed its strict restart with "port 8893 is claimed by another test run". One earlier pair under load average 8 also had a T2.6 restart (4.4 s) whose pages were not back within 10 s; not seen again in the 8 runs after the inspector-port change.
 
 Not run: `online.mjs` and `trouble.mjs` (no Playwright browsers in this session; their change is only the `--port=` option and the pretend-full relay asking for `relay.port + 1`), and the coverage report (it needs the browser suites). Coverage cannot change: no measured file (game script, `worker.js`, `room-shim.js`, `build.mjs`) was touched.
+
+## Computer allies answer pings (D7, issue 22), 14 Dec 2026, branch issue-22-ally-pings
+
+Cloud session (Linux, 4 cores shared with other builders), window-less Chromium (headless shell 1243), local relay under `wrangler dev`, good line.
+
+| Run | Result |
+|---|---|
+| `node tests/build-check.mjs` | all checks pass |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:unit` | 44 checks pass |
+| `node tests/scenarios.mjs` | all 18 pass; the 15 earlier results unchanged (`--update` only added the three new ones). `ping-2v2-attack-fog`: 2 units answer, 0 targets unseen by their team, both nearer the point or fighting there after 12 s, back to the plan after 32 s. `ping-2v2-help`: 1 cavalry unit. `ping-2v2-hold`: 9 units within 400 hold, largest move while not fighting 11 |
+| `node tests/online.mjs allyping` | all 10 checks pass. Solo 2 v 2: "Attack here" sends 2 units of the computer ally, toast "Macedonian 2: on our way", 1066/1000 -> 970/689 from the point after 4 s. Online: a friend's "Attack here" sends 2 units of the host's computer ally of the friend's team (army 3), the friend's page shows the toast, both at their targets by the point after 4 s; the host's own ally does not answer; the host's "Hold" holds 8 units and the friend's page draws them holding |
+
+After merging main with issue 55 (field-edge clamp, 14 Dec 2026): build-check, unit-build (53), unit (44), T1.1 6 of 6 identical, scenarios all 19 pass with no stored result changed (the three ping battles give the same results as before the merge).
+
+Review round 1: the host now answers a friend's message only when the army's place is 'p' with that peer (as for orders), not by the page's own `g.slot`. `online.mjs allyping` adds forged messages (the friend naming the host's army and the 2 computer armies; a watcher dressed as the friend naming the friend's army): 0 units answered; with the old `B.slot === g.slot` test the same check failed (1 answered). Also the friend's page draws exactly the host's 8 holding units. All 11 checks pass; build-check, unit (44), T1.1 6 of 6 identical.

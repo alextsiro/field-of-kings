@@ -1901,6 +1901,7 @@ function rest(r, dt) { r.fatigue = Math.max(0, r.fatigue - dt * 0.03); }
 
 // ---------- computer opponent ----------
 function aiThink(r) {
+  if (r.ping && pingThink(r)) return;   // D7: answering a team-mate's ping (Classic never has one)
   if (r.flee || r.engaged.length) return;
   const A = ARMIES[r.army], [fx, fy] = A.fwd, [rx, ry] = A.rgt, face = A.facing;   // forward (toward the enemy) and right
   if (obj && r.id === A.guard) { guardCamp(r, A); return; }
@@ -2001,6 +2002,38 @@ function aiThink(r) {
   if (obj) { const p = pointToTake(r); if (p) { r.target = null; r.tx = p.x; r.ty = p.y; r.tfacing = face; return; } }
   r.target =nearestEnemy(r, 5000, o => !o.flee && Math.abs((o.x - r.x) * rx + (o.y - r.y) * ry) < 450) || nearestEnemy(r, 5000, o => !o.flee);
   if (!r.target) scout(r);
+}
+
+// D7: computer allies answer "Attack here", "Help me" and "Hold" for 30 s of battle time, on the page that runs the
+// battle (solo or the host). r.ping = {m, x, y, until}; aiThink hands such a unit to pingThink, then the normal plan resumes.
+const PING_S = 30;
+function allyPing(army, m, x, y) {
+  const S = ARMIES[army];
+  if (KIND === 'classic' || mode === 'guest' || !S || !(m >= 0 && m <= 2)) return [];
+  const al = new Set(ARMIES.filter(A => A.team === S.team && A.id !== army && A.owner === 'ai').map(A => A.id));
+  if (!al.size) return [];
+  x = clamp(Number(x) || 0, 60, WORLD.w - 60); y = clamp(Number(y) || 0, 60, WORLD.h - 60);
+  const ok = r => al.has(r.army) && r.alive && !r.flee && !r.wait && !r.hero && !(obj && r.id === ARMIES[r.army].guard);
+  const d = r => Math.hypot(r.x - x, r.y - y);
+  const got = m === 2 ? regs.filter(r => ok(r) && d(r) < 400)   // hold: every unit of the allies within 400
+    : regs.filter(r => ok(r) && !r.engaged.length && (m === 0 || r.t.cav || r.role === 'reserve')).sort((a, b) => d(a) - d(b)).slice(0, m === 0 ? 2 : 1);
+  for (const r of got) {
+    r.ping = { m, x, y, until: time + PING_S };
+    r.target = null; r.chargeOrder = false; r.hold = m === 2; r.aiT = 0;
+    if (m === 2) { r.tx = r.x; r.ty = r.y; }
+  }
+  return [...new Set(got.map(r => r.army))];
+}
+function pingThink(r) {
+  const p = r.ping;
+  if (time >= p.until || r.flee) { if (p.m === 2) r.hold = false; r.ping = null; return false; }
+  if (r.engaged.length) return true;
+  if (p.m === 2) { r.target = r.t.range && canShoot(r) ? nearestEnemy(r, rangeOf(r), o => !o.flee) : null; return true; }
+  // go to the point (or the middle of the sender's army) and fight what you find there, if your team can see it
+  const e = nearestEnemy(r, 5000, o => !o.flee && Math.hypot(o.x - p.x, o.y - p.y) < 300);
+  if (e) r.target = e;
+  else { r.target = null; r.tx = p.x; r.ty = p.y; r.tfacing = null; }
+  return true;
 }
 
 // ---------- update ----------
@@ -2857,7 +2890,7 @@ function updateHud() {
   document.getElementById('macBar').style.background = N ? teamPal(0).bar : PAL.mac.bar; document.getElementById('perBar').style.background = N ? teamPal(1).bar : PAL.per.bar;
   document.querySelectorAll('#hud .army').forEach(e => e.classList.toggle('invisible', KIND === 'ffa'));
   renderFfaList();
-  document.getElementById('chat').classList.toggle('hidden', !(started && !over && (mode === 'host' || mode === 'guest') && !net.watch));
+  document.getElementById('chat').classList.toggle('hidden', !(!over && pingsOn()));
   document.getElementById('macBar').style.width = (100 * mn / m0) + '%';
   document.getElementById('perBar').style.width = (100 * pn / p0) + '%';
   document.getElementById('macN').textContent = mn;
@@ -2941,7 +2974,7 @@ cvs.addEventListener('mousedown', e => {
     return;
   }
   if (deploying && e.button === 2) return;
-  if (e.button === 0 && e.altKey && started && (mode === 'host' || mode === 'guest')) {   // a ping for your team
+  if (e.button === 0 && e.altKey && pingsOn()) {   // a ping for your team
     const [wx, wy] = toWorld(e.clientX, e.clientY);
     net.lastPing = { x: wx, y: wy, t: performance.now() }; sendPing(wx, wy, -1); return;
   }
@@ -4738,19 +4771,29 @@ document.getElementById('chat').addEventListener('click', e => {
   sendPing(x, y, m);
 });
 // pg: [seq, x, y, message (-1 a ping only), 0, army, round]; pings and messages go to your team, "Well fought" to everyone
+// online, or (D7) in a solo battle of the new modes with computer allies on your team
+function pingsOn() {
+  return started && !net.watch && (mode === 'host' || mode === 'guest' ||
+    (mode === 'solo' && KIND !== 'classic' && !tut && ARMIES.some(A => A.team === myTeam() && A.id !== myArmy && A.owner === 'ai')));
+}
 function sendPing(x, y, m) {
-  if (!started || !(mode === 'host' || mode === 'guest') || net.watch) return;
+  if (!pingsOn()) return;
   net.pingSeq = (net.pingSeq || 0) + 1;
   const pg = [net.pingSeq, Math.round(x), Math.round(y), m, 0, myArmy, net.round];
-  setPresence({ pg });
-  showPing(pg, true);
+  if (mode !== 'solo') setPresence({ pg });
+  showPing(pg, true, mode === 'guest' ? null : allyPing(myArmy, m, pg[1], pg[2]));
 }
-function showPing(pg, own) {
+// ans: the computer allies that answered (from allyPing on the page that runs the battle); a friend's page names the
+// allies of the sender that still stand, since the host's allies answer every such message
+function showPing(pg, own, ans) {
   const A = ARMIES[Number(pg[5]) | 0], m = clamp(Number(pg[3]) | 0, -1, 3);
   if (!A || ((A.team !== myTeam() || net.watch) && m !== 3)) return;   // a watcher sees only "Well fought"
   const x = clamp(Number(pg[1]) || 0, 0, WORLD.w), y = clamp(Number(pg[2]) || 0, 0, WORLD.h);
   if (m <= 1) pings.push({ x, y, t: 0, col: A.pal.bar, text: m >= 0 ? QUICK[m] : '' });
   if (m >= 0) toast(`${armyWho(A)}${own ? ' (you)' : ''}: ${QUICK[m]}`, A.pal.plate);
+  if (m < 0 || m > 2 || KIND === 'classic') return;
+  const ids = ans || ARMIES.filter(B => B.team === A.team && B.id !== A.id && B.owner === 'ai' && regs.some(r => r.army === B.id && r.alive && !r.flee)).map(B => B.id);
+  for (const id of ids) toast(`${armyWho(ARMIES[id])}: on our way`, ARMIES[id].pal.plate);
 }
 function readPings(peers) {
   if (!started || !(mode === 'host' || mode === 'guest')) return;
@@ -4760,7 +4803,10 @@ function readPings(peers) {
     const sq = Number(pg[0]) | 0;
     if (sq <= (net.pingSeen.get(p.peer) || 0)) continue;
     net.pingSeen.set(p.peer, sq);
-    showPing(pg, false);
+    // D7: the host's computer allies answer a friend's message (only about the army of the place this peer holds)
+    const B = ARMIES[Number(pg[5]) | 0], x = B && LINEUP && LINEUP.sl[B.slot];
+    const ans = mode === 'host' && g.role === 'guest' && B && B.owner === 'peer' && x && x.k === 'p' && x.peer === p.peer ? allyPing(B.id, Number(pg[3]) | 0, pg[1], pg[2]) : null;
+    showPing(pg, false, mode === 'host' ? ans || [] : null);
   }
 }
 function toast(text, col) {
