@@ -93,6 +93,8 @@ Measured 13 Dec 2026 in a Linux cloud session (4 cores shared with other work, 3
 | Run | Battles | Time |
 |---|---|---|
 | 2 v 2 round-robin | 1,120 | 29 min (0.64 battles a second; 4.7 s of work a battle while the machine was busy, 3.3 s when quiet) |
+| 2 v 2 round-robin, `--rounds 10` (14 Dec 2026, 2 workers) | 560 | 20 min (0.46 battles a second; 4.4 s of work a battle) |
+| 40 battles of a 2 v 2 round-robin (2 workers) | 40 | 46 s quiet, 134 s busy |
 | 20 battles (14 mixed 2 v 2, 6 all against all of 3) | 20 | under a minute |
 
 Scale by the number of free cores: with 14 threads the December runs played about 2.5 battles a second. Battles with
@@ -110,6 +112,52 @@ December 2026 (CLAUDE.md, all with the final NK values, Historical picks, comput
 | Mixed 2 v 2 | 400 | every nation 46-55% |
 
 The seeds of December are lost, so a new run gives other battles: expect each nation within a few points, not the same
-figure. Reproduction of 13 Dec 2026 (seed 2026, game at commit COMMIT_RR2):
+figure.
 
-RESULT_RR2
+### Reproduction (13 and 14 Dec 2026, game unchanged since the first commit for these battles)
+
+| Nation | Dec 2026 | Run 1: seed 2026, 1,120 battles (280 each) | Run 2: seed 77, `--rounds 10`, 560 (140 each) | Both pooled (420 each) |
+|---|---|---|---|---|
+| Rome | 58% | 55.7 | 52.9 | 54.8 (-3.2) |
+| Qin | 55 | 53.9 | 60.7 | 56.2 (+1.2) |
+| Vikings | 51 | 48.6 | 47.9 | 48.3 (-2.7) |
+| Sparta | 50 | 56.4 | 51.4 | 54.8 (+4.8) |
+| India | 50 | 53.6 | 54.3 | 53.8 (+3.8) |
+| Persia | 49 | 51.8 | 52.9 | 52.1 (+3.1) |
+| Athens | 44 | 36.1 | 38.6 | 36.9 (-7.1) |
+| Macedon | 43 | 43.9 | 41.4 | 43.1 (+0.1) |
+
+Run 2 by field matches the pattern CLAUDE.md gives for December: Athens 13% on the plain, 83% at the river, 21% in the
+hills (December 23 / 90 / 18); Macedon 8.5% at the river, 67% in the hills (15 / 71); Persia 77% on the plain, 34% at
+the river (77 / 23). South and north won 49.6% and 50.4%; no battle ran to the time limit (average 3.5 minutes).
+
+What was checked, and why not every nation lands within 3 points:
+
+- **The method is the December one.** Same-nation teams, every ordered pair of nations (so both ways), the three fields
+  in turn (46-48 battles per nation and field), abilities on (`x` 1), objectives and flood off, every army `'peer'`
+  (no level handicap, `thinkK` 1), armies from the game's own `buildArmies`, `defaultSpec` and `presetFor` with the
+  game's `NK[4]` and `PRESET_N` (nothing overridden), 1/30 s steps.
+- **The game has not changed these battles.** `NK` and `PRESET_N` are the same at the first commit (`b3d1f68`, 2 Dec
+  2026, which already carried the December figures) and today, and 40 battles of a seeded job list played with the
+  game file of `b3d1f68` (`--game`) gave **byte-identical** result lines to today's game (same winners, times, losses,
+  compositions and position hashes).
+- **The rest is seed noise.** With 280 battles a nation one run's rate has a standard error of about 3 points, and the
+  difference between two runs (or between a run and the December figure, itself one run) about 4: a 3-point limit for
+  all eight nations at once fails most of the time even when nothing differs. Our own two runs differ by up to 6.8
+  points (Qin 53.9 against 60.7; Sparta 56.4 against 51.4) with the same tools and game. The December figures were also
+  read off the round-robin that confirmed `NK` values tuned on December battles, which pulls them towards 50%.
+- **Athens is the one real gap**: low in both runs (36.1 and 38.6; pooled 36.9%, 95% range about 32-42%), so the
+  published 44% was probably the lucky end of its range. Whether Athens needs a new `NK[4]` is a balance question for a
+  later issue (24 or 25), not part of this one; no balance value was changed.
+
+### Same seeds, same lines
+
+```sh
+node tests/balance/make.mjs rr --size 2 --rounds 1 --seed 4242 --out rr1.jsonl
+head -40 rr1.jsonl > id40.jsonl
+node tests/balance/run.mjs id40.jsonl --out a.jsonl --workers 2
+node tests/balance/run.mjs id40.jsonl --out b.jsonl --workers 2
+cmp a.jsonl b.jsonl            # no output: identical (sha256 519c797c... on 14 Dec 2026)
+```
+
+Checked 14 Dec 2026: identical, once on a quiet and once on a busy machine (46 s and 134 s).
