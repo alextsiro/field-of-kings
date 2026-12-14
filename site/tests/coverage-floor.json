@@ -1,0 +1,13 @@
+{
+ "note": "Coverage floor (issue 9): npm run coverage fails when a figure is more than one point below these. Raise with npm run coverage -- --quick --raise-floor when coverage rises; never lower by hand.",
+ "date": "2026-12-14",
+ "commit": "50061bb",
+ "form": "quick",
+ "parts": {
+  "game": 89.5,
+  "relay": 100,
+  "shim": 100,
+  "build": 97.4
+ },
+ "overall": 90.4
+}

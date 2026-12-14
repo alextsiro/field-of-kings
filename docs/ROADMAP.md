@@ -22,7 +22,7 @@ M2 ready for real players (owner) ───────────────�
 
 ## M1 Test foundation and 70% coverage
 
-Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 78-79% overall; game script 80%, relay 0%, stand-in 96%, build 97%.
+Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 78-79% overall; game script 80%, relay 0%, stand-in 96%, build 97%. After #9 (14 Dec 2026): 90.4% overall; game 89.5%, relay 100%, stand-in 100%, build 97.4%, enforced by the gate in `npm run coverage`.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Goal: automatic checks on every change, and line coverage of at least 70% overal
 | 6 | Browser tests for the menu, muster, deploy, orders and end screen (done 14 Dec 2026, Chromium) | M | 2, 3 |
 | 7 | Unit tests for the relay and the stand-in (done 13 Dec 2026: relay and stand-in 100% line coverage) | M | 3 |
 | 8 | Tests for the site build (done 13 Dec 2026) | S | 3 |
-| 9 | Reach 70% coverage and enforce it on every pull request | M | 3 to 8 |
+| 9 | Reach 70% coverage and enforce it on every pull request (done 14 Dec 2026: overall 90.4%, game 89.5%, relay 100%, stand-in 100%, build 97.4%; `npm run coverage` fails under 70% or one point below `site/tests/coverage-floor.json`; the workflow is ready but Actions is off) | M | 3 to 8 |
 | 10 | Bring the plans up to date with what is built (done 13 Dec 2026) | S | |
 
 Start with 1, 3 and 10 (no dependencies). Then 2, 4, 5, 7, 8 can run side by side. 9 closes the milestone.

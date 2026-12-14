@@ -72,14 +72,26 @@ Rules for every pull request:
 3. **No gaming.** Do not exclude files or lines to reach the number, and do not write tests that run code without checking its result. Excluding something needs a written reason in the pull request.
 4. Coverage is a floor, not the goal. The standing checks and the acceptance criteria still decide whether the work is right.
 
-Status: the 70% gate is built by issue 9 of the milestone **M1 Test foundation and 70% coverage**. The report exists (issue 3):
+**The gate** (issue 9, 14 Dec 2026): `npm run coverage` (both forms, and `-- --report`) ends with exit code 1 when overall or any of the four parts is under 70%, or when a figure is more than one point below the floor stored in `site/tests/coverage-floor.json`; it prints "Coverage gate passed" or "Coverage gate FAILED" with each reason. GitHub Actions is switched off for this repository (billing), so **run `npm run coverage -- --quick` in `site/` in the session before opening a pull request that touches the game file or `site/`**, and put its table in the pull request. The `coverage` job of the workflow `.github/workflows/browser.yml` (disabled with it while Actions is off) runs the same command on such pull requests and writes the table and the verdict to the run summary (`$GITHUB_STEP_SUMMARY`), but it only runs if Actions is switched on again. When coverage rises, raise the floor with `npm run coverage -- --quick --raise-floor` (it never lowers a figure, and writes only when the gate passes) and commit the file; never lower it by hand. No file or line is excluded from the count.
+
+Current figures (the floor), 14 Dec 2026, commit 50061bb (main, after issue 6), quick form, Linux cloud session (4 shared cores, Playwright's Chromium), 6 minutes:
+
+| Part | Lines with code | Covered | Percent |
+|---|---|---|---|
+| Game (`gaugamela-poc/index.html` script) | 4,112 | 3,679 | 89.5% |
+| Relay (`site/worker.js`) | 136 | 136 | 100.0% |
+| Stand-in (`site/room-shim.js`) | 168 | 168 | 100.0% |
+| Build (`site/build.mjs`) | 117 | 114 | 97.4% |
+| **Overall** | 4,533 | 4,097 | **90.4%** |
+
+The report (issue 3):
 
 - **Command**: `npm run coverage -- --quick` in `site/` (about 4 minutes: build-check, unit-build, the unit tests, the relay and stand-in unit tests, T1.1 and T1.4/T1.5, T2.1, T2.4, T2.6 to T2.9, the e2e groups solo, input, storage, touch, refresh, menu, muster, orders, endscreen and lesson in Chromium, the online duel). `npm run coverage` is the full form (all of T1 and T2, every e2e group, every online game; T2 alone takes about 25 minutes). `npm run coverage -- --report` prints the report again without running tests.
 - **Output**: a table on the console (part, lines, covered, percent, overall, and the ten largest gaps in the game script), `site/coverage/summary.json`, `site/coverage/lcov.info` (open with any lcov viewer) and each suite's log in `site/coverage/logs/`. `site/coverage/` is not committed.
 - **How**: Node tests run under `NODE_V8_COVERAGE`; `tests/lib/load.mjs` and `tests/lib/players.mjs` give the game's script and the stand-in a source name (`//# sourceURL=`, added by the loader, never in the game file) so V8 reports them by name. Browser tests run with `COVERAGE=1`: every Chromium page records Playwright's `page.coverage` (`coverPage` in `tests/e2e/lib.mjs`; Firefox and WebKit have no such report). All reports are joined: a line is covered when any test reached it. A line counts when it has code: blank lines, comment-only lines and lines of only closing brackets do not. A suite whose checks fail still counts for coverage, and the runner lists it.
 - **The relay** (`site/worker.js`) runs inside `wrangler dev`'s own runtime, which neither kind of coverage sees; it counts what `tests/unit-relay.mjs` reaches by importing the file in Node (issue 7, 13 Dec 2026: `cloudflare:workers` resolved to a stand-in by a module hook, the Durable Object's context, `WebSocketPair` and `Response` faked). Plain Node was chosen over `@cloudflare/vitest-pool-workers`: no new dependency, its V8 coverage joins this report (the pool's goes through istanbul), and a fake clock passes the 10 s and 15 s drop-out waits at once. The real runtime stays covered by `npm run test:relay`.
 
-Baseline, 13 Dec 2026, commit 0b99101 (main) plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
+Earlier baseline, 13 Dec 2026, commit 0b99101 (main) plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
 
 | Part | Lines with code | Covered | Percent (run 1 / run 2) |
 |---|---|---|---|

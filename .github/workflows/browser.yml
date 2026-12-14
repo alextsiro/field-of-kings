@@ -102,3 +102,41 @@ jobs:
           name: online-${{ matrix.browser }}-out
           path: site/tests/out/
           if-no-files-found: ignore
+
+  # Coverage gate (issue #9): coverage.mjs fails (exit code 1) when overall or any part (game, relay, stand-in, build) is
+  # under 70%, or a figure is more than one point below site/tests/coverage-floor.json, and writes the table to the run
+  # summary. In this workflow, so it stays off while the owner keeps Actions off (Dec 2026); run it in the session instead.
+  coverage:
+    name: Coverage (quick form, 70% gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci
+
+      - name: Install Playwright's Chromium and its system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: npm run coverage -- --quick (fails under the gate)
+        run: npm run coverage -- --quick
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: site/coverage/
+          if-no-files-found: ignore
