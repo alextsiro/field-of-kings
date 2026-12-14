@@ -709,6 +709,18 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       const d1 = await page.evaluate(id => { const r = byId.get(id); return { x: r.x, y: r.y, f: setup.spec.f }; }, d0.id);
       res.deployDrag = Math.round(Math.hypot(d1.x - d0.x, d1.y - d0.y));
       R.check(res.deployDrag > 10 && d1.f === 'custom', `deploy: a unit dragged ${res.deployDrag} by finger, positions now custom`);
+      // a second finger while a unit is being placed: the unit stays where the first finger left it, the view zooms
+      const p0 = await page.evaluate(id => { const r = byId.get(id); const [sx, sy] = toScreen(r.x, r.y); return { sx, sy, z: cam.z }; }, d0.id);
+      await touch('touchStart', [[p0.sx, p0.sy]]);
+      await touch('touchMove', [[p0.sx + 10, p0.sy]]);
+      await touch('touchStart', [[p0.sx + 10, p0.sy], [p0.sx + 110, p0.sy]]);
+      await touch('touchMove', [[p0.sx - 40, p0.sy], [p0.sx + 160, p0.sy]]);
+      const placed = await page.evaluate(id => { const r = byId.get(id); return { x: r.x, y: r.y, drag: !!deployDrag, z: cam.z }; }, d0.id);
+      await touch('touchEnd', []);
+      await page.waitForTimeout(50);
+      const after = await page.evaluate(id => { const r = byId.get(id); return { x: r.x, y: r.y, drag: !!deployDrag }; }, d0.id);
+      R.check(!placed.drag && !after.drag && placed.z > p0.z && after.x === placed.x && after.y === placed.y,
+        `deploy: a second finger ends the unit's drag (it stays put) and the fingers zoom ${p0.z.toFixed(2)} to ${placed.z.toFixed(2)}`);
       await tapEl('#readyBtn');
       await page.waitForFunction(() => started && !deploying && countdown <= 0, null, { timeout: 15000 });
       // the battle stands still while the checks run (solo has no pause button yet: that is Space)

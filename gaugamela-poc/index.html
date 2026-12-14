@@ -3085,6 +3085,7 @@ cvs.addEventListener('pointerdown', e => {
     tch.multi = false; tch.btn = tch.order && !deploying ? 2 : 0; mouse.x = e.clientX; mouse.y = e.clientY;   // a tap has no move
     ptrDown(tEv(e, tch.btn));
   } else if (tch.pts.size === 2) {   // a second finger: no selection or order from this touch, the view follows the fingers
+    if (deployDrag) ptrUp(tEv(e, 0));   // a unit being placed stays where the first finger left it
     tch.multi = true; mouse.down = null; mouse.rdown = null; mouse.dragging = mouse.rdragging = false;
     twoStart();
   }
