@@ -264,6 +264,25 @@
   /* pause in online battles of the new modes: under Concede; the quick messages move down below it */
   #pauseBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(84px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
   body.pz #chat{top:calc(120px + env(safe-area-inset-top,0px))!important}
+  /* touch (issue 26): the field takes no browser gestures; buttons at least 44 px; touch-only buttons in the order bar */
+  #c,#mini{touch-action:none}
+  #orders .tonly,#help .tonly{display:none}
+  body.touch #orders .tonly{display:flex}
+  body.touch #help .tonly{display:inline}
+  body.touch button{min-height:44px;min-width:44px}
+  body.touch #concedeBtn,body.touch #pauseBtn,body.touch #helpBtn,body.touch #sndBtn,body.touch #chat button{font-size:14px;padding:6px 12px}
+  body.touch #pauseBtn{top:calc(106px + env(safe-area-inset-top,0px))}
+  body.touch #chat{top:calc(108px + env(safe-area-inset-top,0px))!important}
+  body.touch.pz #chat{top:calc(160px + env(safe-area-inset-top,0px))!important}
+  body.touch #orders button{min-width:52px;min-height:44px}
+  body.touch #orders{left:calc(16px + env(safe-area-inset-left,0px));transform:none}
+  body.touch.battle #panel{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+  body.touch.mm #sndBtn,body.touch.mm #helpBtn{bottom:calc(var(--mmh,0px) + 26px + env(safe-area-inset-bottom,0px))}
+  body.touch #help{display:none;background:#1b1712f2;border:1px solid #6b5634;border-radius:4px;padding:8px 12px;opacity:1;z-index:6}
+  body.touch #help.show{display:block}
+  body.touch #helpBtn{display:block}
+  body.touch.battle #helpBtn{right:calc(128px + env(safe-area-inset-right,0px))}
+  body.touch.mm #help{bottom:calc(var(--mmh,0px) + 82px + env(safe-area-inset-bottom,0px))}
   #chat{top:calc(90px + env(safe-area-inset-top,0px))!important}
   .float{position:fixed;left:50%;transform:translateX(-50%);background:#221c14f2;border:1px solid #9c7f48;border-radius:6px;box-shadow:0 8px 30px #000a;padding:14px 20px;text-align:center;z-index:7;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box}
   .float p{margin:0 0 10px;font-size:15px}
@@ -312,6 +331,8 @@
   <button data-order="hold" aria-pressed="false" title="Stand firm: no chasing, and 20% less damage from the front."><span>Hold ground</span><kbd>G</kbd></button>
   <button data-order="form" title="Change formation: Loose for infantry and archers, Wedge for cavalry."><span id="formLbl">Formation</span><kbd>F</kbd></button>
   <button data-order="ability" id="abBtn" class="hidden" title="Your commander's ability."><span id="abLbl">Ability</span><kbd>Q</kbd></button>
+  <button data-order="halt" class="tonly" title="Stop where you stand."><span>Halt</span><kbd>H</kbd></button>
+  <button data-order="order" id="orderBtn" class="tonly" aria-pressed="false" title="While on, a tap moves or attacks and a drag forms a line."><span>Order</span><kbd>tap</kbd></button>
 </div>
 <div id="help">
   Left-click / drag: select &nbsp;·&nbsp; Right-click: move or attack<br>
@@ -322,6 +343,7 @@
   <kbd>C</kbd> charge &nbsp;·&nbsp; <kbd>R</kbd> run &nbsp;·&nbsp; <kbd>G</kbd> hold ground &nbsp;·&nbsp; <kbd>F</kbd> formation<br>
   <kbd>W A S D</kbd> / arrows / middle-drag: pan &nbsp;·&nbsp; wheel: zoom<br>
   <kbd>Q</kbd> commander's ability (with extras) &nbsp;·&nbsp; <kbd>Alt</kbd>+click: ping for your team (online)
+  <span class="tonly"><br>Touch: tap or drag to select &nbsp;·&nbsp; two fingers: pan and pinch to zoom &nbsp;·&nbsp; Order on: tap to move or attack, drag to form a line</span>
 </div>
 
 <div class="overlay" id="intro">
@@ -2959,6 +2981,7 @@ function updateHud() {
   if (own.length) {
     bar.querySelector('[data-order="run"]').setAttribute('aria-pressed', String(own.every(r => r.run)));
     bar.querySelector('[data-order="hold"]').setAttribute('aria-pressed', String(own.every(r => r.hold)));
+    bar.querySelector('[data-order="order"]').setAttribute('aria-pressed', String(tch.order));
     const able = own.filter(canForm), fb = bar.querySelector('[data-order="form"]');
     fb.disabled = !able.length;
     const toAlt = able.some(r => (r.form || 'tight') === 'tight');
@@ -2990,7 +3013,7 @@ const mouse = { x: 0, y: 0, down: null, rdown: null, pan: null, dragging: false,
 const keys = {};
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 let deploying = false, deployDrag = null;
-cvs.addEventListener('mousedown', e => {
+function ptrDown(e) {
   if (deploying && e.button === 0) {
     if (setup.ready) return;
     const [wx, wy] = toWorld(e.clientX, e.clientY);
@@ -3006,8 +3029,9 @@ cvs.addEventListener('mousedown', e => {
   if (e.button === 0) { mouse.down = { x: e.clientX, y: e.clientY }; mouse.dragging = false; }
   else if (e.button === 2) { mouse.rdown = { x: e.clientX, y: e.clientY }; mouse.rdragging = false; }
   else if (e.button === 1) { mouse.pan = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; e.preventDefault(); }
-});
-addEventListener('mousemove', e => {
+}
+cvs.addEventListener('mousedown', ptrDown);
+function ptrMove(e) {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (deployDrag) {
     const [wx, wy] = toWorld(e.clientX, e.clientY), r = deployDrag.r;
@@ -3018,8 +3042,9 @@ addEventListener('mousemove', e => {
   if (mouse.down && Math.hypot(mouse.x - mouse.down.x, mouse.y - mouse.down.y) > 6) mouse.dragging = true;
   if (mouse.rdown && Math.hypot(mouse.x - mouse.rdown.x, mouse.y - mouse.rdown.y) > 18) mouse.rdragging = true;
   if (mouse.pan) { cam.x = mouse.pan.cx - (e.clientX - mouse.pan.x) / cam.z; cam.y = mouse.pan.cy - (e.clientY - mouse.pan.y) / cam.z; clampCam(); }
-});
-addEventListener('mouseup', e => {
+}
+addEventListener('mousemove', ptrMove);
+function ptrUp(e) {
   if (deployDrag) { if (deployDrag.moved) setup.spec = validateSpec(setup.side, { faction: setup.faction, f: 'custom', c: setup.spec.c, st: setup.spec.st, pos: deployPositions() }); deployDrag = null; renderDeploy(); return; }
   if (e.button === 0 && mouse.down) {
     if (!e.shiftKey) selected.clear();
@@ -3037,7 +3062,55 @@ addEventListener('mouseup', e => {
     orders(e);
     mouse.rdown = null; mouse.rdragging = false;
   } else if (e.button === 1) mouse.pan = null;
+}
+addEventListener('mouseup', ptrUp);
+// ---------- touch (issue 26): one finger taps to select and drags the selection box (or moves a unit while deploying);
+// with "Order" on (#orderBtn) a tap moves or attacks and a drag forms a line, as the mouse's right button does; two
+// fingers pan and pinch to zoom. Touch goes through the mouse's own functions; the browser's mouse events for a touch
+// are stopped (preventDefault on pointerdown), so nothing happens twice. ----------
+const tch = { pts: new Map(), order: false, multi: false, two: null, btn: 0, t: 0 };
+function touchOn() { if (!document.body.classList.contains('touch')) document.body.classList.add('touch'); }
+try { if (matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) touchOn(); } catch (e) { /* no media queries: wait for a touch */ }
+const tEv = (e, button) => ({ button, clientX: e.clientX, clientY: e.clientY, altKey: false, shiftKey: false, preventDefault() {} });
+function twoStart() {
+  const [a, b] = [...tch.pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  const [vx, vy] = toView(mx, my);
+  tch.two = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: cam.z, vx, vy };
+}
+cvs.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  e.preventDefault(); touchOn(); tch.t = performance.now();
+  tch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (tch.pts.size === 1) {
+    tch.multi = false; tch.btn = tch.order && !deploying ? 2 : 0; mouse.x = e.clientX; mouse.y = e.clientY;   // a tap has no move
+    ptrDown(tEv(e, tch.btn));
+  } else if (tch.pts.size === 2) {   // a second finger: no selection or order from this touch, the view follows the fingers
+    tch.multi = true; mouse.down = null; mouse.rdown = null; mouse.dragging = mouse.rdragging = false;
+    twoStart();
+  }
+}, { passive: false });
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'touch') return;
+  if (miniDrag) { miniLook(e); return; }
+  const p = tch.pts.get(e.pointerId); if (!p) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (!tch.multi) { ptrMove(tEv(e, tch.btn)); return; }
+  if (tch.pts.size < 2 || !tch.two) return;
+  const [a, b] = [...tch.pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  cam.z = tch.two.z * Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) / tch.two.d; clampCam();
+  cam.x = tch.two.vx - (mx - W / 2) / cam.z; cam.y = tch.two.vy - (my - H / 2) / cam.z; clampCam();
 });
+function touchEnd(e) {
+  if (e.pointerType !== 'touch') return;
+  if (miniDrag) { miniDrag = false; return; }
+  if (!tch.pts.has(e.pointerId)) return;
+  tch.pts.delete(e.pointerId);
+  if (!tch.multi) { if (e.type === 'pointercancel') { mouse.down = mouse.rdown = null; mouse.dragging = mouse.rdragging = false; } ptrUp(tEv(e, tch.btn)); }
+  else if (tch.pts.size === 2) twoStart(); else tch.two = null;
+  if (!tch.pts.size) tch.multi = false;
+}
+addEventListener('pointerup', touchEnd);
+addEventListener('pointercancel', touchEnd);
 cvs.addEventListener('wheel', e => {
   e.preventDefault();
   const [wx, wy] = toView(e.clientX, e.clientY);
@@ -3055,7 +3128,7 @@ addEventListener('keydown', e => {
   if (dg && !e.altKey) { e.preventDefault(); if (e.shiftKey || e.ctrlKey || e.metaKey) setGroup(+dg[1]); else recallGroup(+dg[1]); }
   if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMini();
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound();
-  if (e.key.toLowerCase() === 'h') for (const r of selected) { r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null; r.chargeOrder = false; sendOrder(r); }
+  if (e.key.toLowerCase() === 'h') halt();
   const order = { c: 'charge', r: 'run', g: 'hold', f: 'form', q: 'ability' }[e.key.toLowerCase()];
   if (order && !e.ctrlKey && !e.metaKey && !e.altKey) giveOrder(order);
   if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); selected.clear(); for (const r of regs) if (r.alive && !r.flee && !r.wait && mine(r)) selected.add(r); }
@@ -3066,11 +3139,14 @@ addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 function enemyAhead(r) {
   return nearestEnemy(r, 900, o => !o.flee && Math.abs(angDiff(Math.atan2(o.y - r.y, o.x - r.x), r.a)) < 1.2) || nearestEnemy(r, 1400, o => !o.flee);
 }
+function halt() { for (const r of selected) { r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null; r.chargeOrder = false; sendOrder(r); } }
 const canForm = r => !r.t.chariot;
 const altForm = r => r.t.cav ? 'wedge' : 'loose';
 function giveOrder(kind) {
   if (!started || over) return;
   if (kind === 'ability') { useMyAbility(); return; }
+  if (kind === 'order') { tch.order = !tch.order; updateHud(); return; }   // touch: taps and drags give orders while on
+  if (kind === 'halt') { halt(); return; }
   const sel = [...selected].filter(r => r.alive && !r.flee && mine(r));
   if (!sel.length) return;
   if (kind === 'charge') {
@@ -4977,6 +5053,7 @@ mini.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(
 mini.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (miniDrag) miniLook(e); });
 addEventListener('mouseup', () => { miniDrag = false; });
+mini.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; e.preventDefault(); e.stopPropagation(); touchOn(); miniDrag = true; miniLook(e); }, { passive: false });
 function toggleMini() { showMini = !showMini; savePrefs(); }
 
 // ---------- unit groups: Shift (or Ctrl) + 1-9 makes a group, 1-9 selects it, twice looks at it; double-click selects every unit of a kind ----------
@@ -4999,7 +5076,7 @@ function recallGroup(g) {
   updateHud();
 }
 cvs.addEventListener('dblclick', e => {
-  if (!started || deploying) return;
+  if (!started || deploying || (tch.order && performance.now() - tch.t < 1000)) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY), r = regAt(wx, wy, mine, 10 / cam.z);
   if (!r || r.flee) return;
   selected.clear();

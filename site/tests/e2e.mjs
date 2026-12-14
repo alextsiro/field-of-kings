@@ -9,6 +9,8 @@
 //   input    T6.2: right-click and right-drag, wheel, Ctrl + wheel, Space, Alt-click, Shift + 1 and 1, double-click; all browsers
 //   storage  T6.4: saved menu choices with storage allowed, blocked and full; all browsers
 //   touch    T6.5: a touch-only phone, 375 x 812, gets the notice; Chromium and WebKit (Firefox cannot pretend to be a phone)
+//   tablet   issue 26: a solo battle from the menu to the end screen by touch only on a tablet, 800 x 1100 and 1024 x 768;
+//            44 px touch targets; Chromium (WebKit to come)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
@@ -626,6 +628,208 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
     });
     await browser.close();
   }
+}
+
+// ---------- Issue 26: a tablet, touch only ----------
+// A solo Classic battle from the menu to the end screen with touch only (taps, one- and two-finger drags sent as touch
+// events) in Chromium's tablet emulation (isMobile, hasTouch), upright 800 x 1100 and on its side 1024 x 768: the site
+// lets the tablet play, every button on each screen is at least 44 px and not covered, a unit dragged while deploying,
+// tap selects, drag draws the box, pinch zooms, two fingers pan, the minimap by tap and drag, the Order toggle (tap
+// moves, tap on an enemy attacks, drag forms a line), Charge, Halt and the King's ability by button, Concede in two taps,
+// the end screen, back to the menu. No mouse event reaches the field from a touch. WebKit is not run here yet.
+if (want('tablet') && browsersFor(['chromium']).length) {
+  out.tablet = {};
+  const browser = await launch('chromium');
+  if (browser) {   // the size rule: a phone held sideways is still a phone
+    console.log('Issue 26 phone on its side, 812 x 375, chromium');
+    const context = await browser.newContext({ viewport: { width: 812, height: 375 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
+    const { page } = await newGamePage(context, site.url);
+    const n = await page.evaluate(() => ({ notice: !document.getElementById('siteNotice').hidden, inert: document.getElementById('intro').inert, text: document.getElementById('siteNoticeText').textContent }));
+    out.tablet.phoneSideways = n;
+    R.check(n.notice && n.inert, `a touch-only phone on its side gets the notice ("${n.text.slice(0, 38)}...")`);
+    await context.close();
+    console.log('');
+  }
+  if (browser) for (const [vw, vh] of [[800, 1100], [1024, 768]]) {
+    console.log(`Issue 26 tablet, touch only, ${vw} x ${vh}, chromium`);
+    const res = out.tablet[`${vw}x${vh}`] = {};
+    const context = await browser.newContext({ viewport: { width: vw, height: vh }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const { page, errors } = await newGamePage(context, site.url);
+    try {
+      const cdp = await context.newCDPSession(page);
+      const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) });
+      // fingers from one set of points to another (one or two fingers), in steps
+      const swipe = async (from, to, steps = 10) => {
+        await touch('touchStart', from);
+        for (let k = 1; k <= steps; k++) await touch('touchMove', from.map(([x, y], i) => [x + (to[i][0] - x) * k / steps, y + (to[i][1] - y) * k / steps]));
+        await touch('touchEnd', []);
+        await page.waitForTimeout(50);
+      };
+      const tap = async (x, y) => { await page.touchscreen.tap(Math.round(x), Math.round(y)); await page.waitForTimeout(60); };
+      const tapEl = async sel => { await page.locator(sel).scrollIntoViewIfNeeded({ timeout: 3000 }); const b = await page.locator(sel).boundingBox(); if (!b) throw new Error(sel + ' not on screen'); await tap(b.x + b.width / 2, b.y + b.height / 2); };
+      // every visible button inside sel: its size, and whether a tap at its middle reaches it (only those in the window)
+      const targets = (sel) => page.evaluate(sel => {
+        const small = [], covered = []; let n = 0;
+        for (const b of document.querySelectorAll(sel)) {
+          const r = b.getBoundingClientRect();
+          if (!r.width || !r.height || getComputedStyle(b).visibility === 'hidden') continue;
+          n++;
+          if (r.width < 44 - 0.01 || r.height < 44 - 0.01) small.push(`${b.id || b.textContent.trim().slice(0, 18)} ${Math.round(r.width)}x${Math.round(r.height)}`);
+          b.scrollIntoView({ block: 'center', inline: 'center' });   // a button the window has to scroll to: tested where a finger finds it
+          const q = b.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2;
+          if (x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight) { const e = document.elementFromPoint(x, y); if (!e || !b.contains(e)) covered.push(b.id || b.textContent.trim().slice(0, 18)); }
+        }
+        return { n, small, covered };
+      }, sel);
+      const sizeCheck = async (what, sel) => {
+        const t = await targets(sel); res[what] = t;
+        R.check(t.n > 0 && !t.small.length && !t.covered.length, `${what}: ${t.n} buttons, all at least 44 px` + (t.small.length ? `; SMALL: ${t.small.join(', ')}` : '') + (t.covered.length ? `; COVERED: ${t.covered.join(', ')}` : ''));
+      };
+      const fieldMouse = () => page.evaluate(() => window.__ev.filter(e => e.type === 'mousedown' && e.target && e.target.id === 'c').length);
+
+      const s0 = await page.evaluate(() => ({ notice: !document.getElementById('siteNotice').hidden, inert: document.getElementById('intro').inert,
+        touch: document.body.classList.contains('touch'), fine: matchMedia('(any-pointer: fine)').matches }));
+      res.start = s0;
+      R.check(!s0.notice && !s0.inert && s0.touch && !s0.fine, `touch-only tablet gets the game (no site notice), touch layout on`);
+      // the menu: Classic, abilities on (for the King's button), then Play
+      await tapEl('#modeSeg button[data-kind="classic"]');
+      if (!(await page.evaluate(() => !!(pref.xc & 1)))) await tapEl('#exSeg button[data-ex="1"]');
+      await sizeCheck('menu', '#intro button');
+      const menu = await page.evaluate(() => ({ kind: KIND, ab: !!(pref.xc & 1) }));
+      R.check(menu.kind === 'classic' && menu.ab, `menu by tap: Classic, abilities on`);
+      await tapEl('#startBtn');
+      await page.waitForSelector('#setup:not(.hidden)', { timeout: 5000 });
+      await sizeCheck('muster', '#setup button');
+      await tapEl('#nextBtn');
+      await page.waitForFunction(() => deploying, null, { timeout: 5000 });
+      await sizeCheck('deploy', '#deploy button');
+      // deploy: drag one of my units inside the zone with a finger
+      const d0 = await page.evaluate(() => { const r = regs.find(r => mine(r)); const [sx, sy] = toScreen(r.x, r.y); return { id: r.id, x: r.x, y: r.y, sx, sy }; });
+      await swipe([[d0.sx, d0.sy]], [[d0.sx + 40, d0.sy - 20]]);
+      const d1 = await page.evaluate(id => { const r = byId.get(id); return { x: r.x, y: r.y, f: setup.spec.f }; }, d0.id);
+      res.deployDrag = Math.round(Math.hypot(d1.x - d0.x, d1.y - d0.y));
+      R.check(res.deployDrag > 10 && d1.f === 'custom', `deploy: a unit dragged ${res.deployDrag} by finger, positions now custom`);
+      await tapEl('#readyBtn');
+      await page.waitForFunction(() => started && !deploying && countdown <= 0, null, { timeout: 15000 });
+      // the battle stands still while the checks run (solo has no pause button yet: that is Space)
+      await page.evaluate(() => { paused = true; });
+      const mid = await page.evaluate(() => {
+        const u = regs.filter(r => r.alive && mine(r) && !r.wait && !r.hero)[0];
+        cam.x = flipped() ? WORLD.w - u.x : u.x; cam.y = flipped() ? WORLD.h - u.y : u.y; cam.z = 1.2; clampCam();
+        const [sx, sy] = toScreen(u.x, u.y); return { id: u.id, sx, sy };
+      });
+      // tap selects; a tap on open ground clears the selection
+      await tap(mid.sx, mid.sy);
+      const sel1 = await page.evaluate(id => selected.size === 1 && selected.has(byId.get(id)), mid.id);
+      await page.waitForFunction(() => !document.getElementById('orders').classList.contains('hidden'), null, { timeout: 3000 });
+      await sizeCheck('battle', 'body > button, #orders button, #chat button');
+      R.check(res.battle.n >= 9, `battle: the order bar's ${res.battle.n - 3} buttons with Halt and Order, Concede, Keys and Sound checked`);
+      // the help folds behind its button on touch screens and names the gestures
+      await tapEl('#helpBtn');
+      const help = await page.evaluate(() => { const t = document.querySelector('#help .tonly'); return !!t && t.getClientRects().length > 0 && /two fingers/.test(t.textContent); });
+      await tapEl('#helpBtn');
+      const helpShut = await page.evaluate(() => !document.getElementById('help').classList.contains('show') && !document.getElementById('help').getClientRects().length);
+      R.check(help && helpShut, `the help opens by tap with the touch gestures, and closes`);
+      // drag draws the box: everything of mine inside it
+      await tap(mid.sx, Math.max(60, mid.sy - 260));
+      const none = await page.evaluate(() => selected.size);
+      await swipe([[20, mid.sy - 120]], [[vw - 20, mid.sy + 120]]);
+      const box = await page.evaluate(() => ({ n: selected.size, all: [...selected].every(mine) }));
+      res.select = { tap: sel1, cleared: none === 0, box: box.n };
+      R.check(sel1 && none === 0 && box.n >= 2 && box.all, `tap selects one unit, a tap on open ground clears, a drag box selects ${box.n} of my units`);
+      // pinch zooms around the fingers, two fingers pan
+      const z0 = await page.evaluate(() => cam.z / 2);
+      await page.evaluate(z => { cam.z = z; clampCam(); }, z0);
+      const c0 = await page.evaluate(() => ({ z: cam.z, x: cam.x, y: cam.y }));
+      await swipe([[vw / 2 - 60, vh / 2], [vw / 2 + 60, vh / 2]], [[vw / 2 - 120, vh / 2], [vw / 2 + 120, vh / 2]]);
+      const c1 = await page.evaluate(() => ({ z: cam.z, x: cam.x, y: cam.y, sel: selected.size }));
+      await swipe([[vw / 2 - 60, vh / 2], [vw / 2 + 60, vh / 2]], [[vw / 2 + 40, vh / 2 + 80], [vw / 2 + 160, vh / 2 + 80]]);
+      const c2 = await page.evaluate(() => ({ z: cam.z, x: cam.x, y: cam.y, sel: selected.size }));
+      res.pinch = { z0: c0.z, z1: c1.z, pan: [c2.x - c1.x, c2.y - c1.y] };
+      const zr = c1.z / c0.z, px = (c2.x - c1.x) * c2.z, py = (c2.y - c1.y) * c2.z;
+      R.check(Math.abs(zr - 2) < 0.05 && Math.abs(c1.x - c0.x) < 1 && c1.sel === box.n, `pinch to twice the spread zooms ${c0.z.toFixed(2)} to ${c1.z.toFixed(2)} about the fingers' middle; selection kept`);
+      R.check(Math.abs(px + 100) < 3 && Math.abs(py + 80) < 3 && c2.sel === box.n, `two fingers moved (100, 80) pan the view by (${Math.round(-px)}, ${Math.round(-py)}) screen pixels; selection kept`);
+      // the minimap: a tap and a drag move the camera
+      const mm = await page.locator('#mini').boundingBox();
+      let mini = null;
+      if (mm) {
+        await tap(mm.x + mm.width * 0.25, mm.y + mm.height * 0.5);
+        const a = await page.evaluate(() => [cam.x / WORLD.w, cam.y / WORLD.h]);
+        await swipe([[mm.x + mm.width * 0.25, mm.y + mm.height * 0.5]], [[mm.x + mm.width * 0.75, mm.y + mm.height * 0.3]]);
+        const b = await page.evaluate(() => [cam.x / WORLD.w, cam.y / WORLD.h, selected.size]);
+        mini = { tap: a, drag: b };
+        if (!(Math.abs(a[0] - 0.25) < 0.03)) R.info("minimap tap point shows " + await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); return e && (e.id || e.tagName); }, [mm.x + mm.width * 0.25, mm.y + mm.height * 0.5]));
+        R.check(Math.abs(a[0] - 0.25) < 0.03 && Math.abs(a[1] - 0.5) < 0.03 && Math.abs(b[0] - 0.75) < 0.03 && Math.abs(b[1] - 0.3) < 0.03 && b[2] === box.n,
+          `minimap: tap moves the view to (${a.map(v => v.toFixed(2)).join(', ')}), drag to (${b.slice(0, 2).map(v => v.toFixed(2)).join(', ')}); selection kept`);
+      } else R.check(false, 'minimap shown in battle');
+      res.mini = mini;
+      // Order on: a tap moves, a tap on an enemy attacks, a drag forms a line
+      const u = await page.evaluate(id => {
+        const u = byId.get(id); selected.clear(); selected.add(u);
+        cam.x = flipped() ? WORLD.w - u.x : u.x; cam.y = flipped() ? WORLD.h - u.y : u.y; cam.z = 1.2; clampCam();
+        const [sx, sy] = toScreen(u.x, u.y); updateHud(); return { sx, sy };
+      }, mid.id);
+      // select it by tap (the selection above was set to bring it to the middle; a tap is how a player does it)
+      await tap(mid.sx, Math.max(60, mid.sy - 260)); await tap(u.sx, u.sy);
+      await tapEl('#orderBtn');
+      const on = await page.evaluate(() => document.getElementById('orderBtn').getAttribute('aria-pressed') === 'true');
+      await tap(u.sx, u.sy - 120);
+      const mv = await page.evaluate(id => { const r = byId.get(id); return { d: Math.hypot(r.tx - r.x, r.ty - r.y), sel: selected.size }; }, mid.id);
+      R.check(on && mv.d > 40 && mv.sel === 1, `Order on: a tap orders the unit ${Math.round(mv.d)} away and keeps it selected`);
+      const en = await page.evaluate(() => {
+        const e = regs.find(r => r.alive && r.team !== myTeam() && !r.wait && !r.flee);
+        cam.x = flipped() ? WORLD.w - e.x : e.x; cam.y = flipped() ? WORLD.h - e.y : e.y; clampCam();
+        const [sx, sy] = toScreen(e.x, e.y); return { id: e.id, sx, sy };
+      });
+      await tap(en.sx, en.sy);
+      const att = await page.evaluate(([a, e]) => byId.get(a).target === byId.get(e), [mid.id, en.id]);
+      R.check(att, `Order on: a tap on an enemy unit attacks it`);
+      // a line: three units (by box with Order off), then a drag with Order on
+      const three = await page.evaluate(() => {
+        const a = regs.filter(r => r.alive && mine(r) && !r.wait && !r.hero).slice(0, 3);
+        const x = a.reduce((s, r) => s + r.x, 0) / 3, y = a.reduce((s, r) => s + r.y, 0) / 3;
+        cam.x = flipped() ? WORLD.w - x : x; cam.y = flipped() ? WORLD.h - y : y; cam.z = 0.6; clampCam();
+        return { ids: a.map(r => r.id), pts: a.map(r => toScreen(r.x, r.y)) };
+      });
+      await tapEl('#orderBtn');
+      const xs = three.pts.map(p => p[0]), ys = three.pts.map(p => p[1]);
+      await swipe([[Math.min(...xs) - 25, Math.min(...ys) - 25]], [[Math.max(...xs) + 25, Math.max(...ys) + 25]]);
+      const got = await page.evaluate(ids => ids.every(id => selected.has(byId.get(id))), three.ids);
+      await tapEl('#orderBtn');
+      await swipe([[vw / 2 - 150, vh / 2 - 150]], [[vw / 2 + 150, vh / 2 - 150]], 12);
+      const line = await page.evaluate(ids => [...selected].map(r => [r.tx, r.ty, r.tfacing]), three.ids);
+      let spread = 0; for (const a of line) for (const b of line) spread = Math.max(spread, Math.hypot(a[0] - b[0], a[1] - b[1]));
+      const fd = Math.round(((line[0] || [])[2] || 0) * 180 / Math.PI) + (await page.evaluate(() => flipped() ? 180 : 0));
+      const faceDeg = ((fd + 540) % 360) - 180;
+      res.line = { n: line.length, spread: Math.round(spread), faceDeg };
+      R.check(got && line.length >= 3 && spread > 60 && Math.abs(faceDeg) < 10, `Order on: a drag lines up ${line.length} units ${Math.round(spread)} long, facing the drag (${faceDeg}°)`);
+      // Halt, Charge and the King's ability by button
+      await tapEl('[data-order="halt"]');
+      const halted = await page.evaluate(() => [...selected].every(r => r.tx === r.x && r.ty === r.y && !r.target));
+      await tapEl('[data-order="charge"]');
+      const charged = await page.evaluate(() => [...selected].some(r => r.chargeOrder));
+      await tapEl('#abBtn');
+      const ab = await page.evaluate(() => { const h = regs.find(r => r.hero && mine(r)); return (h.abT || 0) > time; });
+      R.check(halted && charged && ab, `buttons: Halt stops the units, Charge orders a charge, the King's ability is used`);
+      const fm = await fieldMouse(); res.fieldMouse = fm;
+      R.check(fm === 0, `no mouse event reached the field from a touch (${fm})`);
+      // Concede in two taps: the end screen, then the menu
+      await page.evaluate(() => { paused = false; });
+      await tapEl('#concedeBtn'); await tapEl('#concedeBtn');
+      await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
+      const end = await page.evaluate(() => ({ over, winner, title: document.querySelector('#end h1, #end h2')?.textContent || '', report: (document.getElementById('endReport') || {}).textContent?.length || 0 }));
+      await sizeCheck('end screen', '#end button');
+      await tapEl('#menuBtn');
+      const back = await page.waitForSelector('#intro:not(.hidden)', { timeout: 10000 }).then(() => true, () => false);
+      res.end = { ...end, back };
+      R.check(end.over && end.winner === 1 && end.report > 0 && back, `Concede by two taps ends the battle ("${end.title}", report shown), Main menu by tap`);
+    } catch (e) { R.check(false, `tablet ${vw} x ${vh} stopped: ${e.message.split('\n')[0]}`); }
+    const h = await pageHealth(page).catch(() => ({ errors: 1, lastError: 'page gone' }));
+    R.check(!errors.length && !h.errors && !h.errorBox, `tablet ${vw} x ${vh}: no console or script errors` + (errors.length || h.errors ? ': ' + errors.concat(h.lastError || []).join(' | ') : ''));
+    await context.close();
+    console.log('');
+  }
+  if (browser) await browser.close();
 }
 
 // ---------- T6.3 refresh rates ----------
