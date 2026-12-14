@@ -82,6 +82,17 @@ const check = (scn, ok, text, data) => {
   if (!ok) failed++;
   if (!ok && data !== undefined) { let j; try { j = JSON.stringify(data); } catch { j = String(data); } console.log(`      ${scn}  details: ${String(j).slice(0, 3000)}`); }   // in the log too, since a crashed run writes no out file
   (out.scenarios[scn] ||= []).push({ ok, text, ...(data !== undefined ? { data } : {}) });
+  lastCheck[scn] = text;
+};
+// the last check printed in each game, so a game that stops on a script error says where it was (issue 68)
+const lastCheck = {};
+// pages the browser lost: a page crash, or a page closed that the test did not close (issue 68); printed at once and
+// named in game()'s FAIL
+const lost = [];
+const t00 = Date.now();
+const lose = (page, what) => {
+  const e = `${page.__name} (${page.__nick}) ${what} at ${((Date.now() - t00) / 1000).toFixed(1)} s`;
+  lost.push(e); console.log(`LOST  ${e}`);
 };
 // PERF_REPORT_ONLY=1 (browser.yml on GitHub's Linux runner; ignored on Windows): the timing targets that measure how fast
 // this one computer runs every player's page at once (T4.1, T4.2's jumps, T4.3, T4.4, T4.7, how soon a pause shows) are
@@ -101,11 +112,17 @@ const r1 = x => x == null ? null : Math.round(x * 10) / 10;
 
 let relay, browser;
 const pages = [];
+let opened = 0;
 
 // ---------- pages ----------
 async function open(hash = '', net = hash ? NET : HOST_NET) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
+  page.__name = 'page ' + (++opened); page.__nick = 'Player ' + (pages.length + 1);
+  const shut = ctx.close.bind(ctx);
+  ctx.close = (...a) => { page.__closing = true; return shut(...a); };   // closed by the test: not a lost page
+  page.on('crash', () => lose(page, 'crashed (the browser\'s page process died)'));
+  page.on('close', () => { if (!page.__closing) lose(page, 'closed without the test closing it'); });
   await coverPage(page);   // only with COVERAGE=1 (npm run coverage)
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
@@ -365,10 +382,20 @@ async function pauseTest(S, host, friends, ally, foe) {
   await ally.click('#pauseBtn');
   at = await goneOn(5000);
   await rates(S, 'after the resume', host, friends);
+  // watch for 3 s, and longer (up to 3 s times WAIT_K) until a friend's page has drawn a unit moving and the host's battle
+  // has gone 2 s on: in WebKit the pages draw 2-3 frames a second on GitHub's runner (issue 68); what is checked is the same
+  const tw = Date.now();
   await sleep(3000);
-  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves, n: window.__rec.measured }))));
+  let rec, hT2;
+  for (;;) {
+    rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves, n: window.__rec.measured }))));
+    hT2 = await E(host, () => time);
+    if ((rec.some(r => r.m > 0) && hT2 > hT + 2) || Date.now() - tw >= 3000 * WAIT_K) break;
+    await sleep(250);
+  }
+  const watched = r1((Date.now() - tw) / 1000);
   const place1 = await Promise.all([ally, foe].map(f => E(f, PLACES)));
-  const hT2 = await E(host, () => time);
+  hT2 = await E(host, () => time);
   // between the two reads a unit may cover at most a boosted charge's speed (1.6 x 1.25 x top speed) over the battle time
   // that passed (the host's, or the page's own news if more), plus 10 map units for prediction
   let worstOver = 0, worstUnit = null, orderedGain = null;
@@ -384,7 +411,7 @@ async function pauseTest(S, host, friends, ally, foe) {
   check(S, orderedGain != null && orderedGain > 10 && worstOver <= 1,
     `pause: after the resume the unit ordered during the pause came ${orderedGain == null ? '-' : Math.round(orderedGain)} map units nearer its target on its friend's page (target over 10), and no unit on the two friends' pages moved further than its top speed allows over ${r1(hT2 - hT)} s of battle (worst ${worstUnit ? worstUnit.d + ' of ' + worstUnit.lim : '-'} map units)`, { orderedGain, worstUnit });
   check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && rec.some(r => r.m > 0),
-    `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
+    `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next ${watched} s (3 s, up to ${3 * WAIT_K} s until a move is seen) friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
   // 3. the same friend's second pause ends by itself after 60 s
   t0 = Date.now();
   await foe.keyboard.press('Space');
@@ -949,14 +976,20 @@ async function main() {
   build({ test: true });
   relay = await startRelay(Number(opt('port', 8795)));
   browser = await playwright[BROWSER].launch({ headless: !args.includes('--headed') });
+  browser.on('disconnected', () => console.log(`LOST  the browser disconnected at ${((Date.now() - t00) / 1000).toFixed(1)} s`));
   console.log(`${BROWSER} ${browser.version()}`);
   // each game on its own: a game that stops early (a failed check, or a script error such as a click timing out) is a
   // failure, then its pages are closed so they do not slow the next games; before issue 68 they kept running, and one
   // failure in WebKit made the next games fail too
   const game = async (S, fn) => {
-    const before = new Set(pages);
+    const before = new Set(pages), lost0 = lost.length;
     try { await fn(); }
-    catch (e) { check(S, false, `the game ran to its end without a script error in the test (${String(e && e.message || e).split('\n')[0]})`); }
+    catch (e) {
+      // where it stopped: the test's own line in the error's stack, the last check printed, pages lost in this game
+      const at = (String(e && e.stack || '').split('\n').find(l => /online\.mjs:\d+/.test(l)) || '').trim().replace(/^at\s+/, '').replace(/\(?file:\/\/\S*\/(online\.mjs:\d+):\d+\)?/, '$1');
+      const gone = lost.slice(lost0);
+      check(S, false, `the game ran to its end without a script error in the test (${String(e && e.message || e).split('\n')[0]}; at ${at || 'unknown'}; after the check "${lastCheck[S] || 'none yet'}"; pages lost: ${gone.length ? gone.join('; ') : 'none'})`);
+    }
     finally { for (const p of pages.filter(q => !before.has(q))) { await p.context().close().catch(() => {}); pages.splice(pages.indexOf(p), 1); } }
   };
   try {
