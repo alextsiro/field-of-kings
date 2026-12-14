@@ -47,7 +47,7 @@ Options for every maker: `--seed S` (the list's seeds follow from it), `--nation
 `--nk '{"4":{"rome":1.02}}'` (NK values for these battles), `--force 'rome=3-1-1-3-1'` (every Roman army fields exactly
 these counts, in roster order; the game's `validateSpec` still applies budget and unit cap),
 `--preset-n '{"6":{"rome":{"Historical":{...}}}}'` (PRESET_N entries), `--x 3` (extras bits: 1 abilities, 2 fog, 4 limited
-arrows), `--obj --clock 12` (objectives), `--max 1200` (longest battle, seconds), `--full` (fill every army to its cap).
+arrows), `--ai` (every army deploys as a computer army of the game: `aiSpec(a, job.seed)`, a random formation and stratagem, issue 21), `--obj --clock 12` (objectives), `--max 1200` (longest battle, seconds), `--full` (fill every army to its cap).
 NK keys are the share of the budget: `4` for three or four armies, `6` for five or six, `8` for seven or eight.
 
 ### `run.mjs`: play a job list

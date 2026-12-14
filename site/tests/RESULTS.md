@@ -549,6 +549,40 @@ After merging main with issue 55 (field-edge clamp, 14 Dec 2026): build-check, u
 
 Review round 1: the host now answers a friend's message only when the army's place is 'p' with that peer (as for orders), not by the page's own `g.slot`. `online.mjs allyping` adds forged messages (the friend naming the host's army and the 2 computer armies; a watcher dressed as the friend naming the friend's army): 0 units answered; with the old `B.slot === g.slot` test the same check failed (1 answered). Also the friend's page draws exactly the host's 8 holding units. All 11 checks pass; build-check, unit (44), T1.1 6 of 6 identical.
 
+## Varied computer armies (D6, issue 21), 14 Dec 2026, branch issue-21-varied-ai
+
+Cloud session (Linux, 4 cores shared with another builder), window-less Chromium (headless shell 1243 linked as 1255), local relay under `wrangler dev`, good line. Firefox and WebKit are not installed in this session: not run.
+
+| Run | Result |
+|---|---|
+| CRLF check of the game file | every line ends in CRLF |
+| `node tests/build-check.mjs` | all checks pass |
+| `node tests/unit-build.mjs` | 53 pass |
+| `npm run test:unit` | 52 checks pass (new group "computer", 3 checks: every nation at 2, 4/6 and 8 armies over 25 seeds keeps the Historical composition, never custom, always a fitting stratagem, round trip through `packSpec`/`specFrom`; seed 0 and people's armies keep the default; ten solo starts of one 2 v 2 (Romans and Persians against Spartans and Vikings) through `playLocalN`/`openDeploy`/`readyN`: ten different computer deployments, the player's army the same each time, a computer flank march and computer stakes both occur, ghosts only of the computer ally and each where that unit starts) |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:relay-unit` | 121 pass |
+| `node tests/scenarios.mjs` | 40 of 40 after `--update`. Before it, exactly the 5 battles with computer armies ('a') changed and no general truth broke: `bots-captain-hills` (winner same, 139.6 -> 136.4 s), `bots-general-plain` (winner 1 -> 0, 119.2 -> 134.2 s, two flank marches arrive), `ping-2v2-attack-fog` (same winner, 266.7 -> 138.9 s), `ping-2v2-help` (same winner, 212.5 -> 247.3 s), `ping-2v2-hold` (winner 1 -> 0; 11 units hold, moved at most 29 of 60, back to the plan after 32 s). The other 35 are unchanged (the seed is drawn only when a computer army is there). |
+| `node tests/online.mjs aispec allyping` | 20 of 20 pass. aispec: the host's seed reaches the friend's muster, each deploy screen shows only its computer ally (10 / 12 faint units), both pages build the same spec for every army (computer: Macedonians "right" + forward camp, Persians "line" + flank march), the same 42 units with the same marks (1 waiting), every faint unit where the host's unit starts. allyping: 11 pass with the varied allies. |
+| `PERF_REPORT_ONLY=1 node tests/online.mjs duel team4 aispec` | all checks pass (51); 4 timing targets missed and reported only (machine loaded by the round-robin and another builder; a first run without `PERF_REPORT_ONLY` failed only timing targets: T4.2, T4.3 and the pause's 500 ms). Host's largest presence in team4 2,415 bytes. |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed: game 90.0%, relay 100%, stand-in 100%, build 97.4%, overall 90.8% |
+
+### 2 v 2 round-robin with varied computer armies: the balance criterion is NOT met
+
+`node tests/balance/make.mjs rr --size 2 --rounds 10 --seed 2121 --ai` (every army `aiSpec(a, job.seed)`), 560 battles on 2 workers in 36 min, 140 per nation (95% range about +/-8 points):
+
+| Nation | Battles | Rate | 95% range | Dec 2026 | Diff |
+|---|---|---|---|---|---|
+| Vikings | 140 | 67.9% | 59.7-75.0 | 51% | +16.9 |
+| Sparta | 140 | 60.7% | 52.4-68.4 | 50% | +10.7 |
+| Athens | 140 | 60.0% | 51.7-67.7 | 44% | +16.0 |
+| Rome | 140 | 57.1% | 48.9-65.0 | 58% | -0.9 |
+| Qin | 140 | 47.1% | 39.1-55.4 | 55% | -7.9 |
+| Persia | 140 | 43.6% | 35.6-51.8 | 49% | -5.4 |
+| Macedon | 140 | 32.1% | 25.0-40.3 | 43% | -10.9 |
+| India | 140 | 31.4% | 24.3-39.5 | 50% | -18.6 |
+
+Six nations move by more than 5 points; the spread grows from 43-58% to 31-68%: the infantry nations gain, the cavalry and elephant nations lose. By what each army drew (all nations): formations deep 50%, left 49%, line 51%, right 51%; stratagems flank march 43%, forward camp 54%, stakes 51%, veterans 51%. The flank march hurts the cavalry nations most (Macedon 21%, India 23%, Persia 31% with it) while it costs the Vikings, Athenians and Spartans little (61-62%). Not compared with a baseline run on the same seeds (no time in the session). Needs a decision before merging: leave out the flank march for the computer, weight the stratagems by nation, or re-tune `NK` with this on.
+
 ## Touch controls for tablets (D9, issue 26), 14 Dec 2026, branch issue-26-touch
 
 Cloud session (Linux, 4 cores shared with other builders), Playwright 1.65.2 with the installed Chromium (headless shell 1243, linked under the 1255 name Playwright asks for); WebKit and Firefox are not installed in this session.
