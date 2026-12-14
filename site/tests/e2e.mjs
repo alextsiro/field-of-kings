@@ -10,6 +10,9 @@
 //   storage  T6.4: saved menu choices with storage allowed, blocked and full; all browsers
 //   touch    T6.5: a touch-only phone, 375 x 812, gets the notice; Chromium and WebKit (Firefox cannot pretend to be a phone)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
+//   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
+//            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
+//            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
 //   perf     T3.1 to T3.6: speed of drawing and of loading; a real window (opens windows on the screen): Edge on Windows,
 //            Playwright's Chromium elsewhere (Linux without a screen: xvfb-run -a node tests/e2e.mjs perf)
 // PERF_REPORT_ONLY=1 (CI on Linux, never on Windows): the speed targets of T3.1 to T3.5, T3.6's load times and T6.3's
@@ -250,6 +253,378 @@ if (want('touch')) {
     R.check(s.notice && s.inert && stillMenu && img === 1200 && !errors.length, `notice shown ("${s.text.slice(0, 38)}..."), preview image ${img ? 'loaded' : 'MISSING'}, a tap on Play does nothing`);
     await browser.close();
     console.log('');
+  }
+}
+
+// ---------- Issue 6: the screens and controls a player uses (window-less Chromium) ----------
+// menu     every mode, nation, battlefield, level, flood, extras and sound choice; Party mode on and off; the lineup
+//          editor at every size with lobbyProblem's messages
+// muster   quick picks, a unit added and removed, every stratagem, every formation, a unit dragged inside the zone, ready
+// orders   click, box, right-click move and attack, right-drag line, C R G F Q H M N, groups (Shift + 1-9, recall, twice),
+//          double-click by type, minimap click and drag, Space and + / -
+// endscreen  concede (two clicks), the report's table and chart with the battle's armies, Rematch, Change your army, Main menu
+// lesson   the lesson from its first step to "Lesson complete" by mouse and keys
+// Each step checks the page's state or a visible element; any console or script error fails the group.
+const SCREENS = ['menu', 'muster', 'orders', 'endscreen', 'lesson'];
+if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only for now (Firefox and WebKit could not be run where they were written)
+  out.screens = {};
+  const browser = await launch('chromium');
+  if (browser) {
+    // runs one group in a fresh page; a thrown error or any console/script error fails it
+    const group = async (name, title, fn) => {
+      if (!want(name)) return;
+      console.log(`Issue 6 ${title}, chromium`);
+      const s = Date.now();
+      const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+      const { page, errors } = await newGamePage(context, site.url);
+      try { await fn(page, errors); } catch (e) { R.check(false, `${name} stopped: ${e.message.split('\n')[0]}`); }
+      const h = await pageHealth(page).catch(() => ({ errors: 1, lastError: 'page gone' }));
+      R.check(!errors.length && !h.errors && !h.errorBox, `${name}: no console or script errors` + (errors.length || h.errors ? ': ' + errors.concat(h.lastError || []).join(' | ') : ''));
+      out.screens[name] = { seconds: Math.round((Date.now() - s) / 100) / 10, errors: errors.slice() };
+      await context.close();
+      console.log('');
+    };
+    const pressedIs = (page, sel, attr) => page.evaluate(([sel, attr]) => [...document.querySelectorAll(sel)].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset[attr]), [sel, attr]);
+    const visible = (page, sel) => page.evaluate(sel => { const e = document.querySelector(sel); return !!e && !e.classList.contains('hidden') && e.getClientRects().length > 0; }, sel);
+    // a unit of the given army (default: mine) brought to the middle of the screen; its screen position
+    const onScreen = (page, pick = 'mine') => page.evaluate(pick => {
+      const ok = r => r.alive && !r.flee && !r.wait && (pick !== 'enemy' ? mine(r) : r.team !== myTeam());
+      const u = regs.filter(ok).find(r => pick !== 'cav' || r.t.cav) || regs.find(ok);
+      cam.x = flipped() ? WORLD.w - u.x : u.x; cam.y = flipped() ? WORLD.h - u.y : u.y; cam.z = 1.2; clampCam();
+      const [sx, sy] = toScreen(u.x, u.y);
+      return { id: u.id, type: u.type, sx, sy };
+    }, pick);
+
+    await group('menu', 'main menu and lineup editor', async page => {
+      // every mode
+      const kinds = await page.evaluate(() => [...document.querySelectorAll('#modeSeg button')].map(b => b.dataset.kind));
+      const modeOk = [];
+      for (const k of kinds) { await page.click(`#modeSeg button[data-kind="${k}"]`); if (await page.evaluate(k => KIND === k, k) && (await pressedIs(page, '#modeSeg button', 'kind'))[0] === k) modeOk.push(k); }
+      R.check(modeOk.length === kinds.length && kinds.length === 4, `every mode chosen and shown pressed: ${modeOk.join(', ')}`);
+      await page.click('#modeSeg button[data-kind="classic"]');
+      // every nation, opponent, battlefield and level in Classic
+      for (const [seg, attr, v] of [['facSeg', 'fac', 'prefFaction'], ['foeSeg', 'fac', 'prefFoe'], ['mapSeg', 'map', 'prefMap'], ['levelSeg', 'level', 'level']]) {
+        const all = await page.evaluate(s => [...document.querySelectorAll(`#${s} button`)].map(b => b.dataset[s === 'mapSeg' ? 'map' : s === 'levelSeg' ? 'level' : 'fac']), seg);
+        let ok = 0;
+        for (const x of all) {
+          await page.click(`#${seg} button[data-${attr}="${x}"]`);
+          if (await page.evaluate(([v, x]) => eval(v) === x, [v, x]) && (await pressedIs(page, `#${seg} button`, attr)).includes(x)) ok++;
+        }
+        R.check(ok === all.length && all.length > 1, `${seg}: each of ${all.length} choices taken and pressed (${all.join(', ')})`);
+      }
+      await page.click('#facSeg button[data-fac="macedon"]'); await page.click('#foeSeg button[data-fac="persia"]'); await page.click('#mapSeg button[data-map="plain"]');
+      // flood, extras, sound, objectives and clock
+      let fl = 0;
+      for (const f of [1, 2, 3, 0]) { await page.click(`#floodSeg button[data-fl="${f}"]`); if (await page.evaluate(f => pref.fl === f && document.getElementById('floodNote').textContent.length > 10, f)) fl++; }
+      R.check(fl === 4, `flood Slow, Normal, Fast and Off each set pref.fl and the note (${fl} of 4)`);
+      let ex = 0;
+      for (const b of [1, 2, 4]) {
+        await page.click(`#exSeg button[data-ex="${b}"]`); const on = await page.evaluate(b => !!(pref.xc & b) && /^On:/.test(document.getElementById('exNote').textContent), b);
+        await page.click(`#exSeg button[data-ex="${b}"]`); const off = await page.evaluate(b => !(pref.xc & b), b);
+        if (on && off) ex++;
+      }
+      R.check(ex === 3, `extras abilities, fog and limited arrows each turn on (with the note) and off (${ex} of 3)`);
+      const snd = [];
+      for (const b of [1, 2]) { await page.click(`#sndSeg button[data-snd="${b}"]`); snd.push(await page.evaluate(b => !(pref.snd & b), b)); await page.click(`#sndSeg button[data-snd="${b}"]`); snd.push(await page.evaluate(b => !!(pref.snd & b), b)); }
+      R.check(snd.every(Boolean), 'sound: Battle and Background each switch off and on');
+      await page.click('#objSeg button[data-obj="1"]'); await page.click('#clockSeg button[data-clock="16"]');
+      const obj = await page.evaluate(() => ({ on: pref.obj, clock: pref.clock, note: document.getElementById('objNote').textContent }));
+      await page.click('#clockSeg button[data-clock="12"]'); await page.click('#objSeg button[data-obj="0"]');
+      R.check(obj.on && obj.clock === 16 && /standards/.test(obj.note) && !(await page.evaluate(() => pref.obj)), 'objectives on with a 16-minute clock, then off again');
+      // Party mode, in Classic and in a new mode
+      for (const k of ['classic', 'team']) {
+        await page.click(`#modeSeg button[data-kind="${k}"]`);
+        await page.click('#partyBtn');
+        const on = await page.evaluate(() => ({ party: partyOn(), fl: pref.fl, x: pref[KIND === 'classic' ? 'xc' : 'xn'], pressed: document.getElementById('partyBtn').getAttribute('aria-pressed') }));
+        await page.click('#partyBtn');
+        const off = await page.evaluate(() => ({ party: partyOn(), fl: pref.fl, x: pref[KIND === 'classic' ? 'xc' : 'xn'], pressed: document.getElementById('partyBtn').getAttribute('aria-pressed') }));
+        R.check(on.party && on.fl === 3 && on.x === 7 && on.pressed === 'true' && !off.party && off.fl === 0 && off.x === (k === 'classic' ? 0 : 1) && off.pressed === 'false',
+          `Party mode in ${k}: on (extras ${on.x}, Fast flood), off again (extras ${off.x}, flood ${off.fl})`);
+      }
+      // the lineup editor: every size of every new mode, and the battlefields of the new modes
+      const sizes = {};
+      for (const k of ['team', 'bots', 'ffa']) {
+        await page.click(`#modeSeg button[data-kind="${k}"]`);
+        const all = await page.evaluate(() => [...document.querySelectorAll('#sizeSeg button')].map(b => Number(b.dataset.size)));
+        sizes[k] = [];
+        for (const n of all) {
+          await page.click(`#sizeSeg button[data-size="${n}"]`);
+          const r = await page.evaluate(n => ({ size: lobbySize(LINEUP), armies: ARMIES.length, rows: document.querySelectorAll('#lobby table tr').length - 1,
+            pressed: document.querySelector('#sizeSeg button[aria-pressed="true"]')?.dataset.size }), n);
+          const want = k === 'ffa' ? n : 2 * n;
+          if (r.size === n && r.armies === want && r.rows === want && Number(r.pressed) === n) sizes[k].push(n);
+        }
+        R.check(sizes[k].length === all.length, `lineup ${k}: sizes ${sizes[k].join(', ')} of ${all.join(', ')} give that many armies in the table and on the field`);
+      }
+      const armies = Object.values(sizes).flat().length;
+      R.check(armies === 13 && sizes.team.includes(2) && sizes.ffa.includes(8), 'lineups of 2 to 8 armies covered');
+      await page.click('#modeSeg button[data-kind="ffa"]');
+      const maps = await page.evaluate(() => [...document.querySelectorAll('#mapSeg button')].map(b => b.dataset.map));
+      let mp = 0; for (const m of maps) { await page.click(`#mapSeg button[data-map="${m}"]`); if (await page.evaluate(m => LINEUP.map === m, m)) mp++; }
+      R.check(mp === maps.length && maps.includes('crossroads'), `all against all battlefields: ${maps.join(', ')} each set the lineup's field`);
+      // lobbyProblem: a team left empty, all against all with two armies, an open place without a friend
+      await page.click('#modeSeg button[data-kind="team"]'); await page.click('#sizeSeg button[data-size="2"]');
+      const north = await page.evaluate(() => LINEUP.sl.map((x, i) => [x, i]).filter(([x]) => x.k !== 'x' && x.team === 1).map(([, i]) => i));
+      for (const i of north) await page.selectOption(`#lobby select[data-slot="${i}"][data-f="k"]`, 'x');
+      R.check(await page.evaluate(() => LINEUP.sl.every(x => x.team !== 1 || x.k === 'x')), 'both northern places closed in the lineup editor');
+      await page.click('#startBtn');
+      const p1 = await page.evaluate(() => ({ note: document.getElementById('mpNote').textContent, setup: !document.getElementById('setup').classList.contains('hidden') }));
+      R.check(p1.note === 'Each team needs at least one army.' && !p1.setup, `team with no northern army: "${p1.note}", stays on the menu`);
+      await page.click('#modeSeg button[data-kind="ffa"]'); await page.click('#sizeSeg button[data-size="3"]');
+      const keep = await page.evaluate(() => LINEUP.sl.findIndex(x => x.k === 'a'));
+      await page.selectOption(`#lobby select[data-slot="${keep}"][data-f="k"]`, 'x');
+      await page.click('#startBtn');
+      const p2 = await page.evaluate(() => ({ note: document.getElementById('mpNote').textContent, on: LINEUP.sl.filter(x => x.k !== 'x').length }));
+      R.check(p2.note === 'All against all needs at least three armies.' && p2.on === 2, `all against all with ${p2.on} armies: "${p2.note}"`);
+      const p3 = await page.evaluate(() => lobbyProblem({ ...LINEUP, sl: LINEUP.sl.map((x, i) => i === 1 ? { ...x, k: 'o' } : x) }));
+      R.check(p3 === 'Every open place needs a friend, or give it to the computer.', `an open place: "${p3}"`);
+      // the lineup's own choices: a nation and a level for a computer army, and the budget handicap
+      await page.click('#sizeSeg button[data-size="4"]');
+      const slot = await page.evaluate(() => LINEUP.sl.findIndex(x => x.k === 'a'));
+      await page.selectOption(`#lobby select[data-slot="${slot}"][data-f="fac"]`, 'qin');
+      await page.selectOption(`#lobby select[data-slot="${slot}"][data-f="lvl"]`, 'general');
+      await page.selectOption(`#lobby select[data-slot="${slot}"][data-f="hc"]`, '80');
+      const sl = await page.evaluate(s => ({ ...LINEUP.sl[s], prob: lobbyProblem(LINEUP) }), slot);
+      R.check(sl.fac === 'qin' && sl.lvl === 'general' && sl.hc === 80 && sl.prob === '', `a computer place set to the Qin at General with an 80% budget; the lineup is fine`);
+      await page.click('#modeSeg button[data-kind="bots"]');
+      await page.selectOption('#lobby select[data-bot="fac"]', 'rome'); await page.selectOption('#lobby select[data-bot="lvl"]', 'captain');
+      const bots = await page.evaluate(() => LINEUP.sl.slice(4).filter(x => x.k !== 'x').every(x => x.fac === 'rome' && x.lvl === 'captain'));
+      R.check(bots, 'Friends vs computer: the computer\'s nation and level apply to every computer army');
+    });
+
+    await group('muster', 'muster and deploy', async page => {
+      await page.click('#modeSeg button[data-kind="classic"]');
+      await page.click('#startBtn');
+      await page.waitForSelector('#setup:not(.hidden)');
+      // every quick pick
+      const picks = await page.evaluate(() => [...document.querySelectorAll('#presets button')].map(b => b.dataset.preset));
+      let pk = 0;
+      for (const p of picks) {
+        await page.click(`#presets button[data-preset="${p}"]`);
+        if (await page.evaluate(p => { const c = presetFor(setup.side, setup.faction, p); return Object.keys(c).every(k => (setup.spec.c[k] | 0) === (c[k] | 0)) && Number(document.getElementById('pointsNum').textContent.replace(/,/g, '')) > 0; }, p)) pk++;
+      }
+      R.check(pk === picks.length && picks.length > 1, `quick picks ${picks.join(', ')} each put their units on the muster`);
+      // a unit removed and added again with the roster's buttons
+      const t = await page.evaluate(() => Object.keys(setup.spec.c).find(k => setup.spec.c[k] > 0 && document.querySelector(`#roster button[data-t="${k}"][data-d="-1"]`)));
+      const n0 = await page.evaluate(t => setup.spec.c[t], t);
+      await page.click(`#roster button[data-t="${t}"][data-d="-1"]`); const n1 = await page.evaluate(t => setup.spec.c[t] | 0, t);
+      await page.click(`#roster button[data-t="${t}"][data-d="1"]`); const n2 = await page.evaluate(t => setup.spec.c[t] | 0, t);
+      R.check(n1 === n0 - 1 && n2 === n0, `${t}: ${n0}, one removed (${n1}), one added (${n2})`);
+      // every stratagem, ending on stakes
+      const sts = await page.evaluate(() => [...document.querySelectorAll('#stratSel option')].map(o => o.value));
+      let st = 0;
+      for (const k of [...sts.filter(k => k !== 'stakes'), 'stakes']) {
+        await page.selectOption('#stratSel', k);
+        if (k === 'flank') await page.selectOption('#stratSide', 'l');
+        const r = await page.evaluate(() => ({ k: (setup.spec.st || { k: 'none' }).k, s: setup.spec.st && setup.spec.st.s, unit: !document.getElementById('stratUnit').classList.contains('hidden') }));
+        if (r.k === k && (k !== 'flank' || r.s === 'l')) st++;
+      }
+      R.check(st === sts.length && sts.length >= 5, `every stratagem chosen (${sts.join(', ')}); flank march from the left`);
+      // deploy: every formation
+      await page.click('#nextBtn');
+      await page.waitForSelector('#deploy:not(.hidden)');
+      const forms = await page.evaluate(() => [...document.querySelectorAll('#forms button')].map(b => b.dataset.form));
+      let fm = 0;
+      for (const f of forms) { await page.click(`#forms button[data-form="${f}"]`); if (await page.evaluate(f => setup.spec.f === f && document.querySelector(`#forms button[data-form="${f}"]`).getAttribute('aria-pressed') === 'true', f)) fm++; }
+      R.check(fm === forms.length && forms.length >= 3, `every formation (${forms.join(', ')}) chosen and pressed`);
+      await page.click(`#forms button[data-form="${forms[0]}"]`);
+      // drag a unit inside the zone
+      const u = await page.evaluate(() => { const r = regs.find(r => !r.ghost && !r.hero); const [sx, sy] = toScreen(r.x, r.y); return { name: r.name, x: r.x, y: r.y, sx, sy }; });
+      await page.mouse.move(u.sx, u.sy); await page.mouse.down();
+      await page.mouse.move(u.sx + 60, u.sy - 30, { steps: 6 }); await page.mouse.up();
+      const d = await page.evaluate(name => { const r = regs.find(r => r.name === name && !r.ghost), Z = zoneFor(setup.side, setup.spec);
+        return { f: setup.spec.f, moved: Math.hypot(r.x - r.home.x, r.y - r.home.y), x: r.x, y: r.y, inZone: r.x >= Z.x0 && r.x <= Z.x1 && r.y >= Z.y0 && r.y <= Z.y1, pos: (setup.spec.pos || []).length }; }, u.name);
+      const dist = Math.round(Math.hypot(d.x - u.x, d.y - u.y));
+      R.check(d.f === 'custom' && dist > 10 && d.inZone && d.pos > 0, `a unit dragged ${dist} inside the zone: formation becomes custom with ${d.pos} positions`);
+      // ready: the battle starts with the stratagem and the dragged position
+      await page.click('#readyBtn');
+      await page.waitForFunction(() => started && !deploying, null, { timeout: 15000 });
+      const b = await page.evaluate(name => { const r = regs.find(r => r.name === name && mine(r)); return { started, stakes: regs.some(r => mine(r) && r.stakes), x: r.x, y: r.y }; }, u.name);
+      R.check(b.started && b.stakes && Math.hypot(b.x - d.x, b.y - d.y) < 2, 'ready: the battle starts with the stakes and the unit where it was dragged');
+    });
+
+    await group('orders', 'battle orders and keys', async page => {
+      await page.click('#modeSeg button[data-kind="classic"]');
+      await page.click('#exSeg button[data-ex="1"]');            // abilities, for Q
+      await toBattle(page, 'classic');
+      await page.evaluate(() => { paused = true; selected.clear(); });
+      const sel = () => page.evaluate(() => [...selected].map(r => r.id));
+      // click selects one unit; a box selects several
+      const u = await onScreen(page);
+      await page.mouse.click(u.sx, u.sy);
+      await page.waitForTimeout(150);
+      const s1 = await sel(), pnl = await page.evaluate(() => { const p = document.getElementById('panel'); return getComputedStyle(p).display !== 'none' ? p.textContent : ''; });
+      R.check(s1.length === 1 && s1[0] === u.id && pnl.length > 0, `a click selects the unit (${s1.join(', ')}) and shows its panel ("${pnl.slice(0, 30)}...")`);
+      await page.evaluate(() => { cam.z = 0.35; cam.x = WORLD.w / 2; cam.y = WORLD.h * 0.8; clampCam(); });
+      const box = await page.evaluate(() => { const m = regs.filter(r => mine(r) && r.alive); const p = m.map(r => toScreen(r.x, r.y));
+        return { x0: Math.min(...p.map(q => q[0])) - 20, y0: Math.min(...p.map(q => q[1])) - 20, x1: Math.max(...p.map(q => q[0])) + 20, y1: Math.max(...p.map(q => q[1])) + 20, n: m.length }; });
+      await page.mouse.move(Math.max(2, box.x0), Math.max(2, box.y0)); await page.mouse.down();
+      await page.mouse.move(Math.min(1278, box.x1), Math.min(798, box.y1), { steps: 8 }); await page.mouse.up();
+      const s2 = await sel();
+      R.check(s2.length >= 3, `a box selects ${s2.length} of ${box.n} units`);
+      // right-click on open ground moves; on an enemy attacks
+      const v = await onScreen(page);
+      await page.evaluate(id => { selected.clear(); selected.add(byId.get(id)); }, v.id);
+      await page.mouse.click(v.sx + 80, v.sy - 100, { button: 'right' });
+      const mv = await page.evaluate(id => { const r = byId.get(id); return { d: Math.hypot(r.tx - r.x, r.ty - r.y), target: !!r.target }; }, v.id);
+      R.check(mv.d > 40 && !mv.target, `right-click on open ground: the unit marches ${Math.round(mv.d)}`);
+      const e = await onScreen(page, 'enemy');
+      await page.mouse.click(e.sx, e.sy, { button: 'right' });
+      const at = await page.evaluate(id => byId.get(id).target?.id, v.id);
+      R.check(at === e.id, `right-click on an enemy: the unit attacks it (target ${at}, enemy ${e.id})`);
+      // right-drag forms a line
+      const w = await onScreen(page);
+      const ids = await page.evaluate(() => { selected.clear(); const a = regs.filter(r => r.alive && mine(r) && !r.hero).slice(0, 3); a.forEach(r => selected.add(r)); return a.map(r => r.id); });
+      await page.mouse.move(w.sx - 150, w.sy - 150); await page.mouse.down({ button: 'right' });
+      await page.mouse.move(w.sx + 150, w.sy - 150, { steps: 10 }); await page.mouse.up({ button: 'right' });
+      const line = await page.evaluate(ids => ids.map(id => { const r = byId.get(id); return [r.tx, r.ty, r.tfacing]; }), ids);
+      let spread = 0; for (const a of line) for (const b of line) spread = Math.max(spread, Math.hypot(a[0] - b[0], a[1] - b[1]));
+      R.check(spread > 60 && line.every(l => l[2] != null), `right-drag lines up ${ids.length} units ${Math.round(spread)} long`);
+      // the order keys on the selection
+      const st = () => page.evaluate(ids => ids.map(id => { const r = byId.get(id); return { c: r.chargeOrder, run: !!r.run, hold: !!r.hold, form: r.form || 'tight', tgt: !!r.target, still: Math.hypot(r.tx - r.x, r.ty - r.y) < 1 }; }), ids);
+      await page.keyboard.press('KeyC'); const c = await st();
+      R.check(c.every(x => x.c && x.tgt), 'C: every selected unit charges an enemy');
+      await page.keyboard.press('KeyR'); const r1 = await st(); await page.keyboard.press('KeyR'); const r2 = await st();
+      R.check(r1.every(x => x.run) && r2.every(x => !x.run), 'R: run on, and off again');
+      await page.keyboard.press('KeyG'); const g1 = await st(); await page.keyboard.press('KeyG'); const g2 = await st();
+      R.check(g1.every(x => x.hold && !x.c && !x.tgt) && g2.every(x => !x.hold), 'G: hold ground (the charge is dropped), and released again');
+      await page.keyboard.press('KeyF'); const f1 = await st(); await page.keyboard.press('KeyF'); const f2 = await st();
+      R.check(f1.every(x => x.form !== 'tight') && f2.every(x => x.form === 'tight'), `F: open order (${f1.map(x => x.form).join(', ')}), and tight again`);
+      await page.mouse.click(w.sx, w.sy - 300, { button: 'right' });
+      await page.keyboard.press('KeyH'); const h = await st();
+      R.check(h.every(x => x.still && !x.tgt), 'H: the units halt where they stand');
+      const abLeft = () => page.evaluate(() => { const h = regs.find(r => r.hero && mine(r)); return Math.max(0, (h.abT || 0) - time); });
+      const q0 = await abLeft(); await page.keyboard.press('KeyQ'); const q1 = await abLeft();
+      R.check(q0 === 0 && q1 > 60, `Q: the King's ability is used (cooldown ${Math.round(q1)} s)`);
+      const m0 = await page.evaluate(() => showMini); await page.keyboard.press('KeyM'); const m1 = await page.evaluate(() => showMini);
+      const mHid = await page.evaluate(() => getComputedStyle(document.getElementById('mini')).display === 'none' || document.getElementById('mini').classList.contains('hidden'));
+      await page.keyboard.press('KeyM'); const m2 = await page.evaluate(() => showMini);
+      R.check(m1 === !m0 && m2 === m0, `M: minimap hidden (${mHid ? 'not drawn' : 'flag off'}) and shown again`);
+      const n0 = await page.evaluate(() => pref.snd); await page.keyboard.press('KeyN');
+      const n1 = await page.evaluate(() => ({ snd: pref.snd, btn: document.getElementById('sndBtn').textContent })); await page.keyboard.press('KeyN');
+      const n2 = await page.evaluate(() => pref.snd);
+      R.check(n0 && n1.snd === 0 && n2 === n0, `N: sound off ("${n1.btn.trim()}") and on again`);
+      // groups: Shift + 2 makes one, 2 recalls it, 2 twice looks at it
+      await page.keyboard.press('Shift+Digit2');
+      const g = await page.evaluate(() => ({ n: (groups[2] || []).length }));
+      await page.evaluate(() => { selected.clear(); cam.x = 100; cam.y = 100; clampCam(); });
+      const cam0 = await page.evaluate(() => [cam.x, cam.y]);
+      await page.keyboard.press('Digit2'); const once = await page.evaluate(() => ({ n: selected.size, cam: [cam.x, cam.y] }));
+      await page.keyboard.press('Digit2'); const twice = await page.evaluate(() => [cam.x, cam.y]);
+      R.check(g.n === 3 && once.n === 3 && once.cam[0] === cam0[0] && Math.hypot(twice[0] - cam0[0], twice[1] - cam0[1]) > 50,
+        `Shift + 2 makes a group of ${g.n}; 2 selects ${once.n}; 2 twice moves the camera to it`);
+      // double-click selects every unit of that type on screen
+      const dv = await onScreen(page);
+      await page.evaluate(() => selected.clear());
+      await page.mouse.dblclick(dv.sx, dv.sy);
+      const dc = await page.evaluate(type => ({ n: selected.size, same: [...selected].every(r => r.type === type) }), dv.type);
+      R.check(dc.n >= 1 && dc.same, `double-click selects ${dc.n} unit(s) of the clicked type`);
+      // minimap: a click looks there, a drag follows the mouse
+      const mb = await page.locator('#mini').boundingBox();
+      await page.mouse.click(mb.x + mb.width * 0.2, mb.y + mb.height * 0.3);
+      const k1 = await page.evaluate(() => [cam.x, cam.y]);
+      await page.mouse.move(mb.x + mb.width * 0.2, mb.y + mb.height * 0.3); await page.mouse.down();
+      await page.mouse.move(mb.x + mb.width * 0.8, mb.y + mb.height * 0.7, { steps: 6 }); await page.mouse.up();
+      const k2 = await page.evaluate(() => [cam.x, cam.y, WORLD.w, WORLD.h]);
+      R.check(k1[0] < k2[2] * 0.45 && k2[0] > k1[0] + 200 && k2[1] > k1[1], `minimap: a click looks at (${k1.map(Math.round).join(', ')}), a drag moves to (${k2.slice(0, 2).map(Math.round).join(', ')})`);
+      // pause and speed
+      await page.evaluate(() => { paused = false; });
+      await page.keyboard.press('Space'); const p1 = await page.evaluate(() => paused);
+      await page.keyboard.press('Space'); const p2 = await page.evaluate(() => paused);
+      await page.keyboard.press('Equal'); await page.keyboard.press('Equal'); await page.keyboard.press('Equal');
+      const sp3 = await page.evaluate(() => speed);
+      await page.keyboard.press('Minus'); const sp2 = await page.evaluate(() => speed);
+      await page.keyboard.press('Minus'); await page.keyboard.press('Minus'); const sp1 = await page.evaluate(() => speed);
+      const t0 = await page.evaluate(() => time); await page.waitForTimeout(400); const t1 = await page.evaluate(() => time);
+      R.check(p1 && !p2 && sp3 === 3 && sp2 === 2 && sp1 === 1 && t1 > t0, `Space pauses and resumes; + speeds up to ${sp3}x, - back to ${sp2}x and ${sp1}x; time runs (${(t1 - t0).toFixed(2)} s)`);
+    });
+
+    await group('endscreen', 'concede, report and end screen', async page => {
+      await page.click('#modeSeg button[data-kind="team"]');
+      await page.click('#sizeSeg button[data-size="2"]');
+      await toBattle(page, 'team');
+      // some battle time first, so the report has samples for its chart
+      await page.evaluate(() => { const t0 = performance.now(); while (time < 20 && performance.now() - t0 < 5000) update(1 / 30); });
+      await page.waitForSelector('#concedeBtn:not(.hidden)');
+      await page.click('#concedeBtn');
+      const armed = await page.evaluate(() => ({ text: document.getElementById('concedeBtn').textContent, over, my: myConcede }));
+      await page.click('#concedeBtn');
+      await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
+      const end = await page.evaluate(() => ({ my: myConcede, title: document.getElementById('endTitle').textContent, sub: document.getElementById('endSub').textContent,
+        rows: [...document.querySelectorAll('#endReport table tr')].slice(1).map(tr => tr.textContent), svg: !!document.querySelector('#endReport svg'),
+        names: ARMIES.map(A => armyWho(A)), n: ARMIES.length, winner }));
+      R.check(armed.text === 'Concede? Click again' && !armed.my && !armed.over, 'Concede: the first click asks again and the battle goes on');
+      R.check(end.my && end.winner === 1 && /conceded/i.test(end.title + end.sub), `the second click ends it: "${end.title}" / "${end.sub}"`);
+      const named = end.rows.length === end.n && end.names.every(nm => end.rows.some(r => r.includes(nm))) && end.rows.filter(r => r.includes('(you)')).length === 1;
+      R.check(named && end.svg, `battle report: ${end.rows.length} rows for the ${end.n} armies (${[...new Set(end.names)].join(', ')}), one marked (you), and the chart${named ? '' : ': ' + end.rows.join(' | ')}${end.svg ? '' : ' MISSING'}`);
+      // Rematch: a new battle with the same armies at swapped starts
+      const z0 = await page.evaluate(() => ARMIES.map(A => A.zone.y0));
+      await page.click('#rematchBtn');
+      await page.waitForFunction(() => !document.getElementById('setup').classList.contains('hidden') || !document.getElementById('deploy').classList.contains('hidden') || (started && !over), null, { timeout: 10000 });
+      if (await visible(page, '#setup')) await page.click('#nextBtn');
+      if (await visible(page, '#deploy')) await page.click('#readyBtn');
+      await page.waitForFunction(() => started && !deploying && !over, null, { timeout: 15000 });
+      const re = await page.evaluate(() => ({ n: ARMIES.length, z: ARMIES.map(A => A.zone.y0), sw: LINEUP.sw, end: document.getElementById('end').classList.contains('hidden') }));
+      R.check(re.n === end.n && re.end && re.sw === 1 && re.z.join() !== z0.join(), `Rematch: ${re.n} armies again, starts swapped (rematch ${re.sw})`);
+      // to the end, then Change your army: back to the muster screen
+      await page.evaluate(() => { countdown = 0; });
+      const r = await finishBattle(page);
+      await page.waitForSelector('#end:not(.hidden)', { timeout: 20000 });
+      await page.click('#againBtn');
+      const ag = await page.evaluate(() => ({ setup: !document.getElementById('setup').classList.contains('hidden'), end: document.getElementById('end').classList.contains('hidden'), sub: document.getElementById('setupSub').textContent }));
+      R.check(r.over && ag.setup && ag.end && /You command/.test(ag.sub), `after a battle of ${Math.round(r.time)} s, Change your army opens the muster screen`);
+      // and through deploy to another end, then Main menu
+      await page.click('#nextBtn'); await page.click('#readyBtn');
+      await page.waitForFunction(() => started && !deploying, null, { timeout: 15000 });
+      await page.evaluate(() => { countdown = 0; });
+      await page.click('#concedeBtn'); await page.click('#concedeBtn');
+      await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
+      await page.click('#menuBtn');
+      const menu = await page.evaluate(() => ({ intro: !document.getElementById('intro').classList.contains('hidden'), started, kind: KIND }));
+      R.check(menu.intro && !menu.started && menu.kind === 'team', 'Main menu: back on the menu, in the same mode');
+    });
+
+    await group('lesson', 'the lesson', async page => {
+      await page.click('#tutBtn');
+      await page.waitForFunction(() => started && !deploying && tut, null, { timeout: 15000 });
+      await page.evaluate(() => { countdown = 0; });
+      const step = () => page.evaluate(() => ({ n: tut.step, done: tut.done, text: document.getElementById('tutStep').textContent, shown: !document.getElementById('tutBox').classList.contains('hidden') }));
+      const s0 = await step();
+      R.check(s0.n === 0 && s0.shown && s0.text === 'Lesson · step 1 of 6', `the lesson opens on "${s0.text}"`);
+      const done = [];
+      const expect = async (n, what) => { await page.waitForFunction(n => tut.step >= n, n, { timeout: 3000 }).catch(() => {}); const s = await step(); if (s.n === n) done.push(what); return s; };
+      // 1 select: a click on a unit
+      const u = await onScreen(page);
+      await page.mouse.click(u.sx, u.sy);
+      await expect(1, 'select');
+      // 2 move: right-click on open ground
+      await page.mouse.click(u.sx, u.sy - 120, { button: 'right' });
+      await expect(2, 'move');
+      // 3 line: a right-drag with a few units selected
+      await page.evaluate(() => { selected.clear(); regs.filter(r => mine(r) && !r.hero).slice(0, 3).forEach(r => selected.add(r)); });
+      await page.mouse.move(u.sx - 150, u.sy - 150); await page.mouse.down({ button: 'right' });
+      await page.mouse.move(u.sx + 150, u.sy - 150, { steps: 10 }); await page.mouse.up({ button: 'right' });
+      await expect(3, 'line');
+      // 4 charge: cavalry selected, C
+      const cv = await onScreen(page, 'cav');
+      await page.mouse.click(cv.sx, cv.sy);
+      await page.keyboard.press('KeyC');
+      const s4 = await expect(4, 'charge');
+      const calm = await page.evaluate(() => tut.calm);
+      // 5 hold: the phalanx, G
+      await page.evaluate(() => { selected.clear(); regs.filter(r => mine(r) && r.type === 'phalanx').forEach(r => selected.add(r)); });
+      await page.keyboard.press('KeyG');
+      await expect(5, 'hold');
+      // 6 ability: Q
+      await page.keyboard.press('KeyQ');
+      const s6 = await expect(6, 'ability');
+      R.check(done.length === 6 && !calm && s4.n === 4, `every step done by mouse and keys: ${done.join(', ')}; the enemy moves after the charge`);
+      R.check(s6.done && s6.text === 'Lesson complete', `the box says "${s6.text}"`);
+      await page.click('#tutSkip');
+      const hid = await page.evaluate(() => document.getElementById('tutBox').classList.contains('hidden'));
+      R.check(hid, '"Hide" closes the lesson box');
+    });
+    await browser.close();
   }
 }
 
