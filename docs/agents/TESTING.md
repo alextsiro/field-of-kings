@@ -9,19 +9,22 @@ All commands run in `site/` after `npm ci`.
 | When | Command | Time | What it proves |
 |---|---|---|---|
 | After every change to `gaugamela-poc/index.html` | `node tests/t1.mjs 1.1` | about 10 s | Classic battles are identical to `classic.html` (seeded, six battles) |
-| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4` | about 15 s | Friends' pages still follow the host |
+| After changes near `frame`, `sendSnap`, `applySnap`, `replicaUpdate` | `node tests/t1.mjs 1.4 1.6 1.7` | about 15 s | Friends' pages still follow the host, and their battle report and end screen end when the host's does (T1.6, T1.7) |
 | After any change in `site/` or to the game file | `node tests/build-check.mjs` | seconds | The site still builds and the content policy matches |
+| After any change to `site/build.mjs`, `site/wrapper/` or `site/room-shim.js` | `node tests/unit-build.mjs` | about a second | The build refuses every forbidden tag, a second script and each test word (altered copies in a temporary folder); script hashes after CRLF to LF; `window.__BUILD` with `-changed`; the `/*TT3*/` cut (issue 8) |
+| After any change to the game file | `npm run test:unit` (`tests/unit-game.mjs`) | under a second | The pure helpers (rules, army building, specs, field, flood, names, lineups) give their exact results |
 
-A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 and the relay and stand-in unit tests on every push and pull request (`.github/workflows/checks.yml`, about half a minute), and the seeded scenarios on pull requests that touch the game file or the scenarios; a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 
 | Area changed | Run | Time | Heavy? |
 |---|---|---|---|
 | Battle rules, combat, movement, computer | `npm test` (build-check + T1.1 to T1.5) | about 4 min, 14 threads | yes |
+| Any change to the game file | `npm run test:scenarios` (15 seeded battles: every mode, stratagem and extra, compared with `tests/scenarios.json`; `--update` rewrites them only when a change was meant to alter battles, and the pull request must say so and why) | about 40 s, 3 threads | no |
 | Menu, HUD, input, storage, drawing | `node tests/e2e.mjs` (groups: solo, input, storage, touch, refresh, perf) | about 5 min | medium |
 | Online play in the game file | `npm run test:online` (duel, team4, team6, ffa7, team8; `--fog`, `--flood`, `--net=`) | about 4 min | medium |
-| Relay (`worker.js`) or stand-in (`room-shim.js`) | `npm run test:relay` (T2.1 to T2.9; shorten with `--minutes=` and `--rooms-minutes=`) | 25 min full | yes |
+| Relay (`worker.js`) or stand-in (`room-shim.js`) | `npm run test:relay-unit` (`tests/unit-relay.mjs`: both in plain Node with a fake clock, every limit and drop-out case; also in CI), then `npm run test:relay` (T2.1 to T2.9 against the real runtime; shorten with `--minutes=` and `--rooms-minutes=`) | under 1 s; 25 min full | no; yes |
 | Drop-outs, limits, slow or hidden pages | `npm run test:trouble` | long | yes |
 | Long play | `npm run test:soak` | 30 min | yes |
 | After a deploy (owner only) | `npm run test:live` | minutes | no |
@@ -69,4 +72,36 @@ Rules for every pull request:
 3. **No gaming.** Do not exclude files or lines to reach the number, and do not write tests that run code without checking its result. Excluding something needs a written reason in the pull request.
 4. Coverage is a floor, not the goal. The standing checks and the acceptance criteria still decide whether the work is right.
 
-Status: the coverage report and the 70% gate are built by the issues in the milestone **M1 Test foundation and 70% coverage**. Until `npm run coverage` exists, rule 2 applies (add the tests the issue lists) and the figure is not yet measured. Once it exists, this section must give the command, the current figures and the date.
+Status: the 70% gate is built by issue 9 of the milestone **M1 Test foundation and 70% coverage**. The report exists (issue 3):
+
+- **Command**: `npm run coverage -- --quick` in `site/` (about 4 minutes: build-check, unit-build, the unit tests, the relay and stand-in unit tests, T1.1 and T1.4/T1.5, T2.1, T2.4, T2.6 to T2.9, the e2e groups solo, input, storage, touch and refresh in Chromium, the online duel). `npm run coverage` is the full form (all of T1 and T2, every e2e group, every online game; T2 alone takes about 25 minutes). `npm run coverage -- --report` prints the report again without running tests.
+- **Output**: a table on the console (part, lines, covered, percent, overall, and the ten largest gaps in the game script), `site/coverage/summary.json`, `site/coverage/lcov.info` (open with any lcov viewer) and each suite's log in `site/coverage/logs/`. `site/coverage/` is not committed.
+- **How**: Node tests run under `NODE_V8_COVERAGE`; `tests/lib/load.mjs` and `tests/lib/players.mjs` give the game's script and the stand-in a source name (`//# sourceURL=`, added by the loader, never in the game file) so V8 reports them by name. Browser tests run with `COVERAGE=1`: every Chromium page records Playwright's `page.coverage` (`coverPage` in `tests/e2e/lib.mjs`; Firefox and WebKit have no such report). All reports are joined: a line is covered when any test reached it. A line counts when it has code: blank lines, comment-only lines and lines of only closing brackets do not. A suite whose checks fail still counts for coverage, and the runner lists it.
+- **The relay** (`site/worker.js`) runs inside `wrangler dev`'s own runtime, which neither kind of coverage sees; it counts what `tests/unit-relay.mjs` reaches by importing the file in Node (issue 7, 13 Dec 2026: `cloudflare:workers` resolved to a stand-in by a module hook, the Durable Object's context, `WebSocketPair` and `Response` faked). Plain Node was chosen over `@cloudflare/vitest-pool-workers`: no new dependency, its V8 coverage joins this report (the pool's goes through istanbul), and a fake clock passes the 10 s and 15 s drop-out waits at once. The real runtime stays covered by `npm run test:relay`.
+
+Baseline, 13 Dec 2026, commit 0b99101 (main) plus this report's test changes (game file unchanged), quick form, Linux cloud session (4 shared cores, Node 22.23, Playwright's Chromium), two runs:
+
+| Part | Lines with code | Covered | Percent (run 1 / run 2) |
+|---|---|---|---|
+| Game (`gaugamela-poc/index.html` script) | 3,950 | 3,153 / 3,170 | 79.8% / 80.3% |
+| Relay (`site/worker.js`) | 136 | 0 | 0.0% |
+| Stand-in (`site/room-shim.js`) | 168 | 162 | 96.4% |
+| Build (`site/build.mjs`) | 117 | 114 | 97.4% |
+| **Overall** | 4,371 | 3,429 / 3,446 | **78.4% / 78.8%** |
+
+After issue 7 (13 Dec 2026, `tests/unit-relay.mjs` added to both forms; quick form, one run): relay 136 of 136 (100.0%), stand-in 168 of 168 (100.0%), game 79.3%, build 97.4%, overall 81.2%. Every part is now above 70%.
+
+Reports joined in both runs (Node / browser pages): game 3 / 11, stand-in 2 / 11, build 3 / 0. Every browser page runs both the game and the stand-in, so the two browser counts must be equal; the runner prints a warning when they are not. (A first measurement had game 9 against stand-in 11 and 75%: `startRelay` had found another checkout's relay on the online test's port and the duel's pages ran that checkout's game. `startRelay` now takes the next free port and waits for this checkout's own page.) The browser suites bring most of the game's figure; the relay is the part below 70%. Ten largest gaps in the game script (run 2; uncovered lines counted in the innermost named function):
+
+| Function (line in `index.html`) | Uncovered lines with code | Lines with code in it |
+|---|---|---|
+| `render` (2473) | 49 | 236 |
+| `drawFigure` (2288) | 39 | 113 |
+| `drawObjectives` (2794) | 34 | 36 |
+| `giveOrder` (3002), orders from keys and the command bar: never ran | 32 | 32 |
+| `onPeersN` (4489), the new modes' online play | 27 | 66 |
+| `updateObjectives` (1359): never ran | 25 | 25 |
+| `updateSight` (1642), the computer's fog of war: never ran | 23 | 23 |
+| `makeObjectives` (1334): never ran | 19 | 19 |
+| `drawFlood` (1258): never ran | 16 | 16 |
+| `updateFog` (1602) | 16 | 28 |

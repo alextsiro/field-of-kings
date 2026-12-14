@@ -1,16 +1,26 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
 // - ffa7:  all against all of seven people on the large Crossroads field (the same steps; every friend concedes).
+// - takeback: 2 v 2; a friend's page closes mid-battle and a new page takes the army back by the invite link (D2).
+// - watch: team8 with a ninth page watching from the lobby and a tenth that starts watching mid-battle (D10): no place
+//          taken, the lobby counts them, no fog, nothing to press, an order they send anyway is ignored, the same end and
+//          report as the players, the rematch and the return to the lobby; the host's presence carries nothing of theirs
+//          and its largest write is not larger than team8's (team8 always runs first); a watcher entry that never builds
+//          the battle stops the re-sent start after about 15 s.
+// team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
+// pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
+// host leaves (D3) on every page, and that it fits at 1366 x 768 and 820 x 600. Every team game reports the host's largest presence.
 // During each battle (TT4) it reads the host's page and friends' pages at the same moment and measures T4.1 (how far a
 // friend draws a moving unit from where it is), T4.2 (largest move between two frames against the unit's top speed,
 // and moves backwards), T4.3 (snapshot age), T4.4 (a friend's order: until the host has it, until the friend's unit
 // turns), T4.6 (end screen and battle report on every page) and T4.7 (bytes a second into a friend's page).
 // --net sets the bad-connection settings (TT3) of every friend's page: one of the plan's four connections (default good)
 // or TT3 settings; the host's page is on the good connection unless --host-net names another (or "same").
+// --port=N: the relay's first port (default 8795; the next free one is taken if it is busy).
 // Builds a test build first and the normal build again at the end. Writes tests/out/online.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from '../build.mjs';
 import { startRelay } from './lib/relay.mjs';
+import { coverPage } from './e2e/lib.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -63,6 +74,7 @@ const pages = [];
 async function open(hash = '', net = hash ? NET : HOST_NET) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
+  await coverPage(page);   // only with COVERAGE=1 (npm run coverage)
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
@@ -73,6 +85,17 @@ async function open(hash = '', net = hash ? NET : HOST_NET) {
   return page;
 }
 const E = (page, fn, arg) => page.evaluate(fn, arg);
+// the host's whole presence after each write, in bytes (the room refuses one over 4,096)
+const PRESENCE_METER = () => {
+  const r = net.room, write = r.presence.bind(r), cur = {}, enc = new TextEncoder();
+  window.__pmax = 0;
+  r.presence = patch => {
+    for (const k in patch) { if (patch[k] === null || patch[k] === undefined) delete cur[k]; else cur[k] = patch[k]; }
+    const n = enc.encode(JSON.stringify(cur)).length;
+    if (n > window.__pmax) window.__pmax = n;
+    return write(patch);
+  };
+};
 const roomOf = link => link.slice(link.indexOf('#') + 1);
 
 // muster and deploy with the defaults, until the battle runs
@@ -95,7 +118,7 @@ const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { t
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
 const RECORDER = () => {
-  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [] };
+  const R = window.__rec = { frames: 0, ages: [], worst: 0, jumps: 0, back: 0, backs: [], red: 0, yellow: 0, slowText: 0, prev: new Map(), t: performance.now(), bytesIn: [], moves: 0 };
   let lastB = 0;
   (function loop() {
     const now = performance.now(), dt = (now - R.t) / 1000; R.t = now;
@@ -114,6 +137,7 @@ const RECORDER = () => {
           const ratio = d / Math.max(r.t.speed * 1.6 * 1.25 * dt, 1e-6);   // a charge with a King's boost is the fastest a unit goes
           if (ratio > R.worst) { R.worst = ratio; R.worstAt = { id: r.id, d: +d.toFixed(1), dt: Math.round(dt * 1000), speed: r.t.speed, o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), age: window.__stats.snapAge, mine: mine(r) }; }
           if (ratio > 3 && d > 1) R.jumps++;
+          if (d > 0.5) R.moves++;
           proj = (dx * Math.cos(r.a) + dy * Math.sin(r.a)) / Math.max(dt, 1e-6);
           if (!r.flee && !r.engFlag && p.proj > 5 && proj < -5) { R.back++; if (R.backs.length < 6) R.backs.push({ id: r.id, mine: mine(r), was: Math.round(p.proj), now: Math.round(proj), dt: Math.round(dt * 1000), a: +(r.a - p.a).toFixed(2), o: Math.round(Math.hypot(r.ox || 0, r.oy || 0)), v: Math.round(Math.hypot(r.vx || 0, r.vy || 0)), hFlee: !!r.hFlee, order: r.orderUntil > now }); }
         }
@@ -202,9 +226,70 @@ async function endTest(scn, host, friends) {
   const h = ends[0];
   const same = ends.every(e => e.w === h.w && e.lost === h.lost);
   const sameReport = ends.every(e => e.report === h.report);
-  check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`);
+  check(scn, same, `T4.6 winner and men lost the same on every page (winner team ${h.w}, ${h.t} s)`, same ? undefined : ends.map(e => [e.w, e.lost, e.t]));
   check(scn, sameReport && h.report.length > 20, `T4.6 the battle report is identical on every page, apart from "(you)" and "(your team)" (${h.report.length} characters)`,
     sameReport ? undefined : ends.map(e => e.report));
+}
+
+// D4: pause in an online battle of the new modes
+async function pauseTest(S, host, friends, ally, foe) {
+  const all = [host, ...friends];
+  const name = await E(foe, () => pref.nick);
+  const pausedAt = () => Promise.all(all.map(p => p.waitForFunction(n => paused && pauseText() === 'Paused by ' + n ? Date.now() : 0, name, { timeout: 5000, polling: 'raf' }).then(h => h.jsonValue(), () => 0)));
+  const goneOn = ms => Promise.all(all.map(p => p.waitForFunction(() => !paused ? Date.now() : 0, null, { timeout: ms, polling: 'raf' }).then(h => h.jsonValue(), () => 0)));
+  const still = () => Promise.all(all.map(p => E(p, () => ({ t: time, h: hist.t.length, u: regs.filter(r => r.alive).map(r => [r.x, r.y]), btn: document.getElementById('pauseBtn').textContent }))));
+  // 1. a friend of the other team pauses with Space: every page stops and names them
+  let t0 = Date.now();
+  await foe.keyboard.press('Space');
+  let at = await pausedAt();
+  const ms = at.map(t => t ? t - t0 : null);
+  check(S, at.every(Boolean) && Math.max(...ms) <= 500, `pause: a friend presses Space; every page shows "Paused by ${name}" after ${ms.join(', ')} ms (target 500 or less)`);
+  const a = await still();
+  await sleep(1500);
+  const b = await still();
+  const moved = a.map((x, i) => Math.max(0, ...x.u.map((u, k) => Math.hypot(u[0] - b[i].u[k][0], u[1] - b[i].u[k][1]))));
+  check(S, a.every((x, i) => x.t === b[i].t && x.h === b[i].h) && moved.every(d => d === 0) && b.every(x => x.btn === 'Resume (Space)'),
+    `pause: over 1.5 s battle time stands still on every page (${b.map(x => x.t).join(', ')} s), report samples too, units moved at most ${Math.max(...moved)} map units; the button reads "${b[0].btn}"`);
+  const stepped = await E(host, () => { const t = time; step(0.05, 0.3); return time === t; });   // what the hidden page's timer calls
+  check(S, stepped, 'pause: the host\'s step for a hidden page (hiddenTicker) does not move the battle');
+  // 2. another page (an ally of the host) ends it with the button; friends' units must not jump
+  for (const f of [ally, foe]) await E(f, () => Object.assign(window.__rec, { jumps: 0, back: 0, worst: 0, frames: 0, backs: [], moves: 0 }));
+  // an order given during the pause: the unit marches once the battle goes on
+  await E(foe, () => {
+    const u = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.engFlag && !(r.t && r.t.bodyguard));
+    if (u) { const sd = u.a + Math.PI / 2; u.tx = Math.round(u.x + 200 * Math.cos(sd)); u.ty = Math.round(u.y + 200 * Math.sin(sd)); u.target = null; u.tfacing = null; u.hold = false; sendOrder(u); }
+  });
+  await sleep(300);
+  const hT = await E(host, () => time);
+  t0 = Date.now();
+  await ally.click('#pauseBtn');
+  at = await goneOn(5000);
+  await sleep(3000);
+  const rec = await Promise.all([ally, foe].map(f => E(f, () => ({ j: window.__rec.jumps, b: window.__rec.back, w: window.__rec.worst, f: window.__rec.frames, m: window.__rec.moves }))));
+  const hT2 = await E(host, () => time);
+  check(S, at.every(Boolean) && hT2 > hT + 2 && rec.every(r => r.j === 0 && r.b === 0 && r.f > 0) && rec.some(r => r.m > 0),
+    `pause: another friend resumes with the button; every page goes on after ${at.map(t => t ? t - t0 : null).join(', ')} ms; in the next 3 s friends' units moved at most ${Math.max(...rec.map(r => r.w)).toFixed(2)} times top speed between frames (${rec.reduce((s, r) => s + r.m, 0)} unit moves seen), ${rec.reduce((s, r) => s + r.j, 0)} jumps, ${rec.reduce((s, r) => s + r.b, 0)} backwards (target none)`);
+  // 3. the same friend's second pause ends by itself after 60 s
+  t0 = Date.now();
+  await foe.keyboard.press('Space');
+  at = await pausedAt();
+  const p0 = Math.min(...at.filter(Boolean));
+  at = await goneOn(70000);
+  const lasted = at.map(t => t ? (t - p0) / 1000 : null);
+  check(S, at.every(Boolean) && lasted.every(x => x >= 59 && x <= 62), `pause: a second pause ends by itself after ${lasted.map(x => x && x.toFixed(1)).join(', ')} s on the pages (target 60)`);
+  // 4. a third is refused, with a message on the friend's page
+  await sleep(500);
+  await foe.keyboard.press('Space');
+  await sleep(1500);
+  const third = await Promise.all(all.map(p => E(p, () => paused)));
+  const msg = await E(foe, () => document.getElementById('toasts').textContent);
+  check(S, third.every(x => !x) && /used both your pauses/.test(msg), `pause: a third pause by the same friend is refused (paused on ${third.filter(Boolean).length} pages; message "${/used both your pauses/.test(msg) ? 'You have used both your pauses in this battle.' : msg}")`);
+  // 5. a third request written straight into the friend's presence, past its own count: the host must ignore it
+  await E(foe, () => { net.pzSeq++; net.pzReq = [net.round, net.pzSeq, 1]; setPresence({ g: guestNG() }); });
+  await sleep(1500);
+  const forced = await Promise.all(all.map(p => E(p, () => paused)));
+  const used = await E(host, () => net.pzUsed.slice());
+  check(S, forced.every(x => !x), `pause: a third request written straight into the friend's presence is ignored by the host (paused on ${forced.filter(Boolean).length} pages; pauses used per army ${JSON.stringify(used)})`);
 }
 
 async function noErrors(scn, list) {
@@ -251,12 +336,43 @@ async function duel() {
 
 // ---------- team battles of people only ----------
 // kind 'team': size people a side; kind 'ffa': all against all of size people (each their own team)
+// D3 (#35): every lobby page (host and friends) shows the line that the battle ends if the host leaves, and it fits
+// without overflow at 1366 x 768 and in a narrow window (820 x 600; below 800 wide the site covers the page)
+const HOST_LINE = "The host's page runs the battle: if the host leaves, it ends for everyone.";
+async function hostNoteTest(S, host, friends) {
+  const list = [host, ...friends];
+  const shown = await Promise.all(list.map(p => waitFor(p, t => {
+    const e = document.getElementById('hostNote');
+    return !!e && e.textContent === t && e.getClientRects().length > 0 && !e.closest('.hidden');
+  }, HOST_LINE, 5000)));
+  check(S, shown.every(Boolean), `the host-leaves line shows in the lobby on the host's page and every friend's page (${shown.filter(Boolean).length} of ${list.length})`);
+  const fits = [];
+  for (const [w, h] of [[1366, 768], [820, 600]]) {
+    for (const p of list) {
+      await p.setViewportSize({ width: w, height: h });
+      const r = await E(p, () => {
+        const e = document.getElementById('hostNote'), card = e && e.closest('.card');
+        if (!e || !card) return { ok: false };
+        const a = e.getBoundingClientRect(), c = card.getBoundingClientRect();
+        return { ok: e.scrollWidth <= e.clientWidth && a.left >= c.left - 0.5 && a.right <= c.right + 0.5 && a.right <= innerWidth && card.scrollWidth <= card.clientWidth,
+          w: Math.round(a.width), lines: Math.round(a.height / (parseFloat(getComputedStyle(e).lineHeight) || 20)) };
+      });
+      fits.push({ w, h, ...r });
+    }
+  }
+  for (const p of list) await p.setViewportSize({ width: 1280, height: 800 });
+  const bad = fits.filter(f => !f.ok);
+  check(S, !bad.length, `the line fits without overflow at 1366 x 768 and 820 x 600 on all ${list.length} pages` + (bad.length ? ` (${bad.length} overflow)` : ''), fits);
+}
+
 async function team(S, size, kind = 'team') {
   const n = kind === 'team' ? size * 2 : size;
   console.log(`\n${S}: ${kind === 'team' ? `${size} v ${size}` : `all against all, ${n} armies`}, all people, friends' lines ${NET}, host's ${HOST_NET}`);
   const host = await open();
+  await E(host, PRESENCE_METER);
   await host.click(`#modeSeg button[data-kind="${kind}"]`);
   await fogOn(host);
+  if (S === 'watch' && !FOG) { const b = host.locator('#exSeg button[data-ex="2"]'); if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click(); }   // fog on: the watcher must see past it
   await E(host, k => setLobbySize(k), size);
   await host.click('#hostBtn');
   const link = await host.inputValue('#mpLinkTxt');
@@ -272,10 +388,25 @@ async function team(S, size, kind = 'team') {
   }
   const seated = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
   check(S, seated === n - 1, `${n - 1} friends took places through the link (${seated} seated)`);
+  if (S === 'team4') await hostNoteTest(S, host, friends);
+  const watchers = [], wPeers = [];
+  if (S === 'watch') {
+    const w = await open(roomOf(link));
+    const offered = await waitFor(w, () => !!document.querySelector('#mp [data-watch]'), null, 10000);
+    const noPlace = await E(w, () => !document.querySelector('#mp [data-slot]'));
+    check(S, offered && noPlace, `a ninth page is offered "Watch" for the full lobby (no open place: ${noPlace})`);
+    if (!offered) return;
+    await w.click('#mp [data-watch]');
+    const inLobby = await waitFor(w, () => net.state === 'lobby' && net.watch && !document.getElementById('intro').classList.contains('hidden'), null, 10000);
+    watchers.push(w); wPeers.push(await E(w, () => myPeer()));
+    const counted = await Promise.all([host, friends[0], w].map(p => waitFor(p, () => /1 person is watching/.test((document.getElementById('watchNote') || {}).textContent || ''), null, 10000)));
+    const seated2 = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
+    check(S, inLobby && counted.every(Boolean) && seated2 === n - 1, `the watcher waits in the lobby, the lobby says "1 person is watching" on the host's, a friend's and the watcher's page (${counted.filter(Boolean).length} of 3), ${seated2} friends still seated`);
+  }
   await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
   await host.click('#mpBegin');
-  const all = await Promise.all([host, ...friends].map(p => toBattle(p)));
-  check(S, all.every(Boolean), `all ${n} pages muster, deploy and start the battle (${all.filter(Boolean).length})`);
+  const all = await Promise.all([host, ...friends, ...watchers].map(p => toBattle(p)));
+  check(S, all.every(Boolean), `all ${n + watchers.length} pages muster, deploy and start the battle (${all.filter(Boolean).length})`);
   if (!all.every(Boolean)) return;
   await Promise.all([host, ...friends].map(p => waitFor(p, () => countdown === 0)));
   const teams = await Promise.all(friends.map(f => E(f, () => myTeam())));
@@ -295,48 +426,247 @@ async function team(S, size, kind = 'team') {
   await watch(S, host, kind === 'ffa' ? friends.slice(0, 2) : [ally, foe].filter(Boolean), SECONDS);
   const largest = await E(host, () => window.__stats.bytesOut);
   note(S, `the host sent ${largest} bytes a second at the end of the watch`);
+  if (S === 'watch') await watchTest(S, host, friends, watchers, wPeers, link);
+  if (S === 'team4') await pauseTest(S, host, friends, ally, foe);
+  const pmax = await E(host, () => window.__pmax);
+  check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes (limit 4,096)`);
+  out.pmax = out.pmax || {}; out.pmax[S] = pmax;
+  if (S === 'watch') {
+    const gs = await E(host, () => JSON.stringify(net.gNow));
+    check(S, wPeers.every(q => !gs.includes(q)) && !gs.includes('watch'), `the host's entry names no watcher (${gs.length} bytes)`);
+    check(S, !!out.pmax.team8 && pmax <= out.pmax.team8, `the host's largest presence with watchers (${pmax} bytes) is not larger than in team8 without them, run just before (${out.pmax.team8} bytes)`);
+  }
   // the other team concedes; the host's team wins
   for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
-  await endTest(S, host, friends);
+  await endTest(S, host, [...friends, ...watchers]);
+  if (S === 'watch') {
+    const wEnd = await Promise.all(watchers.map(w => E(w, () => ({ title: document.getElementById('endTitle').textContent, re: document.getElementById('rematchBtn').classList.contains('hidden'), m: match.me + match.foe + match.draw }))));
+    check(S, wEnd.every(e => / win$|^A draw$/.test(e.title) && e.re && e.m === 0), `each watcher's end screen names the winner ("${wEnd.map(e => e.title).join('", "')}"), no Rematch button, no match score`);
+  }
   await Promise.all([host, ...friends].map(p => p.click('#rematchBtn')));
-  const re = await Promise.all([host, ...friends].map(p => toBattle(p, 2)));
+  const re = await Promise.all([host, ...friends, ...watchers].map(p => toBattle(p, 2)));
   const st = re.every(Boolean) ? undefined : await Promise.all([host, ...friends].map(p => E(p, () => ({ s: net.state, started, round: net.round, ph: net.ph, over, re: net.wantRe,
     vis: ['setup', 'deploy', 'end', 'intro'].filter(id => !document.getElementById(id).classList.contains('hidden')), status: (document.getElementById('status') || {}).textContent }))));
-  check(S, re.every(Boolean), `the rematch starts on all ${n} pages (round 2)`, st);
+  check(S, re.every(Boolean), `the rematch starts on all ${n + watchers.length} pages (round 2)`, st);
   if (!re.every(Boolean)) return;
   // players' names: every page names every person's army with the name typed before hosting or joining
-  const names = await Promise.all([host, ...friends].map(p => E(p, () => ARMIES.map(A => armyNick(A)))));
+  const names = await Promise.all([host, ...friends, ...watchers].map(p => E(p, () => ARMIES.map(A => armyNick(A)))));
   const want = names[0].filter(Boolean).length;
   check(S, want === n && names.every(a => JSON.stringify(a) === JSON.stringify(names[0])), `every page shows the ${n} players' names (${names[0].join(', ')})`);
   // party play: after the battle the host takes everyone back to the lobby, friends keep their places, a new battle on another field
   for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
-  const ended = await Promise.all([host, ...friends].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 20000)));
-  if (!ended.every(Boolean)) { check(S, false, 'the second battle ends on every page'); return; }
+  const ended = await Promise.all([host, ...friends, ...watchers].map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 20000)));
+  if (!ended.every(Boolean)) {
+    const st2 = await Promise.all([host, ...friends, ...watchers].map(p => E(p, () => ({ s: net.state, over, round: net.round, watch: !!net.watch, t: Math.round(time), end: !document.getElementById('end').classList.contains('hidden') }))));
+    check(S, false, 'the second battle ends on every page', st2.filter((x, i) => !ended[i])); return;
+  }
   await waitFor(host, () => !document.getElementById('lobbyBtn').classList.contains('hidden'), null, 5000);
   await host.click('#lobbyBtn');
-  const back = await Promise.all([host, ...friends].map(p => waitFor(p, () => net.state === 'lobby' && !document.getElementById('intro').classList.contains('hidden'), null, 10000)));
+  const back = await Promise.all([host, ...friends, ...watchers].map(p => waitFor(p, () => net.state === 'lobby' && !document.getElementById('intro').classList.contains('hidden'), null, 10000)));
   const kept = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
-  check(S, back.every(Boolean) && kept === n - 1, `back to the lobby on all ${n} pages, ${kept} friends still seated`);
+  check(S, back.every(Boolean) && kept === n - 1, `back to the lobby on all ${n + watchers.length} pages, ${kept} friends still seated`);
   if (kind !== 'ffa') await host.click('#mapSeg button[data-map="river"]');
   await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
   await host.click('#mpBegin');
-  const third = await Promise.all([host, ...friends].map(p => toBattle(p, 3)));
-  const maps = await Promise.all([host, ...friends].map(p => E(p, () => mapId)));
-  check(S, third.every(Boolean) && maps.every(m => m === maps[0]), `a new battle from the lobby starts on all ${n} pages (map ${maps[0]})`);
-  await noErrors(S, [host, ...friends]);
-  for (const p of [host, ...friends]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+  const third = await Promise.all([host, ...friends, ...watchers].map(p => toBattle(p, 3)));
+  const maps = await Promise.all([host, ...friends, ...watchers].map(p => E(p, () => mapId)));
+  check(S, third.every(Boolean) && maps.every(m => m === maps[0]), `a new battle from the lobby starts on all ${n + watchers.length} pages (map ${maps[0]})`);
+  await noErrors(S, [host, ...friends, ...watchers]);
+  for (const p of [host, ...friends, ...watchers]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
+// ---------- D10: watching without playing ----------
+// in battle: the watcher from the lobby has no army and no fog and nothing to press; a second page starts watching
+// mid-battle (the start goes out again for it); an order sent anyway from a watcher's page moves nothing
+async function watchTest(S, host, friends, watchers, wPeers, link) {
+  const w = watchers[0];
+  const view = await E(w, () => ({ army: myArmy, fog: fogViewOn, unseen: regs.filter(r => r.alive && !seen(r)).length,
+    pressed: ['concedeBtn', 'pauseBtn', 'chat', 'outBox'].filter(id => !document.getElementById(id).classList.contains('hidden')) }));
+  const players = await Promise.all([host, ...friends].map(p => E(p, () => regs.filter(r => r.alive && r.team !== myTeam() && !seen(r)).length)));
+  check(S, view.army === -1 && !view.fog && view.unseen === 0 && !view.pressed.length,
+    `the watcher has no army, no fog (${view.unseen} units hidden; players' pages hide ${players.join(', ')}), and no Concede, Pause, quick messages or "army out" box (${view.pressed.join(', ') || 'none shown'})`);
+  // a tenth page opens the link mid-battle and watches
+  const pBefore = await E(host, () => window.__pmax);
+  const late = await open(roomOf(link));
+  const offered = await waitFor(late, () => !!document.querySelector('#mp [data-watch]'), null, 10000);
+  if (offered) await late.click('#mp [data-watch]');
+  const t0 = Date.now();
+  const built = offered && await waitFor(late, () => net.state === 'playing' && started && myArmy === -1, null, 20000);
+  const ms = Date.now() - t0;
+  watchers.push(late); wPeers.push(await E(late, () => myPeer()));
+  await sleep(3000);
+  const pAfter = await E(host, () => window.__pmax), resent = await E(host, () => !!net.wWait);
+  check(S, pAfter <= pBefore && !resent, `the host's largest presence did not grow while the start went out again for the late watcher (${pBefore} bytes before, ${pAfter} after; start sent: ${resent})`);
+  const [hs, ls] = await Promise.all([host, late].map(p => E(p, () => ({ armies: ARMIES.length, units: regs.length, alive: regs.filter(r => r.alive && !r.flee).length, t: time }))));
+  check(S, built && hs.armies === ls.armies && hs.units === ls.units && Math.abs(hs.t - ls.t) < 2,
+    `a page that opens the link mid-battle watches it within ${ms} ms: ${ls.armies} armies, ${ls.units} units (host ${hs.units}), ${ls.alive} standing (host ${hs.alive}), time ${ls.t.toFixed(1)} s (host ${hs.t.toFixed(1)})`);
+  // an order sent anyway, at a unit of a seated friend's army whose commander is a King (with an ability): once in the watcher's own entry,
+  // once dressed as that friend's entry (with an ability, a concession and a pause); then the friend's own page sends the same order
+  const tg = await E(host, () => {
+    const A = ARMIES.find(B => LINEUP.sl[B.slot].k === 'p' && ABILITIES[B.hero]) || ARMIES.find(B => LINEUP.sl[B.slot].k === 'p');
+    const r = regs.find(q => q.army === A.id && q.alive && !q.flee && !q.wait && !q.hero && !q.engFlag) || regs.find(q => q.army === A.id && q.alive && !q.flee && !q.wait && !q.hero);
+    const h = regs.find(q => q.hero && q.army === A.id), foe = regs.find(q => q.team !== A.team && q.alive && !q.flee);
+    return { slot: A.slot, id: r.id, tx: 37, ty: 41, t: foe.id, before: { tx: Math.round(r.tx), ty: Math.round(r.ty), target: r.target ? r.target.id : 0 }, abT: h ? h.abT || 0 : null, king: !!h && !!ABILITIES[A.hero] };
+  });
+  const fslots = await Promise.all(friends.map(f => E(f, () => net.slot)));
+  const owner = friends[fslots.indexOf(tg.slot)];
+  await E(w, u => {
+    setPresence({ g: { ...watchG(), o: [[u.id, 999, u.tx, u.ty, null, u.t, 1, 0]] } });
+    setTimeout(() => setPresence({ g: { ...watchG(), role: 'guest', slot: u.slot, o: [[u.id, 1000, u.tx, u.ty, null, u.t, 1, 0]], ab: 9, cd: net.round, pz: [net.round, 9, 1] } }), 700);
+    setTimeout(() => setPresence({ g: watchG() }), 1800);
+  }, tg);
+  await sleep(2600);
+  const after = await E(host, u => { const r = byId.get(u.id), A = ARMIES.find(B => B.slot === u.slot), h = regs.find(q => q.hero && q.army === A.id);
+    return { tx: Math.round(r.tx), ty: Math.round(r.ty), target: r.target ? r.target.id : 0, abT: h ? h.abT || 0 : null, paused, standing: regs.filter(q => q.army === A.id && q.alive && !q.flee).length, seated: LINEUP.sl.filter(x => x.k === 'p').length }; }, tg);
+  check(S, after.tx !== tg.tx && after.ty !== tg.ty && after.target !== tg.t && after.abT === tg.abT && tg.king && !after.paused && after.standing > 0 && after.seated === friends.length,
+    `an order, the King's ability, a pause and a concession sent from a watcher's page (also dressed as the friend in place ${tg.slot}) are ignored by the host: the friend's unit ${tg.id} goes to ${after.tx}, ${after.ty}, target ${after.target} (before ${tg.before.tx}, ${tg.before.ty}, target ${tg.before.target}; sent ${tg.tx}, ${tg.ty}, target ${tg.t}); ability cooldown ${tg.abT} then ${after.abT}; paused ${after.paused}; ${after.seated} friends seated`);
+  // control: the friend's own page sends the same order, and the host moves the unit
+  const ctl = owner && await E(owner, u => { const r = byId.get(u.id); if (!r) return false; r.tx = 53; r.ty = 59; r.target = null; r.tfacing = null; sendOrder(r); return true; }, tg);
+  const moved = !!ctl && await waitFor(host, id => { const r = byId.get(id); return r && Math.abs(r.tx - 53) < 2 && Math.abs(r.ty - 59) < 2; }, tg.id, 5000);
+  check(S, moved, `control: the same order from the friend's own page reaches the host (unit ${tg.id} goes to 53, 59: ${moved})`);
+  // a watcher entry that never builds the battle: the host stops re-sending the start after about 15 s
+  const code = await E(host, () => net.code);
+  const stale = await open(roomOf(link));
+  await E(stale, c => { net.code = c; setPresence({ g: { v: 2, code: c, role: 'watch', nm: 'Stale' } }); }, code);
+  const on = await waitFor(host, () => !!net.wWait && !!(net.gNow && net.gNow.start), null, 5000);
+  const s0 = Date.now();
+  const off = await waitFor(host, () => !net.wWait && !(net.gNow && net.gNow.start), null, 25000);
+  const lapse = Date.now() - s0;
+  check(S, on && off && lapse < 17000, `a watcher entry that never builds the battle: the host re-sends the start (${on}) and stops after ${lapse} ms (target about 15,000), smaller parts end with it`);
+  await stale.context().close(); pages.splice(pages.indexOf(stale), 1);
+}
+
+// ---------- D2: take back an army after a drop ----------
+// 2 v 2 of four people: a friend's page is closed mid-battle, the computer plays the army, a new page opens the invite
+// link, takes the army back, and must show the host's men per army within 5 s and give orders; a second claim is refused
+// per army: men still fighting, men lost (stats.lost) and units broken, as a page shows them
+const MEN = () => ARMIES.map(A => { const u = regs.filter(r => r.army === A.id); return [u.filter(r => r.alive && !r.flee && !r.wait).reduce((t, r) => t + r.n, 0), stats.lost[A.id] || 0, u.filter(r => r.broken).length]; });
+async function takeback() {
+  const S = 'takeback';
+  console.log(`\n${S}: 2 v 2 of four people, a friend leaves mid-battle and a new page takes the army back; friends' lines ${NET}`);
+  const host = await open();
+  await E(host, PRESENCE_METER);
+  await host.click('#modeSeg button[data-kind="team"]');
+  await fogOn(host);
+  await E(host, () => setLobbySize(2));
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const friends = [];
+  for (let i = 1; i < 4; i++) {
+    const f = await open(roomOf(link));
+    if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000)) { check(S, false, `friend ${i} sees an open place`); return; }
+    await f.click('#mp [data-slot]');
+    if (!await waitFor(f, () => net.state === 'lobby', null, 10000)) { check(S, false, `friend ${i} is seated`); return; }
+    friends.push(f);
+  }
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  const all = await Promise.all([host, ...friends].map(p => toBattle(p)));
+  check(S, all.every(Boolean), `all 4 pages start the battle (${all.filter(Boolean).length})`);
+  if (!all.every(Boolean)) return;
+  await Promise.all([host, ...friends].map(p => waitFor(p, () => countdown === 0)));
+  const hostTeam = await E(host, () => myTeam());
+  const info = await Promise.all(friends.map(f => E(f, () => ({ team: myTeam(), slot: net.slot, army: myArmy }))));
+  const gi = info.findIndex(x => x.team === hostTeam), gone = friends[gi], slot = info[gi].slot;
+  const stay = friends.filter(f => f !== gone);
+  // real fighting first, so there is something to catch up on: the computer plays every army on the host's page until men
+  // have fallen and a unit has broken (at most 90 s), then the people's armies are theirs again
+  const owners = await E(host, () => { const o = ARMIES.map(A => A.owner); for (const A of ARMIES) A.owner = 'ai'; return o; });
+  const fought = await waitFor(host, () => stats.lost.reduce((t, n) => t + n, 0) >= 60 && regs.some(r => r.broken), null, 90000);
+  await E(host, o => ARMIES.forEach((A, i) => { A.owner = o[i]; }), owners);
+  const pre = await E(host, MEN);
+  check(S, fought, `the armies fight before the drop (men still fighting, lost, units broken per army: ${JSON.stringify(pre)})`);
+  // 1. the friend's page closes: the computer takes the army, and the join list offers it back
+  await gone.context().close(); pages.splice(pages.indexOf(gone), 1);
+  const toAi = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai' && net.free.includes(s); }, slot, 15000);
+  const hs = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return { owner: A && A.owner, free: net.free, fr: (net.gNow || {}).fr, open: (net.gNow || {}).open, over }; }, slot);
+  check(S, toAi, `the friend's page closes: the computer plays the army and the place is free to take back (${toAi ? 'yes' : 'no'}; ${JSON.stringify(hs)})`);
+  await sleep(4000);
+  // a page that claims the army but never builds the battle (its guestLaunchN stubbed by the test): after 15 s the computer
+  // plays the army again and the place is free, and the page is not seated again while it still asks
+  const stuck = await open(roomOf(link));
+  await stuck.fill('#nickIn', 'Stuck');
+  if (await waitFor(stuck, () => !!document.querySelector('#mp [data-tb]'), null, 10000)) {
+    await E(stuck, () => { guestLaunchN = () => {}; });
+    await stuck.click('#mp [data-tb]');
+    const seated = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'peer'; }, slot, 5000);
+    const t0s = Date.now(), freeAt = async () => E(host, s => { const A = ARMIES.find(a => a.slot === s); return { owner: A && A.owner, k: LINEUP.sl[s].k, fr: (net.gNow || {}).fr || [] }; }, slot);
+    await sleep(Math.max(0, 16000 - (Date.now() - t0s)));
+    const at16 = await freeAt();
+    await sleep(4000);
+    const at20 = await freeAt();
+    const ok = st => st.owner === 'ai' && st.k === 'a' && st.fr.includes(slot);
+    check(S, seated && ok(at16) && ok(at20), `a page that claims the army but never builds the battle: seated (${seated ? 'yes' : 'no'}), after 16 s ${JSON.stringify(at16)}, after 20 s ${JSON.stringify(at20)} (target: the computer plays it and the place is free)`);
+  } else check(S, false, 'the stuck page sees "Take back an army"');
+  await stuck.context().close(); pages.splice(pages.indexOf(stuck), 1);
+  const back = await open(roomOf(link));
+  await back.fill('#nickIn', 'Returner');   // a name of its own (open() numbers pages by count, and one has closed)
+  const rival = await open(roomOf(link));
+  await rival.fill('#nickIn', 'Rival');
+  const listed = await waitFor(back, () => { const b = document.querySelector('#mp [data-tb]'); return !!b && /Take back an army/.test(b.textContent); }, null, 10000);
+  const label = listed ? await E(back, () => document.querySelector('#mp [data-tb]').textContent) : null;
+  check(S, listed, `a new page opened from the link lists "${label}"`);
+  if (!listed) return;
+  await waitFor(rival, () => !!document.querySelector('#mp [data-tb]'), null, 10000);
+  const nick = await E(back, () => pref.nick);
+  const t0 = Date.now();
+  await back.click('#mp [data-tb]');
+  const playing = await waitFor(back, () => net.state === 'playing' && started && net.lastSnap > 0, null, 10000);
+  // 2. within 5 s the returning page shows the host's men per army (read on both pages at the same moment)
+  // while men fall, a friend's page is a snapshot behind the host: the returned page counts as caught up once it shows the
+  // host's numbers, or the very numbers of a friend who never left (read at the same moment)
+  let same = false, last = null;
+  while (playing && Date.now() - t0 < 5000 && !same) {
+    const [h, b, ...o] = await Promise.all([E(host, MEN), E(back, MEN), ...stay.map(f => E(f, MEN))]);
+    last = { host: h, back: b, others: o }; same = [h, ...o].some(x => JSON.stringify(x) === JSON.stringify(b));
+    if (!same) await sleep(100);
+  }
+  const sameAt = (Date.now() - t0) / 1000;
+  check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
+  const owner = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return A ? A.owner : null; }, slot);
+  const mineNow = await E(back, () => myArmy);
+  const banners = await Promise.all([host, ...stay].map(p => E(p, () => document.getElementById('banner').textContent)));
+  check(S, owner === 'peer' && mineNow === info[gi].army && banners.every(t => t.includes(nick + ' is back')), `the army is the friend's again on the host (${owner}), the same army on the new page (${mineNow}); banners: ${banners.map(t => '"' + t + '"').join(', ')}`);
+  // 3. a second claim on the same army is refused
+  const game = await E(host, () => ({ c: net.code, p: myPeer() }));
+  const refused = await E(rival, ([g, s]) => { joinLobby(g.c, g.p, s, true); return true; }, [game, slot]);
+  const told = refused && await waitFor(rival, () => net.state === 'browsing' && /can no longer be taken back/.test(document.getElementById('mp').textContent), null, 10000);
+  const owner2 = await E(host, s => LINEUP.sl[s].nm, slot);
+  check(S, told && owner2 === nick, `a second claim from another page is refused ("${told ? 'That army can no longer be taken back.' : 'no message'}"; the place stays with ${owner2})`);
+  await rival.context().close(); pages.splice(pages.indexOf(rival), 1);
+  // 4. the returned page gives orders
+  await orderTest(S, host, back);
+  const pmax = await E(host, () => window.__pmax);
+  check(S, pmax > 0 && pmax < 4096, `the host's largest presence was ${pmax} bytes, the re-sent start included (limit 4,096)`);
+  // 5. the other team concedes; the reports agree on every page, the returned one too
+  for (const [i, f] of friends.entries()) if (f !== gone && info[i].team !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
+  // after a concession the winners keep cutting down the fleeing men on the host's page for a while, so the pages are
+  // compared once the host's losses have stood still for 6 s (team4 ends with the armies apart; here they are often in contact)
+  await Promise.all([host, ...stay, back].map(p => waitFor(p, () => over, null, 30000)));
+  let lost = '', still = Date.now();
+  for (const t0 = Date.now(); Date.now() - t0 < 60000 && Date.now() - still < 6000;) {
+    const l = await E(host, () => JSON.stringify(stats.lost));
+    if (l !== lost) { lost = l; still = Date.now(); }
+    await sleep(250);
+  }
+  note(S, `the host's losses stood still from ${lost}`);
+  await endTest(S, host, [...stay, back]);
+  await noErrors(S, [host, ...stay, back]);
+  for (const p of [host, ...stay, back]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
 
 async function main() {
   build({ test: true });
-  relay = await startRelay(8795);
+  relay = await startRelay(Number(opt('port', 8795)));
   browser = await chromium.launch({ headless: !args.includes('--headed') });
   try {
     if (want('duel')) await duel();
     if (want('team4')) await team('team4', 2);
     if (want('team6')) await team('team6', 3);
     if (want('ffa7')) await team('ffa7', 7, 'ffa');
-    if (want('team8')) await team('team8', 4);
+    if (want('team8') || want('watch')) await team('team8', 4);   // watch compares the host's largest presence with team8's
+    if (want('takeback')) await takeback();
+    if (want('watch')) await team('watch', 4);
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
     await browser.close();

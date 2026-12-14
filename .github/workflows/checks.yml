@@ -1,0 +1,111 @@
+# Standing checks on every push and pull request (issue #1):
+# the site still builds with its content policy (build-check), the build's refusals,
+# hashes, version and test cut (unit-build, issue #8), the game's pure helpers give their
+# exact results (unit tests, issue #4), the relay and stand-in
+# unit tests (issue #7), and
+# Classic battles are identical to classic.html (T1.1). Nothing is deployed.
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Build check, unit tests and T1.1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      # .gitattributes says "* -text", so the checkout keeps every file byte for byte.
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Line endings kept (game file is CRLF)
+        run: |
+          lines=$(wc -l < ../gaugamela-poc/index.html)
+          crlf=$(grep -c $'\r$' ../gaugamela-poc/index.html || true)
+          echo "index.html: $lines lines, $crlf end in CRLF"
+          test "$crlf" -gt 0 && test "$crlf" -eq "$lines"
+
+      - name: Build check
+        run: node tests/build-check.mjs
+
+      - name: Build tests (refusals, script hashes, version, TT3)
+        run: node tests/unit-build.mjs
+
+      - name: Unit tests of the game's pure helpers
+        run: npm run test:unit
+
+      - name: T1.1 Classic matches classic.html
+        run: node tests/t1.mjs 1.1
+
+      - name: Relay and stand-in unit tests
+        run: npm run test:relay-unit
+
+  # issue 5: the seeded scenario battles (every mode and extra, about half a minute on four cores), on pull requests that
+  # touch the game file or the scenarios themselves
+  scenarios:
+    name: Seeded scenarios
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Does this pull request touch the game or the scenarios?
+        id: touch
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(gaugamela-poc/index\.html|site/tests/scenarios\.(mjs|json)|site/tests/lib/(load|harness)\.mjs)$'; then
+            echo "run=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v5
+        if: steps.touch.outputs.run == '1'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        if: steps.touch.outputs.run == '1'
+        run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+      - name: Scenarios match tests/scenarios.json
+        if: steps.touch.outputs.run == '1'
+        run: npm run test:scenarios

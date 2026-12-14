@@ -1,0 +1,539 @@
+{
+ "note": "Written by node tests/scenarios.mjs --update. Rewrite only when a change was meant to alter battles, and say so in the pull request.",
+ "battles": {
+  "classic-plain-obj-flank": {
+   "w": 1,
+   "t": 171.333,
+   "lost": [
+    670,
+    620
+   ],
+   "h": 137117928,
+   "units": 37,
+   "men": [
+    1404,
+    1446
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 1,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "classic-river-obj-stakes-vet": {
+   "w": 1,
+   "t": 134.6,
+   "lost": [
+    720,
+    412
+   ],
+   "h": 461555745,
+   "units": 41,
+   "men": [
+    1446,
+    1452
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 1,
+    "stakesBroke": 0,
+    "vet": 1,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "classic-hills-obj-fwd-abilities": {
+   "w": 0,
+   "t": 115.067,
+   "lost": [
+    382,
+    764
+   ],
+   "h": 686671813,
+   "units": 41,
+   "men": [
+    1214,
+    1428
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 1,
+    "rally": 7,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 1,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "classic-plain-arrows": {
+   "w": 0,
+   "t": 208.133,
+   "lost": [
+    732,
+    912
+   ],
+   "h": 596118900,
+   "units": 43,
+   "men": [
+    1446,
+    1728
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 7,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "team-2v2-plain-abilities": {
+   "w": 0,
+   "t": 311.433,
+   "lost": [
+    516,
+    480,
+    603,
+    446
+   ],
+   "h": 896604279,
+   "units": 47,
+   "men": [
+    816,
+    948,
+    792,
+    852
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 4,
+    "rally": 1,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "team-3v3-river-arrows": {
+   "w": 1,
+   "t": 323.633,
+   "lost": [
+    526,
+    355,
+    378,
+    267,
+    302,
+    383
+   ],
+   "h": 43456878,
+   "units": 59,
+   "men": [
+    780,
+    612,
+    632,
+    588,
+    636,
+    744
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 1,
+    "rally": 7,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 11,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "team-2v2-hills-fog": {
+   "w": 1,
+   "t": 255.2,
+   "lost": [
+    636,
+    481,
+    510,
+    278
+   ],
+   "h": 676054587,
+   "units": 46,
+   "men": [
+    868,
+    860,
+    756,
+    628
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 3,
+    "rally": 9,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": true,
+    "fogLifted": true,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "team-2v2-river-stratagems": {
+   "w": 1,
+   "t": 265.233,
+   "lost": [
+    626,
+    348,
+    547,
+    672
+   ],
+   "h": 805109091,
+   "units": 46,
+   "men": [
+    792,
+    744,
+    872,
+    948
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 2,
+    "rally": 10,
+    "flankIn": 1,
+    "stakes": 1,
+    "stakesBroke": 1,
+    "vet": 1,
+    "fwd": 1,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 1,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "team-2v2-plain-concede": {
+   "w": 1,
+   "t": 125.667,
+   "lost": [
+    291,
+    569,
+    326,
+    141
+   ],
+   "h": 681535009,
+   "units": 47,
+   "men": [
+    876,
+    856,
+    816,
+    628
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 1,
+    "rally": 7,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 1,
+    "conceded": 1,
+    "drowned": 0
+   }
+  },
+  "bots-captain-hills": {
+   "w": 0,
+   "t": 139.567,
+   "lost": [
+    186,
+    148,
+    588,
+    475
+   ],
+   "h": 458340274,
+   "units": 40,
+   "men": [
+    792,
+    792,
+    646,
+    634
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 3,
+    "rally": 9,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 1,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "bots-general-plain": {
+   "w": 1,
+   "t": 119.167,
+   "lost": [
+    657,
+    486,
+    306,
+    342
+   ],
+   "h": 873078140,
+   "units": 54,
+   "men": [
+    960,
+    948,
+    960,
+    948
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 2,
+    "rally": 3,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 1,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "ffa-4-crossroads": {
+   "w": 3,
+   "t": 269.767,
+   "lost": [
+    480,
+    511,
+    658,
+    427
+   ],
+   "h": 518651978,
+   "units": 48,
+   "men": [
+    586,
+    816,
+    868,
+    960
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 2,
+    "rally": 6,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "ffa-7-crossroads-fog": {
+   "w": 5,
+   "t": 498.8,
+   "lost": [
+    310,
+    351,
+    383,
+    231,
+    438,
+    300,
+    433
+   ],
+   "h": 603799103,
+   "units": 53,
+   "men": [
+    532,
+    578,
+    504,
+    410,
+    536,
+    492,
+    516
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 6,
+    "rally": 5,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": true,
+    "fogLifted": true,
+    "armyOut": 5,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "ffa-6-crossroads-fast-flood": {
+   "w": 0,
+   "t": 413.433,
+   "lost": [
+    426,
+    754,
+    550,
+    436,
+    567,
+    549
+   ],
+   "h": 272842113,
+   "units": 58,
+   "men": [
+    756,
+    780,
+    566,
+    588,
+    744,
+    570
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 9,
+    "rally": 4,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 4,
+    "conceded": 0,
+    "drowned": 721
+   }
+  },
+  "team-1v1-plain-flood-ends-it": {
+   "w": 0,
+   "t": 480,
+   "lost": [
+    1099,
+    983
+   ],
+   "h": 38468063,
+   "units": 43,
+   "men": [
+    1764,
+    1446
+   ],
+   "byClock": false,
+   "byFlood": true,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 2082
+   }
+  }
+ }
+}

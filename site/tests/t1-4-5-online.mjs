@@ -5,6 +5,8 @@
 //
 // The loop below does what the page's frame() does for the battle and the network (countdown, update, a snapshot part
 // every 0.1 s, the friend's replicaUpdate), without the drawing. If frame() changes, change this with it.
+// At 20 s of battle the host pauses for three seconds (D4): every part then carries the pause, so the largest write
+// includes it; the friend's page must show the pause and stand still, and the host's battle time must not move.
 import { load, mulberry32, GAME } from './lib/load.mjs';
 import { HARNESS } from './lib/harness.mjs';
 import { makeHub } from './lib/room.mjs';
@@ -54,15 +56,17 @@ export async function runT145({ nation = 'persia', seed = 4242 } = {}) {
 
   const hostFrame = `(() => { const real = 1 / 30;
     if (started && countdown > 0 && !(net.startPending)) countdown = Math.max(0, countdown - real);
-    if (started && !over && !countdown) update(real); else if (started && over) update(real * 0.5);
+    if (started && !over && !countdown && !paused) update(real); else if (started && over) update(real * 0.5);
     if (net.state === 'playing' && !net.startPending) { net.snapT -= real; if (net.snapT <= 1e-6) { net.snapT = Math.max(0, net.snapT + 0.1); sendSnap(); return net.parts.length * 100 + net.part; } }
     return 0; })()`;
-  const guestFrame = `replicaUpdate(over ? (1 / 30) * 0.5 : 1 / 30)`;
+  const guestFrame = `if (!paused || over) replicaUpdate(over ? (1 / 30) * 0.5 : 1 / 30)`;
   // how far the friend's page draws moving units from where they really are (weak point W3, measured with perfect delivery)
   const truth = `JSON.stringify(regs.filter(r => r.alive && !r.wait).map(r => [r.id, r.x, r.y, r.spd || 0]))`;
   const drawn = `JSON.stringify(regs.map(r => [r.id, r.x, r.y]))`;
 
-  let frames = 0, maxParts = 0, snaps = 0, overAt = -1;
+  let frames = 0, maxParts = 0, snaps = 0, overAt = -1, pzAt = -1;
+  const pause = { asked: false, friendPaused: 0, friendText: '', hostTimeStill: false, friendStill: false, resumed: false };
+  const pos = `JSON.stringify(regs.map(r => [Math.round(r.x * 100), Math.round(r.y * 100)]))`;
   const partCounts = [], lag = [], rounds = [], lastSent = {};   // rounds: seconds between two sendings of the same part
   while (frames < 30 * 1500) {
     clock.t += 1000 / 30;
@@ -75,6 +79,12 @@ export async function runT145({ nation = 'persia', seed = 4242 } = {}) {
     hub.flush();
     G(guestFrame);
     frames++;
+    // the pause: asked at 20 s of battle, checked half a second and 2.5 s in, ended at 3 s
+    if (pzAt < 0 && !H('over') && H('countdown') === 0 && H('time') >= 20) { H('pauseSet(myArmy, true)'); pause.asked = H('paused'); pzAt = frames; pause.t0 = H('time'); }
+    if (pzAt >= 0 && frames === pzAt + 15) { pause.friendPaused = G('paused') ? 1 : 0; pause.friendText = G('pauseText()'); pause.p0 = G(pos); }
+    if (pzAt >= 0 && frames === pzAt + 75) { pause.hostTimeStill = H('time') === pause.t0; pause.friendStill = G(pos) === pause.p0 && G('paused'); }
+    if (pzAt >= 0 && frames === pzAt + 90) { H('pauseSet(-1, false)'); }
+    if (pzAt >= 0 && frames === pzAt + 105) pause.resumed = !H('paused') && !G('paused') && H('time') > pause.t0;
     if (frames % 30 === 0 && !H('over') && H('countdown') === 0) {
       const g = new Map(JSON.parse(G(drawn)).map(e => [e[0], e]));
       for (const [id, x, y, spd] of JSON.parse(H(truth))) if (spd > 5) { const d = g.get(id); lag.push(Math.hypot(d[1] - x, d[2] - y)); }
@@ -108,10 +118,13 @@ export async function runT145({ nation = 'persia', seed = 4242 } = {}) {
       roundSeconds: +Math.max(...rounds).toFixed(3), roundMedian: +median(rounds).toFixed(3), partsPerSecond: +(snaps / (frames / 30)).toFixed(2),
       snapshotsWithParts: [1, 2, 3, 4].map(n => partCounts.filter(p => p === n).length) },
     t15: { differences: diffs.length, first: diffs.slice(0, 5), maxDistance: +maxDist.toFixed(2) },
+    pause,
     lag: { samples: lag.length, median: +median(lag).toFixed(1), p95: +pct(lag, 0.95).toFixed(1), max: +Math.max(0, ...lag).toFixed(1) },
   };
   R.t14.pass = units === 72 && st.refused === 0 && st.maxBytes <= 4096 && R.t14.roundSeconds <= 0.3 + 1e-9;
   R.t15.pass = diffs.length === 0;
+  pause.pass = pause.asked && pause.friendPaused === 1 && /^Paused by /.test(pause.friendText) && pause.hostTimeStill && pause.friendStill && pause.resumed;
+  R.t14.pass = R.t14.pass && pause.pass;
   return R;
 }
 
@@ -119,6 +132,8 @@ export function printT145(R) {
   console.log(`T1.4 snapshots, ${R.units} units, 8 armies, a battle of ${R.seconds} s (${R.snapshots} snapshot parts sent): ${R.t14.pass ? 'PASS' : 'FAIL'}`);
   console.log(`  largest presence the host wrote: ${R.t14.maxPresenceBytes} bytes (limit 4096), refused writes: ${R.t14.refused}; while it carried the start: ${R.t14.startBytes} bytes`);
   console.log(`  parts in a round: at most ${R.t14.maxParts}; at 30 frames a second the host sends ${R.t14.partsPerSecond} parts a second, so a unit's news is renewed every ${R.t14.roundMedian} s, at most ${R.t14.roundSeconds} s (target 0.3 s)`);
+  const P = R.pause;
+  console.log(`  a 3-second pause at ${Math.round(P.t0 || 0)} s: the friend's page paused ${P.friendPaused ? 'yes' : 'no'} ("${P.friendText}"), host's battle time still ${P.hostTimeStill ? 'yes' : 'no'}, friend's units still ${P.friendStill ? 'yes' : 'no'}, resumed ${P.resumed ? 'yes' : 'no'}: ${P.pass ? 'PASS' : 'FAIL'}`);
   console.log(`T1.5 a friend's page with nothing lost: ${R.t15.differences} differences from the host at the end, units at most ${R.t15.maxDistance} from their place: ${R.t15.pass ? 'PASS' : 'FAIL'}`);
   for (const d of R.t15.first) console.log('    ' + d);
   console.log(`  for Phase 3 (weak point W3): on a perfect connection a moving unit is drawn ${R.lag.median} map units behind on average (median), ${R.lag.p95} for 1 in 20, ${R.lag.max} at worst (${R.lag.samples} samples)`);

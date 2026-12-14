@@ -261,6 +261,9 @@
   /* concede, and the choice once your army is out of a battle that goes on */
   #concedeBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(54px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
   #concedeBtn.armed{background:#7e2a1f;color:#fff;border-color:#e2563f}
+  /* pause in online battles of the new modes: under Concede; the quick messages move down below it */
+  #pauseBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(84px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
+  body.pz #chat{top:calc(120px + env(safe-area-inset-top,0px))!important}
   #chat{top:calc(90px + env(safe-area-inset-top,0px))!important}
   .float{position:fixed;left:50%;transform:translateX(-50%);background:#221c14f2;border:1px solid #9c7f48;border-radius:6px;box-shadow:0 8px 30px #000a;padding:14px 20px;text-align:center;z-index:7;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box}
   .float p{margin:0 0 10px;font-size:15px}
@@ -294,6 +297,7 @@
 <button id="sndBtn" aria-pressed="true" title="Turn all sound off or on (N)"><span id="sndLbl">Sound on</span><kbd>N</kbd></button>
 <canvas id="mini" class="hidden" aria-label="Minimap: click or drag to move the view"></canvas>
 <button id="concedeBtn" class="hidden" title="Give up this battle">Concede</button>
+<button id="pauseBtn" class="hidden" title="Pause the battle for everyone, or go on (Space)">Pause (Space)</button>
 <div id="outBox" class="float hidden" role="dialog" aria-live="polite"><p id="outText"></p><div class="menu" id="outBtns"></div></div>
 <div id="tutBox" class="float hidden" aria-live="polite"><div class="lbl" id="tutStep"></div><p id="tutText"></p><div class="menu"><button class="ghost" id="tutSkip">End the lesson</button></div></div>
 <div id="banner"></div>
@@ -637,7 +641,8 @@ const ABILITIES = {
 // when both armies look alike (same nation, or close colours), the northern one wears teal
 const ALT_PAL = { inf: '#2a8c9a', cav: '#7cc4cd', mis: '#4fa7b3', banner: '#1d6570', dark: '#164f58', light: '#86ccd4', bar: '#3fa9b6', plate: '#9fd9df' };
 const colDist = (a, b) => { const h = c => [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)); const x = h(a), y = h(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
-// spare colours for the new modes, so up to eight armies can be told apart (the first is the Classic teal)
+// spare colours for the new modes, so up to eight armies can be told apart (the first is the Classic teal);
+// emerald and ultramarine (13 Dec 2026) clash with no nation, so eight armies of any nations always find a free tint
 const TINTS = [ALT_PAL,
   { inf: '#c9a227', cav: '#e8cf74', mis: '#d6b84a', banner: '#9a7a12', dark: '#7a600c', light: '#ecd78a', bar: '#d9b53a', plate: '#f0de9a' },
   { inf: '#d8d4c8', cav: '#f2efe6', mis: '#e4e0d4', banner: '#a8a496', dark: '#86837a', light: '#f6f3ea', bar: '#e0dccf', plate: '#faf8f0' },
@@ -646,6 +651,8 @@ const TINTS = [ALT_PAL,
   { inf: '#8a5a2e', cav: '#c49468', mis: '#a6764a', banner: '#5e3a1a', dark: '#4a2e14', light: '#d0a47a', bar: '#b07c4a', plate: '#e0b890' },
   { inf: '#5fb8e0', cav: '#a6dcf2', mis: '#80c8e8', banner: '#2f86b0', dark: '#246a8c', light: '#b4e2f4', bar: '#6cc0e4', plate: '#c4e8f6' },
   { inf: '#86b82a', cav: '#bedc7a', mis: '#a0c84e', banner: '#5a8a12', dark: '#466c0c', light: '#c8e28a', bar: '#94c43a', plate: '#d4ea9e' },
+  { inf: '#14b848', cav: '#7fdc98', mis: '#44c86c', banner: '#0a8430', dark: '#086826', light: '#8ee2a6', bar: '#2cc05c', plate: '#a8ecbc' },
+  { inf: '#2020d0', cav: '#8080f0', mis: '#5050e0', banner: '#12128c', dark: '#0e0e6c', light: '#9090f2', bar: '#4040dc', plate: '#b0b0f6' },
 ];
 const palClash = (a, b) => colDist(a.inf, b.inf) < 70 || colDist(a.banner, b.banner) < 60;
 // each army its nation's colours, or the first spare tint unlike every army before it
@@ -2194,8 +2201,11 @@ function showEnd(win, title, sub) {
   document.getElementById('endSub').textContent = sub || s;
   const teamsL = [...new Set(ARMIES.map(A => A.team))];
   const tLabel = tm => N && KIND !== 'ffa' ? teamName(tm) : armyAdj(ARMIES.find(A => A.team === tm));
+  // the battle's end time as the report keeps it (the host's to the millisecond on every page), not this page's clock,
+  // which runs on after the end and on a friend's page comes in tenths of a second (issue 44)
+  const endT = histFinal && hist.t.length ? hist.t[hist.t.length - 1] : time;
   document.getElementById('endStats').textContent =
-    `Battle time ${fmtTime(time)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
+    `Battle time ${fmtTime(endT)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
     (!N && mode === 'solo' ? ` · Computer: ${LEVELS[level].name}` : '');
   sampleHist(true); histFinal = true; renderReport(); reportT = 1;
   document.getElementById('end').classList.remove('hidden');
@@ -2230,7 +2240,7 @@ function renderEndN(online, live) {
   document.getElementById('endMatch').textContent = match.me + match.foe + match.draw
     ? `Match score: you ${match.me} – ${match.foe} ${online ? 'the others' : 'the computer'}${match.draw ? ` (${match.draw} drawn)` : ''}` : '';
   const rb = document.getElementById('rematchBtn');
-  rb.classList.toggle('hidden', online && !live);
+  rb.classList.toggle('hidden', (online && !live) || !!net.watch);
   rb.disabled = live && net.wantRe;
   rb.textContent = live && net.wantRe ? 'Waiting for the others…' : KIND === 'ffa' ? 'Rematch, starts moved round' : 'Rematch, ends swapped';
   document.getElementById('againBtn').classList.toggle('hidden', online);
@@ -2240,7 +2250,8 @@ function renderEndN(online, live) {
   else if (live && mode === 'host') {
     const peers = net.room ? net.room.peers() : [], wait = LINEUP.sl.filter(x => x.k === 'p' && (lobbyGuest(peers, x.peer) || {}).re !== net.round).length;
     note = wait ? `${wait} ${wait === 1 ? 'friend has' : 'friends have'} not chosen Rematch yet.` : 'Everyone is ready.';
-  } else if (live) note = 'Everyone must choose Rematch; the host then starts it. You keep your armies. Or the host takes everyone back to the lobby for a new game.';
+  } else if (live && net.watch) note = 'You are watching. The host may start a rematch or take everyone back to the lobby.';
+  else if (live) note = 'Everyone must choose Rematch; the host then starts it. You keep your armies. Or the host takes everyone back to the lobby for a new game.';
   document.getElementById('endNote').textContent = note;
 }
 
@@ -2762,7 +2773,9 @@ function render() {
     if (p.text) { ctx.font = '600 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillStyle = hexA(p.col, a.toFixed(3)); ctx.fillText(p.text, sx, sy - 34); }
   }
   if (paused && !over && started) {
-    ctx.font = '28px Georgia, serif'; ctx.fillStyle = '#f1d48a'; ctx.fillText('Paused', W / 2, H / 2);
+    ctx.font = '28px Georgia, serif'; ctx.fillStyle = '#f1d48a'; ctx.fillText(pauseText(), W / 2, H / 2);
+    const sub = pauseSub();
+    if (sub) { ctx.font = '15px Georgia, serif'; ctx.fillText(sub, W / 2, H / 2 + 28); }
   }
 }
 // a deployment zone in screen space: rectangle or circle, dashed, with a label at its top
@@ -2840,7 +2853,7 @@ function updateHud() {
   document.getElementById('macBar').style.background = N ? teamPal(0).bar : PAL.mac.bar; document.getElementById('perBar').style.background = N ? teamPal(1).bar : PAL.per.bar;
   document.querySelectorAll('#hud .army').forEach(e => e.classList.toggle('invisible', KIND === 'ffa'));
   renderFfaList();
-  document.getElementById('chat').classList.toggle('hidden', !(started && !over && (mode === 'host' || mode === 'guest')));
+  document.getElementById('chat').classList.toggle('hidden', !(started && !over && (mode === 'host' || mode === 'guest') && !net.watch));
   document.getElementById('macBar').style.width = (100 * mn / m0) + '%';
   document.getElementById('perBar').style.width = (100 * pn / p0) + '%';
   document.getElementById('macN').textContent = mn;
@@ -2857,7 +2870,7 @@ function updateHud() {
   netRedT = ns === 'bad' ? netRedT + 0.15 : 0;
   dot.className = ns && ns !== 'ok' ? ns : ns ? '' : 'hidden';
   dot.title = ns === 'bad' ? 'No news from the host for over a second' : ns === 'slow' ? 'News from the host is late' : 'Connected';
-  document.getElementById('speed').textContent = (timed ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? 'online' : paused ? 'paused' : speed + '× speed');
+  document.getElementById('speed').textContent = (timed ? 'left · ' : '') + (netRedT >= 3 ? 'Connection is slow' : mode !== 'solo' ? (paused ? 'paused' : 'online') : paused ? 'paused' : speed + '× speed');
   for (const [id, t] of [['macScore', 0], ['perScore', 1]]) {
     const el = document.getElementById(id);
     el.classList.toggle('hidden', !obj);
@@ -2973,7 +2986,7 @@ cvs.addEventListener('wheel', e => {
 addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   if (!started) return;
-  if (e.code === 'Space') { e.preventDefault(); if (mode === 'solo') paused = !paused; }
+  if (e.code === 'Space') { e.preventDefault(); if (mode === 'solo') paused = !paused; else pauseKey(); }
   if (mode === 'solo' && (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd')) speed = Math.min(3, speed + 1);
   if (mode === 'solo' && (e.key === '-' || e.key === '_' || e.code === 'NumpadSubtract')) speed = Math.max(1, speed - 1);
   const dg = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
@@ -3166,11 +3179,15 @@ function frame(now) {
 // 20 a second (full is the whole gap) makes the time up with up to four more steps of at most 0.05 s each (step 3.2), so
 // the battle does not run in slow motion for its friends. Solo and friends' pages take one step, as before.
 function step(real, full = real) {
+  if (mode === 'host' && net.pz && performance.now() >= net.pz.until) pauseSet(-1, false);   // a pause ends by itself
+  if (mode === 'host' && net.rejoin && performance.now() > net.rejoin.until) rejoinLapse();   // D2: a returning page that never built the battle
   const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
   const dt = n > 1 ? Math.min(full, 0.25) / n : real;
   for (let k = 0; k < n; k++) stepOnce(dt);
-  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') net.endT = time; } }
+  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') endTime(); } }
 }
+// the host's end time, kept to the millisecond as its snapshots send it, so every page's report ends at the same moment
+function endTime() { net.endT = Math.round(time * 1000) / 1000; if (hist.t.length) hist.t[hist.t.length - 1] = net.endT; }
 function stepOnce(real) {
   // the 3-second count before a battle: the host's count starts once the friend has the start
   if (started && countdown > 0 && !paused && !(mode === 'host' && net.startPending)) {
@@ -3182,7 +3199,7 @@ function stepOnce(real) {
   const cel = document.getElementById('count');
   if (cel.textContent !== cd) { cel.textContent = cd; cel.classList.toggle('hidden', !cd); }
   if (deploying) animate(real);
-  else if (started && mode === 'guest') replicaUpdate(over ? real * 0.5 : real);
+  else if (started && mode === 'guest') { if (!paused || over) replicaUpdate(over ? real * 0.5 : real); }
   else if (started && !paused && !over && !countdown) for (let i = 0; i < speed; i++) update(real);
   else if (started && over) update(real * 0.5);
   // a snapshot part every 0.1 s (the time owed is kept, so 30 frames a second give 10 parts, not 7.5); skipped while this
@@ -3246,8 +3263,10 @@ function startBattleN(m, armies, specs) {
   document.getElementById('help').classList.remove('hidden');
   resetBattleExtras();
   const sp = setupBattleN(armies, specs);
+  if (m === 'guest' && net.watch) myArmy = -1;   // D10: a watcher has no army (no fog, nothing to select or order)
   fitCam(); viewOwn(); started = true; countdown = 3; fightT = 0; pings = [];
   for (const r of regs) if (ARMIES[r.army].owner === 'ai') r.morale *= aiLevel(r.army).morale;
+  if (!ARMIES[myArmy]) { banner('You are watching this battle: every army is in view.'); updateFog(); return sp; }
   const A = ARMIES[myArmy], H = HEROES[A.hero], allies = ARMIES.filter(B => B.team === A.team && B !== A).length, foes = ARMIES.filter(B => B.team !== A.team).length;
   banner(`You command the ${FACTIONS[A.faction].name} under ${H.name}` +
     (KIND === 'ffa' ? `, against ${foes} other armies. ` : `, with ${allies} allied ${allies === 1 ? 'army' : 'armies'} against ${foes}. `) +
@@ -3836,7 +3855,10 @@ const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const net = { room: null, state: 'idle', role: null, side: 'mac', code: null, foe: null, snapT: 0, seq: 0, lastSnap: 0, orders: new Map(), orderSeq: 0, seen: new Map(), foeO: null,
   round: 1, startedRound: 0, wantRe: false,
   // the new modes: v2 (this page is in an eight-place game), ph (the host's phase), slot (this page's place), and what the host has seen of each friend
-  v2: false, ph: null, slot: -1, oSeen: new Map(), abSeen: new Map(), pingSeen: new Map(), parts: null, part: 0, startData: null, readyArmy: null, abReq: 0, foeAb: 0 };
+  v2: false, ph: null, slot: -1, oSeen: new Map(), abSeen: new Map(), pingSeen: new Map(), parts: null, part: 0, startData: null, readyArmy: null, abReq: 0, foeAb: 0,
+  // pause (new modes): pz the pause now ({by: place, n, until}), pzUsed pauses per army, pzN pauses so far, pzMine this page's own,
+  // pzLast the last pause shown, pzOn shown now; a friend's requests pzReq [round, pzSeq, 1 pause / 0 go on], pzSeen the host's last seen per friend
+  pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzSeq: 0, pzReq: null, pzSeen: new Map() };
 
 function myPeer() { const me = net.room && net.room.peers().find(p => p.sameTab); return me ? me.peer : null; }
 function newCode() { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let c = ''; for (let i = 0; i < 4; i++) c += a[Math.floor(Math.random() * a.length)]; return c; }
@@ -3850,7 +3872,7 @@ function hostGame() {
   setPresence({ g: hostG({ open: true }), snap: null });
   renderMp();
 }
-function showJoinList() { if (!net.room) return; net.state = 'browsing'; net.listKey = null; renderMp(); }
+function showJoinList() { if (!net.room) return; net.state = 'browsing'; net.listKey = null; net.listMsg = ''; renderMp(); }
 function joinGame(code, hostPeer, hostSide) {
   net.state = 'joining'; net.role = 'guest'; net.side = other(hostSide === 'per' ? 'per' : 'mac'); net.code = code; net.foe = hostPeer; net.lastSnap = 0; net.orders = new Map(); net.orderSeq = 0;
   net.round = 1; net.startedRound = 0; net.wantRe = false; match.me = match.foe = match.draw = 0;
@@ -3864,6 +3886,7 @@ function leaveGame() {
     else for (const x of LINEUP.sl) if (x.k === 'o' || x.k === 'p') { x.k = 'a'; x.peer = 0; }
   }
   net.state = 'idle'; net.code = null; net.foe = null; net.v2 = false; net.ph = null; net.readyArmy = null; net.startPending = false; net.startData = null;
+  net.tb = false; net.free = []; net.rejoin = null; net.listMsg = ''; net.watch = false; net.wWait = false; net.wSeen = 0;
 }
 
 function onPeersChange(change) {
@@ -3881,7 +3904,7 @@ function onPeersChange(change) {
   } else if (net.state === 'joining') {
     const h = peers.find(p => p.peer === net.foe);
     const hg = h && h.presence.g;
-    if (!hg || hg.code !== net.code) { net.state = 'browsing'; renderMp('That game is no longer open.'); }
+    if (!hg || hg.code !== net.code) { net.state = 'browsing'; net.listMsg = ''; renderMp('That game is no longer open.'); }
     else if (hg.guest && hg.guest === me) { net.state = 'setup'; net.side = other(hg.side === 'per' ? 'per' : 'mac'); setMap(hg.map); rules = cleanRules(hg.ru); openSetup(net.side, prefFaction); }
     else if (hg.guest) { net.state = 'browsing'; leaveGame(); net.state = 'browsing'; renderMp('Someone else joined that game first.'); }
   } else if (net.state === 'setup') {
@@ -3906,8 +3929,8 @@ function onPeersChange(change) {
     else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
   }
   if (net.state === 'browsing') {
-    const key = peers.filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host').map(p => p.peer + p.presence.g.code + (p.presence.g.open ? 1 : 0) + JSON.stringify(p.presence.g.sl || '')).join(',');
-    if (key !== net.listKey) { net.listKey = key; renderMp(); }
+    const key = peers.filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host').map(p => p.peer + p.presence.g.code + (p.presence.g.open ? 1 : 0) + JSON.stringify(p.presence.g.sl || '') + (p.presence.g.fr || '')).join(',');
+    if (key !== net.listKey) { net.listKey = key; renderMp(net.listMsg); }
   }
 }
 
@@ -3942,12 +3965,17 @@ function sendSnap() {
     const h = { s: ++net.seq, t: Math.round(time * 10), T: Math.round(time * 1000), o: winner == null ? 0 : winner < 0 ? -1 : winner + 1, l: stats.lost };
     if (obj) h.b = packObj();
     if (countdown > 0) h.k = Math.ceil(countdown * 10);
-    if (over && net.endT != null) h.E = Math.round(net.endT * 10);   // when the battle ended, for the report's chart
+    if (net.pz) h.z = [net.pz.by, net.pz.n, Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))];   // paused: by which place, which pause, seconds left
+    if (over && net.endT != null) h.E = Math.round(net.endT * 1000);   // when the battle ended, in milliseconds, for the report's chart
     return h;
   };
+  if (net.wWait && net.v2) watchLapse();   // D10: a watcher that never builds the battle is not waited for past 15 s
   if (!net.parts || net.part >= net.parts.length) {
     // a new round of parts: as many units in each as fit in the room the game entry leaves
-    const room = 3900 - JSON.stringify(net.gNow || {}).length - JSON.stringify(head()).length - 60;
+    const gl = JSON.stringify(net.gNow || {}).length, hl = JSON.stringify(head()).length;
+    let room = 3900 - gl - hl - 60;
+    // D10: while the start goes out again for a watcher, the parts are cut smaller so the host's entry stays within the largest it has written in this battle
+    if (net.wWait && !net.startPending && !net.rejoin && net.pTop) room = Math.min(room, Math.max(400, net.pTop - gl - hl - 60));
     net.parts = []; let cur = [], len = 0;
     for (const u of regs) {
       const l = JSON.stringify(snapRow(u)).length + 1;
@@ -3964,6 +3992,7 @@ function sendSnap() {
   const lim = 3990 - JSON.stringify(net.gNow || {}).length;
   if (JSON.stringify(snap).length > lim) snap.r = snap.r.map(e => e.slice(0, 11));
   if (JSON.stringify(snap).length > lim) snap.r = snap.r.map(e => e.slice(0, 8));
+  if (net.v2 && !net.wWait) net.pTop = Math.max(net.pTop || 0, JSON.stringify(net.gNow || {}).length + JSON.stringify(snap).length);
   setPresence({ snap });
 }
 // objectives in the snapshot: scores by team, then per point [owner + 1, team taking it + 1, progress × 10], per camp progress × 10 (-1 sacked)
@@ -4026,11 +4055,12 @@ function applySnap(sn) {
   if (obj && sn.b) unpackObj(sn.b);
   // the report's chart ends when the host's battle ended, not when this page heard of it
   if (Number.isFinite(sn.E) && histFinal && hist.t.length) {
-    const E = sn.E / 10;
+    const E = sn.E / 1000;
     while (hist.t.length > 1 && hist.t[hist.t.length - 2] >= E) { hist.t.splice(-2, 1); hist.v.splice(-2, 1); }
     hist.t[hist.t.length - 1] = E;
   }
   countdown = clamp(Number(sn.k) / 10 || 0, 0, 3);
+  pauseFrom(Array.isArray(sn.z) ? sn.z : null);
   const now = performance.now();
   // the host's battle time of this part, to the millisecond (a host without T gives tenths)
   const T = Number.isFinite(sn.T) ? sn.T / 1000 : time;
@@ -4060,14 +4090,15 @@ function applySnap(sn) {
     while (r.n > n) visualKill(r);
     r.morale = Number(e[5]); r.fatigue = Number(e[6]) / 100;
     const fl = Number(e[7]) | 0, alive = !!(fl & 2), charge = !!(fl & 4);
-    if ((fl & 16) && !r.broken) { r.broken = true; if (alive) popup(r.x, r.y, 'Routing!', r.team === myTeam() ? '#ff9b8a' : '#f1d48a', r); heroBanner(r); }
-    if (r.flee && !(fl & 1) && alive) popup(r.x, r.y, 'Rallied!', r.team === myTeam() ? '#bfe39a' : '#f1d48a', r);
+    const quiet = net.catchUp > now;   // D2: a page that has just taken its army back catches up without a popup for every old event
+    if ((fl & 16) && !r.broken) { r.broken = true; if (alive && !quiet) popup(r.x, r.y, 'Routing!', r.team === myTeam() ? '#ff9b8a' : '#f1d48a', r); if (!quiet) heroBanner(r); }
+    if (r.flee && !(fl & 1) && alive && !quiet) popup(r.x, r.y, 'Rallied!', r.team === myTeam() ? '#bfe39a' : '#f1d48a', r);
     r.boostT = fl & 1024 ? 1 : 0; r.abReady = !!(fl & 2048); r.stakes = !!(fl & 4096);
     const waited = r.wait; r.wait = fl & 8192 ? (r.wait || 1) : 0;
     if (waited && !r.wait) {   // a flank march has arrived: show it where it is, not sliding in from its old place
       r.x = r.sx; r.y = r.sy; r.a = r.sa; r.ox = r.oy = 0;
       r.soldiers.forEach((so, k) => { const q = slotPos(r, k, so); so.x = q[0]; so.y = q[1]; });
-      banner(mine(r) ? 'Your flanking force rides onto the field!' : 'A flanking force appears on the flank!');
+      if (!quiet) banner(mine(r) ? 'Your flanking force rides onto the field!' : 'A flanking force appears on the flank!');
     }
     if (charge && !(r.charge > 0) && mine(r)) popup(r.x, r.y, 'Charge!');
     r.flee = !!(fl & 1); r.charge = charge ? 1 : 0; r.engFlag = !!(fl & 8);
@@ -4081,16 +4112,18 @@ function applySnap(sn) {
       r.target = e[8] ? byId.get(e[8]) || null : null;
       if (e.length > 12) { r.tx = Number(e[11]); r.ty = Number(e[12]); }
     }
-    if (Number(e[9]) > (r.shots || 0)) { const tg = byId.get(e[10]); if (tg && r.alive) volley(r, tg); r.shotTgt = Number(e[10]) || 0; }
+    if (Number(e[9]) > (r.shots || 0)) { const tg = byId.get(e[10]); if (tg && r.alive && !quiet) volley(r, tg); r.shotTgt = Number(e[10]) || 0; }
     r.shots = Number(e[9]) || 0;
   }
   if (sn.o && !over) {
     over = true; winner = Number(sn.o) < 0 ? -1 : Number(sn.o) - 1;
     endByClock = !!obj && time >= rules.clock * 60;
     endByFlood = !endByClock && !!floodOf() && time >= floodOf().b - 1;
-    setTimeout(() => showEnd(winner === myTeam()), 1500);
+    setTimeout(() => net.watch ? showEnd(false, ...watchEnd()) : showEnd(winner === myTeam()), 1500);
   }
 }
+// D10: a watcher's end screen names the winner instead of Victory or Defeat (a title given, so no match score is kept)
+const watchEnd = () => { const wa = ARMIES.find(A => A.team === winner); return [winner < 0 || !wa ? 'A draw' : KIND === 'ffa' ? `The ${armyAdj(wa)} army wins` : `${teamName(winner)} win`, 'You watched this battle.']; };
 function visualKill(r) {
   const ce = Math.min(r.t.cols, r.n);
   const s = r.soldiers.splice(Math.floor(Math.random() * ce), 1)[0];
@@ -4162,7 +4195,7 @@ function renderMp(msg) {
   if (net.v2 && net.state !== 'browsing') { renderMpN(box, msg); return; }
   if (net.state === 'hosting') {
     box.innerHTML = `<div>Game code</div><div class="code">${esc(net.code)}</div>
-      <p class="note">Waiting for your friend.${net.room.link ? ' Send them the link below.' : ` They open this same page and click <b>Join a friend's game</b>.`} You lead the ${esc(FACTIONS[prefFaction].name)} on the ${esc(MAP.name)}${esc(rulesText(rules, net.side))}.</p>${linkBox()}
+      <p class="note">Waiting for your friend.${net.room.link ? ' Send them the link below.' : ` They open this same page and click <b>Join a friend's game</b>.`} You lead the ${esc(FACTIONS[prefFaction].name)} on the ${esc(MAP.name)}${esc(rulesText(rules, net.side))}.</p>${linkBox()}${hostNote()}
       <div class="row"><button class="ghost" id="mpCancel">Cancel</button></div>`;
   } else if (net.state === 'joining') {
     box.innerHTML = `<div>Joining game <b>${esc(net.code)}</b>…</div><div class="row" style="margin-top:10px"><button class="ghost" id="mpCancel">Cancel</button></div>`;
@@ -4171,20 +4204,25 @@ function renderMp(msg) {
     const classicB = p => { const hs = p.presence.g.side === 'per' ? 'per' : 'mac'; return `<button class="ghost" data-code="${esc(p.presence.g.code)}" data-peer="${esc(p.peer)}" data-side="${hs}">Join game ${esc(p.presence.g.code)} · Classic · against the ${esc((FACTIONS[p.presence.g.faction] || FACTIONS.macedon).name)} · ${esc((MAPS[p.presence.g.map] || MAPS.plain).name)}${esc(rulesText(cleanRules(p.presence.g.ru), other(hs)))}</button>`; };
     const lobbyB = p => {
       const g = p.presence.g, sl = cleanSlots(g.sl), kind = KINDS[g.kind] && g.kind !== 'classic' ? g.kind : 'team', n = sl.filter(x => x.k !== 'x').length;
-      return sl.map((x, i) => x.k !== 'o' ? '' : `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}">Join game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc(placeName(kind, sl, i))} · ${esc((MAPS[g.map] || MAPS.plain).name)}${cleanRules(g.ru).obj ? ' · objectives' : ''}${cleanRules(g.ru).fl ? ', flood' : ''}</button>`).join('');
+      const fr = g.ph === 'battle' && Array.isArray(g.fr) ? g.fr : [];
+      return sl.map((x, i) => fr.includes(i) && x.k === 'a' ? `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}" data-tb="1">Take back an army · game ${esc(g.code)} · the ${esc((FACTIONS[x.fac] || FACTIONS.macedon).name)} · ${esc(placeName(kind, sl, i))}</button>` : x.k !== 'o' ? '' : `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-slot="${i}">Join game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc(placeName(kind, sl, i))} · ${esc((MAPS[g.map] || MAPS.plain).name)}${cleanRules(g.ru).obj ? ' · objectives' : ''}${cleanRules(g.ru).fl ? ', flood' : ''}</button>`).join('');
     };
+    // D10: any game of the new modes, in its lobby or in battle, can be watched; watchers take no place
+    const watchB = p => { const g = p.presence.g, n = cleanSlots(g.sl).filter(x => x.k !== 'x').length, kind = KINDS[g.kind] && g.kind !== 'classic' ? g.kind : 'team';
+      return `<button class="ghost" data-code="${esc(g.code)}" data-peer="${esc(p.peer)}" data-watch="1">Watch game ${esc(g.code)} · ${esc(KINDS[kind].name)}, ${n} armies · ${esc((MAPS[g.map] || MAPS.plain).name)}${g.ph === 'battle' ? ' · in battle' : ''}</button>`; };
+    const watchable = net.room.peers().filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host' && p.presence.g.v === 2 && /^[A-Z]{4}$/.test(p.presence.g.code) && sameBuild(p.presence.g) && ['lobby', 'muster', 'battle'].includes(p.presence.g.ph));
     const oldB = p => `<p class="note">Game ${esc(p.presence.g.code)} was hosted from another version of this page. Reload the page to play together (your friend may need to reload too).</p><button class="ghost" data-reload="1">Reload the page</button>`;
     // games under way, or with every place taken: said plainly, so a friend who opens the link late knows why (T5.7)
     const busy = net.room.peers().filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'host' && /^[A-Z]{4}$/.test(p.presence.g.code)
-      && (!p.presence.g.open || (p.presence.g.v === 2 && !cleanSlots(p.presence.g.sl).some(x => x.k === 'o'))));
+      && (!p.presence.g.open || (p.presence.g.v === 2 && !cleanSlots(p.presence.g.sl).some(x => x.k === 'o') && !(Array.isArray(p.presence.g.fr) && p.presence.g.fr.length))));
     const list = games.map(p => !sameBuild(p.presence.g) ? oldB(p) : p.presence.g.v === 2 ? lobbyB(p) : classicB(p)).join('') +
-      busy.map(p => `<span class="note">Game ${esc(p.presence.g.code)} is under way or full. Wait until it ends, or ask your friend to host a new game.</span>`).join('');
+      busy.map(p => `<span class="note">Game ${esc(p.presence.g.code)} is under way or full. Wait until it ends, or ask your friend to host a new game.</span>`).join('') + watchable.map(watchB).join('');
     box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}Open games</div>
       <div class="games">${list || `<span class="note">${net.room.link ? 'No open games in this room yet. Ask your friend to host a game and send you the link.' : 'No open games yet. Ask your friend to click <b>Host a game</b> on this page.'}</span>`}</div>
       <p class="note">You lead the ${esc(FACTIONS[prefFaction].name)} (change it under Your army).</p>
       <div class="row"><button class="ghost" id="mpCancel">Cancel</button></div>`;
     box.querySelectorAll('[data-reload]').forEach(b => b.onclick = () => location.reload());
-    box.querySelectorAll('[data-code]').forEach(b => b.onclick = () => needNick() ? null : b.dataset.slot != null ? joinLobby(b.dataset.code, b.dataset.peer, Number(b.dataset.slot)) : joinGame(b.dataset.code, b.dataset.peer, b.dataset.side));
+    box.querySelectorAll('[data-code]').forEach(b => b.onclick = () => b.dataset.watch ? watchGame(b.dataset.code, b.dataset.peer) : needNick() ? null : b.dataset.slot != null ? joinLobby(b.dataset.code, b.dataset.peer, Number(b.dataset.slot), !!b.dataset.tb) : joinGame(b.dataset.code, b.dataset.peer, b.dataset.side));
   }
   const c = document.getElementById('mpCancel');
   if (c) c.onclick = () => { leaveGame(); renderMp(); };
@@ -4357,8 +4395,10 @@ function readyN(spec) {
 
 // ---------- online play for the new modes: a lobby of eight places ----------
 // host presence g: { v: 2, code, role: 'host', kind, map, ru, sl: places [k, team, fac, lvl, hc, peer], ph: 'lobby' | 'muster' | 'battle',
-//   open, n: round, sw, re: the round it wants a rematch of, start: { n, a: packed specs } until every friend has started }
-// guest presence g: { v: 2, code, role: 'guest', slot, fac, ready + army (packed spec) once deployed, o: orders, ab: abilities asked for, started, re }
+//   open, n: round, sw, re: the round it wants a rematch of, start: { n, a: packed specs } until every friend has started (and again for a
+//   friend taking an army back), fr: places free to take back during a battle }
+// guest presence g: { v: 2, code, role: 'guest', slot, fac, ready + army (packed spec) once deployed, o: orders, ab: abilities asked for, started, re,
+//   tb: 1 when it asks to take back the army of place slot }
 const packSlots = sl => sl.map(x => [x.k, x.team, x.fac, x.lvl, x.hc, x.peer || 0, x.k === 'h' || x.k === 'p' ? x.nm || '' : '']);
 function cleanSlots(a) {
   return Array.from({ length: 8 }, (_, i) => {
@@ -4377,18 +4417,40 @@ function specFrom(A, a) {   // a packed spec for army A, or its default when mis
   return validateSpec(A, { faction: A.faction, f: a[1], c, pos, st });
 }
 const hostNG = extra => ({ v: 2, code: net.code, role: 'host', kind: KIND, map: LINEUP.map, ru: packRules(), sl: packSlots(hostNames(LINEUP.sl)), ph: net.ph, ...buildV(),
-  open: net.ph === 'lobby' ? 1 : 0, n: net.round, sw: LINEUP.sw || 0, re: net.wantRe ? net.round : 0, ...(net.startPending && net.startData ? { start: net.startData } : {}), ...extra });
+  open: net.ph === 'lobby' || freeNow().length ? 1 : 0, n: net.round, sw: LINEUP.sw || 0, re: net.wantRe ? net.round : 0, ...((net.startPending || net.rejoin || net.wWait) && net.startData ? { start: net.startData } : {}),
+  ...(freeNow().length ? { fr: freeNow() } : {}), ...extra });
+// D2: places whose friend left mid-battle and whose army the computer now plays; a friend may take one back while the battle runs
+const freeNow = () => net.v2 && net.role === 'host' && net.ph === 'battle' && !over && net.free ? net.free : [];
 const hostNames = sl => { for (const x of sl) x.nm = x.k === 'h' ? pref.nick : x.k === 'p' ? x.nm || '' : ''; return sl; };
-const guestNG = extra => ({ v: 2, code: net.code, role: 'guest', slot: net.slot, fac: prefFaction, nm: pref.nick, o: [...net.orders.values()], ab: net.abReq || 0,
-  started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.cdReq ? { cd: net.cdReq } : {}), ...(net.readyArmy && net.state === 'setup' ? { ready: 1, army: net.readyArmy } : {}), ...extra });
+// D10: a watcher's entry: role 'watch', so the host never seats it, reads its orders, pings or pause requests
+const watchG = () => ({ v: 2, code: net.code, role: 'watch', nm: pref.nick, started: net.startedRound || undefined });
+const watchCount = () => (net.room ? net.room.peers() : []).filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'watch' && p.presence.g.code === net.code).length + (net.watch ? 1 : 0);
+// host: a watcher in the room has not built this battle yet: the start goes out again (once for all of them, like a rejoin)
+// a watcher that has not built it within 15 s (WATCH_WAIT) is not waited for again in this battle (net.wNo), as a lapsed rejoin
+const WATCH_WAIT = 15000;
+const watchWait = peers => net.ph === 'battle' && peers.filter(p => {
+  const g = p.presence.g;
+  if (p.sameTab || !g || g.v !== 2 || g.role !== 'watch' || g.code !== net.code || (Number(g.started) | 0) === net.round || (net.wNo && net.wNo.has(p.peer))) return false;
+  const T = net.wT || (net.wT = new Map()), now = performance.now();
+  if (!T.has(p.peer)) T.set(p.peer, now);
+  if (now - T.get(p.peer) > WATCH_WAIT) { (net.wNo || (net.wNo = new Set())).add(p.peer); return false; }
+  return true;
+}).length > 0;
+// host, every snapshot part while the start goes out for watchers: stop once none is left waiting in time
+function watchLapse() {
+  if (watchWait(net.room ? net.room.peers() : [])) return;
+  net.wWait = false; net.parts = null; setPresence({ g: hostNG() });
+}
+const guestNG = extra => net.watch ? watchG() : ({ v: 2, code: net.code, role: 'guest', slot: net.slot, fac: prefFaction, nm: pref.nick, o: [...net.orders.values()], ab: net.abReq || 0,
+  started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.tb ? { tb: 1 } : {}), ...(net.cdReq ? { cd: net.cdReq } : {}), ...(net.pzReq ? { pz: net.pzReq } : {}), ...(net.readyArmy && net.state === 'setup' ? { ready: 1, army: net.readyArmy } : {}), ...extra });
 function lobbyGuest(peers, peer) {
   const p = peers.find(q => q.peer === peer && !q.sameTab), g = p && p.presence.g;
   return g && g.v === 2 && g.role === 'guest' && g.code === net.code ? g : null;
 }
 function hostLobby() {
   if (!net.room || !LINEUP) return;
-  Object.assign(net, { v2: true, state: 'lobby', role: 'host', ph: 'lobby', code: newCode(), round: 1, wantRe: false, startPending: false, startData: null, parts: null });
-  net.seen = new Map(); net.oSeen = new Map(); net.abSeen = new Map();
+  Object.assign(net, { v2: true, state: 'lobby', role: 'host', ph: 'lobby', code: newCode(), round: 1, wantRe: false, startPending: false, startData: null, parts: null, free: [], rejoin: null });
+  net.seen = new Map(); net.oSeen = new Map(); net.abSeen = new Map(); net.pzSeen = new Map();
   match.me = match.foe = match.draw = 0;
   // the computer's places on your side open up for friends (in Friends vs computer, the computer's own armies stay)
   for (const x of LINEUP.sl) if (x.k === 'a' && !(KIND === 'bots' && x.team === 1)) x.k = 'o';
@@ -4400,8 +4462,16 @@ function hostBegin() {
   setPresence({ g: hostNG() });
   openSetupN();
 }
-function joinLobby(code, hostPeer, slot) {
-  Object.assign(net, { v2: true, state: 'joining', role: 'guest', code, foe: hostPeer, slot, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, readyArmy: null, lobbyKey: null });
+function joinLobby(code, hostPeer, slot, tb) {
+  Object.assign(net, { v2: true, watch: false, state: 'joining', role: 'guest', code, foe: hostPeer, slot, tb: !!tb, catchUp: 0, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, readyArmy: null, lobbyKey: null });
+  net.orders = new Map();
+  match.me = match.foe = match.draw = 0;
+  setPresence({ g: guestNG(), snap: null });
+  renderMp();
+}
+// D10: watch a game of the new modes (in its lobby or in battle) without an army; the eight places are not touched
+function watchGame(code, hostPeer) {
+  Object.assign(net, { v2: true, watch: true, state: 'joining', role: 'guest', code, foe: hostPeer, slot: -1, tb: false, catchUp: 0, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, cdReq: 0, pzReq: null, readyArmy: null, lobbyKey: null });
   net.orders = new Map();
   match.me = match.foe = match.draw = 0;
   setPresence({ g: guestNG(), snap: null });
@@ -4417,10 +4487,10 @@ function checkLaunchN(peers) {
 }
 // host: start a battle (the first or a rematch); the start stays in presence until every friend has started it
 function launchN(armies, specs) {
-  net.state = 'playing'; net.ph = 'battle'; net.wantRe = false; net.parts = null;
+  net.state = 'playing'; net.ph = 'battle'; net.wantRe = false; net.parts = null; net.free = []; net.rejoin = null; net.noTb = null;
   const sp = specs.map((x, i) => validateSpec(armies[i], x));
-  net.startData = { n: net.round, a: sp.map(packSpec) }; net.startPending = LINEUP.sl.some(x => x.k === 'p');
-  for (const p of (net.room ? net.room.peers() : [])) { const g = p.presence.g; if (g && g.v === 2 && g.code === net.code) { net.oSeen.set(p.peer, g.o); net.abSeen.set(p.peer, Number(g.ab) | 0); } }
+  net.startData = { n: net.round, a: sp.map(packSpec) }; net.startPending = LINEUP.sl.some(x => x.k === 'p'); net.wT = new Map(); net.wNo = new Set(); net.wWait = watchWait(net.room ? net.room.peers() : []); net.pTop = 0;
+  for (const p of (net.room ? net.room.peers() : [])) { const g = p.presence.g; if (g && g.v === 2 && g.code === net.code) { net.oSeen.set(p.peer, g.o); net.abSeen.set(p.peer, Number(g.ab) | 0); net.pzSeen.set(p.peer, Array.isArray(g.pz) ? Number(g.pz[1]) | 0 : 0); } }
   setPresence({ g: hostNG(), snap: null });
   startBattleN('host', armies, sp);
 }
@@ -4428,7 +4498,7 @@ function launchN(armies, specs) {
 // the battlefield, the rules and the places before the next battle
 function hostToLobby() {
   if (!(net.v2 && net.role === 'host' && net.state === 'playing' && over)) return;
-  net.round++; Object.assign(net, { ph: 'lobby', state: 'lobby', wantRe: false, startPending: false, startData: null, parts: null });
+  net.round++; Object.assign(net, { ph: 'lobby', state: 'lobby', wantRe: false, startPending: false, startData: null, parts: null, free: [], rejoin: null, wWait: false });
   menuScreen();
   rulesN(); setPresence({ g: hostNG(), snap: null }); applyKindUI(); lobbyChanged();
 }
@@ -4465,7 +4535,7 @@ function guestLaunchN(hg) {
 }
 function hostGoneN() {
   if (net.state === 'joining' || net.state === 'lobby') {
-    leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp('That game is no longer open.'); return;
+    leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That game is no longer open.'); return;
   }
   if (net.state === 'setup') { backToMenu(); document.getElementById('mpNote').textContent = 'The host left before the battle began.'; return; }
   net.state = 'idle'; setPresence({ g: null, snap: null, pg: null });
@@ -4487,19 +4557,39 @@ function onPeersN(peers) {
         if (x && x.nm !== cleanNick(g.nm)) { x.nm = cleanNick(g.nm); changed = true; }
       }
       if (changed) lobbyChanged();
+      else if (watchCount() !== net.wSeen) renderMp();   // D10: the lobby says how many watch
       return;
     }
     // after the lobby, a friend who leaves is replaced by the computer at Major level
     for (const x of LINEUP.sl) if (x.k === 'p' && !lobbyGuest(peers, x.peer)) {
       const i = LINEUP.sl.indexOf(x), A = net.ph === 'battle' ? ARMIES.find(a => a.slot === i) : null;
       x.k = 'a'; x.lvl = 'major'; x.peer = 0; x.nm = ''; changed = true;
-      if (A && A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; if (!over) banner(`A friend has left: the computer takes over the ${armyAdj(A)} army.`); }
+      if (net.rejoin && net.rejoin.slot === i) { net.rejoin = null; net.parts = null; }
+      if (A && A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; if (!over) { banner(`A friend has left: the computer takes over the ${armyAdj(A)} army.`); net.free = net.free || []; if (!net.free.includes(i)) net.free.push(i); } }
       else toast('A friend has left: the computer takes their place.');
     }
+    // D2: a friend who asks for a free place while the battle runs takes that army back (the first claim wins)
+    // a page whose claim lapsed is not seated again until its presence stops asking (net.noTb, this battle only)
+    if (net.noTb) for (const q of [...net.noTb]) { const p = peers.find(y => y.peer === q), g = p && p.presence.g; if (!g || !g.tb || g.code !== net.code) net.noTb.delete(q); }
+    if (freeNow().length) for (const p of peers) {
+      const g = p.presence.g;
+      if (net.noTb && net.noTb.has(p.peer)) continue;
+      if (p.sameTab || !g || g.v !== 2 || g.role !== 'guest' || g.code !== net.code || !g.tb || LINEUP.sl.some(y => y.k === 'p' && y.peer === p.peer)) continue;
+      const i = Number(g.slot) | 0, x = LINEUP.sl[i], A = ARMIES.find(a => a.slot === i);
+      if (x && A && x.k === 'a' && net.free.includes(i)) { takeBack(p.peer, g, i, x, A); changed = true; }
+    }
+    if (net.rejoin) {
+      const g = lobbyGuest(peers, net.rejoin.peer);
+      if (g && g.started !== net.round && performance.now() > net.rejoin.until) { rejoinLapse(); changed = false; }
+      else if (!g || g.started === net.round) { net.rejoin = null; net.parts = null; changed = true; }
+    }
+    const ww = watchWait(peers);
+    // D10: the snapshot parts are cut again to fit beside the start, and a smaller part goes out before the larger entry
+    if (ww !== !!net.wWait) { net.wWait = ww; net.parts = null; changed = true; if (ww && started && regs) { net.gNow = hostNG(); sendSnap(); } }
     if (changed) setPresence({ g: hostNG() });
     if (net.ph === 'muster') { checkLaunchN(peers); return; }
     if (net.startPending && LINEUP.sl.every(x => x.k !== 'p' || (lobbyGuest(peers, x.peer) || {}).started === net.round)) {
-      net.startPending = false; net.startData = null; setPresence({ g: hostNG() });
+      net.startPending = false; setPresence({ g: hostNG() });
     }
     for (const A of ARMIES) {
       const x = LINEUP.sl[A.slot];
@@ -4510,6 +4600,8 @@ function onPeersN(peers) {
       const ab = Number(g.ab) | 0;
       if (ab > (net.abSeen.get(x.peer) | 0)) { net.abSeen.set(x.peer, ab); const h = regs.find(r => r.hero && r.army === A.id); if (h) useAbility(h); }
       if (!over && (Number(g.cd) | 0) === net.round) concedeArmy(A.id);
+      const z = g.pz;
+      if (Array.isArray(z) && (Number(z[0]) | 0) === net.round && (Number(z[1]) | 0) > (net.pzSeen.get(x.peer) | 0)) { net.pzSeen.set(x.peer, Number(z[1]) | 0); pauseSet(A.id, !!z[2]); }
     }
     if (over && net.wantRe && LINEUP.sl.every(x => x.k !== 'p' || (lobbyGuest(peers, x.peer) || {}).re === net.round)) hostRematchN();
     else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
@@ -4519,12 +4611,24 @@ function onPeersN(peers) {
   const h = peers.find(p => p.peer === net.foe), hg = h && h.presence.g;
   if (!hg || hg.v !== 2 || hg.code !== net.code) { hostGoneN(); return; }
   const me = myPeer(), sl = cleanSlots(hg.sl), mine = sl.findIndex(x => x.k === 'p' && x.peer === me);
+  if (net.watch) { watchPeers(peers, h, hg, sl); return; }
+  if (net.state === 'lobby' && watchCount() !== net.wSeen) renderMp();
+  if (net.state === 'joining' && net.tb) {
+    // D2: taking an army back: wait for the host to seat this page and send the battle's start again
+    if (mine >= 0) {
+      if (hg.ph === 'battle' && hg.start && (Number(hg.start.n) | 0) === (Number(hg.n) | 0)) {
+        net.slot = mine; net.catchUp = performance.now() + 2000; net.tb = false; guestLaunchN(hg); net.slSeen = { n: Number(hg.n) | 0, sl };
+        banner('You have your army back.');
+      }
+    } else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
+    return;
+  }
   if (net.state === 'joining') {
     if (mine >= 0) { net.state = 'lobby'; net.slot = mine; }
-    else if (!sl[net.slot] || sl[net.slot].k !== 'o' || !hg.open) { leaveGame(); net.state = 'browsing'; net.listKey = null; renderMp('Someone else took that place.'); return; }
+    else if (!sl[net.slot] || sl[net.slot].k !== 'o' || !hg.open) { leaveGame(); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'Someone else took that place.'); return; }
     else return;
   }
-  if (mine < 0 && net.state === 'lobby') { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp('The host gave your place to someone else.'); return; }
+  if (mine < 0 && net.state === 'lobby') { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'The host gave your place to someone else.'); return; }
   if (net.state === 'lobby') {
     KIND = KINDS[hg.kind] && hg.kind !== 'classic' ? hg.kind : 'team'; rules = cleanRules(hg.ru);
     LINEUP = { kind: KIND, map: MAPS[hg.map] ? hg.map : 'plain', sl, sw: Number(hg.sw) | 0 }; net.slot = mine;
@@ -4544,7 +4648,8 @@ function onPeersN(peers) {
   if (net.state === 'playing') {
     // a friend who left mid-battle: the host has given their army to the computer (the place turns from 'p' to 'a')
     const n = Number(hg.n) | 0;
-    if (net.slSeen && net.slSeen.n === n && !over) sl.forEach((x, i) => { const was = net.slSeen.sl[i], A = ARMIES.find(a => a.slot === i); if (was && was.k === 'p' && x.k === 'a' && i !== net.slot && A) banner(`A friend has left: the computer takes over the ${armyAdj(A)} army.`); });
+    if (net.slSeen && net.slSeen.n === n && !over) sl.forEach((x, i) => { const was = net.slSeen.sl[i], A = ARMIES.find(a => a.slot === i); if (was && was.k === 'p' && x.k === 'a' && i !== net.slot && A) banner(`A friend has left: the computer takes over the ${armyAdj(A)} army.`);
+      if (was && was.k === 'a' && x.k === 'p' && i !== net.slot && A) { if (LINEUP && LINEUP.sl[i]) Object.assign(LINEUP.sl[i], { k: 'p', peer: x.peer, nm: x.nm }); banner(`${x.nm || 'A friend'} is back: the ${armyAdj(A)} army is theirs again.`); } });
     net.slSeen = { n, sl };
     if (hg.ph === 'lobby') { guestToLobby(); onPeersN(peers); return; }
     if (h.presence.snap) applySnap(h.presence.snap);
@@ -4552,19 +4657,65 @@ function onPeersN(peers) {
     else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
   }
 }
+// D10: a watcher's page: it follows the host's lobby, builds each battle from the host's start (late too, as a rejoin does)
+// and then takes the snapshots; it never sends anything that acts
+function watchPeers(peers, h, hg, sl) {
+  const n = Number(hg.n) | 0;
+  if (net.state === 'playing' && hg.ph !== 'battle') guestToLobby();
+  if (net.state === 'joining' || net.state === 'lobby') {
+    net.state = 'lobby'; net.slot = -1; net.ph = hg.ph;
+    KIND = KINDS[hg.kind] && hg.kind !== 'classic' ? hg.kind : 'team'; rules = cleanRules(hg.ru);
+    LINEUP = { kind: KIND, map: MAPS[hg.map] ? hg.map : 'plain', sl, sw: Number(hg.sw) | 0 };
+    if (hg.ph === 'battle' && hg.start && (Number(hg.start.n) | 0) === n) { net.catchUp = performance.now() + 2000; guestLaunchN(hg); net.slSeen = { n, sl }; return; }
+    const key = JSON.stringify([hg.sl, hg.map, hg.ru, hg.kind, hg.ph, watchCount()]);
+    if (key !== net.lobbyKey) { net.lobbyKey = key; previewN(); applyKindUI(); renderMp(); }
+    return;
+  }
+  if (net.state !== 'playing') return;
+  if (net.slSeen && net.slSeen.n === n) sl.forEach((x, i) => { if (LINEUP && LINEUP.sl[i] && x.k !== LINEUP.sl[i].k && (x.k === 'a' || x.k === 'p')) Object.assign(LINEUP.sl[i], { k: x.k, peer: x.peer, nm: x.nm }); });
+  net.slSeen = { n, sl };
+  if (h.presence.snap) applySnap(h.presence.snap);
+  if (over && hg.start && Number(hg.start.n) > net.round) guestLaunchN(hg);
+  else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
+}
+// host: give army A back to the friend on peer; the battle's start goes out again until that page has built it
+function takeBack(peer, g, i, x, A) {
+  x.k = 'p'; x.peer = peer; x.nm = cleanNick(g.nm);
+  A.owner = 'peer'; A.level = 'major';
+  net.free = net.free.filter(j => j !== i);
+  for (const r of regs) if (r.army === A.id) net.seen.delete(r.id);   // the new page counts its orders from 1
+  net.oSeen.set(peer, g.o); net.abSeen.set(peer, Number(g.ab) | 0); net.pzSeen.set(peer, Array.isArray(g.pz) ? Number(g.pz[1]) | 0 : 0);
+  net.rejoin = { peer, slot: i, until: performance.now() + 15000 }; net.parts = null;   // the snapshot parts are cut again to fit beside the start
+  banner(`${x.nm || 'A friend'} is back: the ${armyAdj(A)} army is theirs again.`);
+}
+// host: the returning page has not built the battle in 15 s: the computer takes the army again and the place is free again
+function rejoinLapse() {
+  const i = net.rejoin.slot, x = LINEUP.sl[i], A = ARMIES.find(a => a.slot === i);
+  (net.noTb = net.noTb || new Set()).add(net.rejoin.peer);
+  net.rejoin = null; net.parts = null;
+  if (x && x.k === 'p') { x.k = 'a'; x.lvl = 'major'; x.peer = 0; x.nm = ''; }
+  if (A && A.owner === 'peer') { A.owner = 'ai'; A.level = 'major'; if (!over) { net.free = net.free || []; if (!net.free.includes(i)) net.free.push(i); banner(`The friend could not take the ${armyAdj(A)} army back: the computer plays it.`); } }
+  setPresence({ g: hostNG() });
+}
+// D10: how many watch this game (each page counts the watchers' own entries; the host sends nothing for them)
+function watchNote() { const w = net.wSeen = watchCount(); return w ? `<p class="note" id="watchNote">${w === 1 ? '1 person is' : w + ' people are'} watching.</p>` : ''; }
 function renderMpN(box, msg) {
   if (net.role === 'host') {
     const prob = lobbyProblem(LINEUP);
     box.innerHTML = `<div>Game code</div><div class="code">${esc(net.code)}</div>
-      <p class="note">${net.room.link ? 'Friends open the link below and pick an open place.' : `Friends open this page, click <b>Join a friend's game</b> and pick an open place.`} ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP.map].name)}. You can change the places until you begin.</p>${linkBox()}
+      <p class="note">${net.room.link ? 'Friends open the link below and pick an open place.' : `Friends open this page, click <b>Join a friend's game</b> and pick an open place.`} ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP.map].name)}. You can change the places until you begin.</p>${linkBox()}${hostNote()}${watchNote()}
       ${prob ? `<p class="note">${esc(prob)}</p>` : ''}
       <div class="row"><button id="mpBegin"${prob ? ' disabled' : ''}>Begin: everyone musters</button><button class="ghost" id="mpCancel">Cancel</button></div>`;
     document.getElementById('mpBegin').onclick = hostBegin;
   } else if (net.state === 'joining') {
     box.innerHTML = `<div>Joining game <b>${esc(net.code)}</b>…</div><div class="row" style="margin-top:10px"><button class="ghost" id="mpCancel">Cancel</button></div>`;
+  } else if (net.watch) {
+    box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}Watching game <b>${esc(net.code)}</b>: ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP ? LINEUP.map : 'plain'].name)}.</div>
+      <p class="note">${net.ph === 'muster' ? 'The players are mustering.' : net.ph === 'battle' ? 'The battle is under way.' : 'Waiting for the host to begin.'} The battle shows here when it starts. You have no army and give no orders.</p>${hostNote()}${watchNote()}
+      <div class="row"><button class="ghost" id="mpCancel">Leave</button></div>`;
   } else {
     box.innerHTML = `<div>${msg ? esc(msg) + ' ' : ''}In game <b>${esc(net.code)}</b>: ${esc(KINDS[KIND].name)} on the ${esc(MAPS[LINEUP ? LINEUP.map : 'plain'].name)}.</div>
-      <p class="note">Waiting for the host to begin. ${KIND === 'bots' ? 'You share the host\'s nation.' : 'Pick your nation in your row of the table.'}</p>
+      <p class="note">Waiting for the host to begin. ${KIND === 'bots' ? 'You share the host\'s nation.' : 'Pick your nation in your row of the table.'}</p>${hostNote()}${watchNote()}
       <div class="row"><button class="ghost" id="mpCancel">Leave</button></div>`;
   }
   const c = document.getElementById('mpCancel');
@@ -4584,7 +4735,7 @@ document.getElementById('chat').addEventListener('click', e => {
 });
 // pg: [seq, x, y, message (-1 a ping only), 0, army, round]; pings and messages go to your team, "Well fought" to everyone
 function sendPing(x, y, m) {
-  if (!started || !(mode === 'host' || mode === 'guest')) return;
+  if (!started || !(mode === 'host' || mode === 'guest') || net.watch) return;
   net.pingSeq = (net.pingSeq || 0) + 1;
   const pg = [net.pingSeq, Math.round(x), Math.round(y), m, 0, myArmy, net.round];
   setPresence({ pg });
@@ -4592,7 +4743,7 @@ function sendPing(x, y, m) {
 }
 function showPing(pg, own) {
   const A = ARMIES[Number(pg[5]) | 0], m = clamp(Number(pg[3]) | 0, -1, 3);
-  if (!A || (A.team !== myTeam() && m !== 3)) return;
+  if (!A || ((A.team !== myTeam() || net.watch) && m !== 3)) return;   // a watcher sees only "Well fought"
   const x = clamp(Number(pg[1]) || 0, 0, WORLD.w), y = clamp(Number(pg[2]) || 0, 0, WORLD.h);
   if (m <= 1) pings.push({ x, y, t: 0, col: A.pal.bar, text: m >= 0 ? QUICK[m] : '' });
   if (m >= 0) toast(`${armyWho(A)}${own ? ' (you)' : ''}: ${QUICK[m]}`, A.pal.plate);
@@ -4631,6 +4782,8 @@ document.getElementById('nickIn').addEventListener('input', e => {
 document.getElementById('nickIn').addEventListener('change', e => { e.target.value = pref.nick; });
 document.getElementById('hostBtn').onclick = () => needNick() ? null : KIND !== 'classic' ? hostLobby() : hostGame();
 document.getElementById('joinBtn').onclick = showJoinList;
+// D3: the host's page runs the battle, so every lobby says what happens if the host leaves (menu text only)
+function hostNote() { return '<p class="note" id="hostNote">The host\'s page runs the battle: if the host leaves, it ends for everyone.</p>'; }
 // the website's invite link (net.room.link exists only there; the published page has none)
 function linkBox() { const l = net.room && net.room.link; return l ? `<div style="margin:10px 0">Send this link to your friends</div><div class="row"><input id="mpLinkTxt" readonly value="${esc(l)}" aria-label="Invite link" style="flex:1;min-width:0;font:inherit;padding:6px 8px;background:#0005;color:inherit;border:1px solid #4a3d2a;border-radius:4px"><button class="ghost" id="mpCopy">Copy</button></div>` : ''; }
 document.getElementById('mp').addEventListener('click', e => {
@@ -4788,12 +4941,62 @@ function endAsDefeat() {
   setTimeout(() => showEnd(false), 1200);
 }
 function concede() {
-  if (!started || over || myConcede) return;
+  if (!started || over || myConcede || net.watch) return;
   myConcede = true;
   if (mode === 'guest') { net.cdReq = net.round; setPresence({ g: net.v2 ? guestNG() : guestG() }); toast('You have conceded.'); }
   else { concedeArmy(myArmy); if (mode === 'solo') endAsDefeat(); }
   updateHud();
 }
+// ---------- pause in online battles of the new modes ----------
+// Any player may pause with Space or the Pause button. A friend asks in its own entry (pz: [round, seq, 1 pause / 0 go on]);
+// the host stops the battle, and every snapshot part carries z: [place of the player who paused, pause number, seconds
+// left], so every page shows who paused and stands still. Anyone can end a pause; it ends by itself after PAUSE_S seconds;
+// each player has PAUSES pauses a battle. Battle time stands still, so the clock, the flood, the fog's lifting, ability
+// cooldowns and the report's samples do too; the hidden page's timer steps through step(), which does nothing while paused.
+const PAUSE_S = 60, PAUSES = 2;
+const pauseOnline = () => net.v2 && KIND !== 'classic' && (mode === 'host' || mode === 'guest');
+function pauseKey() {
+  if (!pauseOnline() || !started || over || deploying || countdown > 0 || net.watch) return;
+  const want = !paused;
+  if (want && net.pzMine >= PAUSES) { toast('You have used both your pauses in this battle.'); return; }
+  if (mode === 'host') pauseSet(myArmy, want);
+  else { net.pzSeq++; net.pzReq = [net.round, net.pzSeq, want ? 1 : 0]; setPresence({ g: guestNG() }); }
+}
+// host: start a pause for army id (this page's own or a friend's request), or end the pause (want false; anyone may)
+function pauseSet(id, want) {
+  if (mode !== 'host' || !net.v2 || !started || over || countdown > 0) return;
+  if (!want) { if (net.pz) { net.pz = null; paused = false; net.snapT = 0; pauseShow(null); } return; }
+  const A = ARMIES[id];
+  if (net.pz || !A || (net.pzUsed[id] | 0) >= PAUSES) return;   // a third request is ignored
+  net.pzUsed[id] = (net.pzUsed[id] | 0) + 1;
+  net.pz = { by: A.slot, n: ++net.pzN, until: performance.now() + PAUSE_S * 1000 };
+  paused = true; net.snapT = 0; pauseShow(net.pz);   // the next part goes out at once
+}
+// a friend: the pause as the host's snapshot gives it
+function pauseFrom(z) {
+  if (z) { net.pz = { by: Number(z[0]) | 0, n: Number(z[1]) | 0, until: performance.now() + clamp(Number(z[2]) || 0, 0, PAUSE_S) * 1000 }; paused = !over; }
+  else if (net.pz) { net.pz = null; paused = false; }
+  pauseShow(net.pz);
+}
+// every page: a message when a pause begins or ends; this page's own pauses are counted
+function pauseShow(z) {
+  if (z && z.n !== net.pzLast) {
+    net.pzLast = z.n;
+    if (ARMIES[myArmy] && z.by === ARMIES[myArmy].slot) net.pzMine++;
+    toast(pauseText() + '.');
+  } else if (!z && net.pzOn) toast('The battle goes on.');
+  net.pzOn = !!z;
+}
+function pauseText() {
+  if (!net.pz || !pauseOnline()) return 'Paused';
+  const A = ARMIES.find(B => B.slot === net.pz.by);
+  return 'Paused by ' + (A ? armyNick(A) || armyAdj(A) : 'a player');
+}
+function pauseSub() {
+  if (!net.pz || !pauseOnline()) return '';
+  return `The battle goes on by itself in ${Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))} s, or when anyone presses Space or Resume.`;
+}
+document.getElementById('pauseBtn').onclick = e => { e.currentTarget.blur(); pauseKey(); updateHud(); };
 document.getElementById('concedeBtn').onclick = () => {
   const now = performance.now();
   if (now < concedeArmT) { concedeArmT = 0; concede(); }
@@ -4806,7 +5009,10 @@ function updateConcede() {
   btn.classList.toggle('hidden', !live || !up || myConcede);
   const armed = performance.now() < concedeArmT;
   btn.classList.toggle('armed', armed); btn.textContent = armed ? 'Concede? Click again' : 'Concede';
-  const out = live && !up && !outDismissed, box = document.getElementById('outBox');
+  const pb = document.getElementById('pauseBtn'), pzOk = live && pauseOnline() && !net.watch;
+  pb.classList.toggle('hidden', !pzOk); document.body.classList.toggle('pz', pzOk);
+  if (pzOk) { const t = paused ? 'Resume (Space)' : 'Pause (Space)'; if (pb.textContent !== t) pb.textContent = t; }
+  const out = live && !up && !outDismissed && !net.watch, box = document.getElementById('outBox');
   const key = out ? mode + (myConcede ? 'c' : '') : '';
   if (key === outKey) return;
   outKey = key; box.classList.toggle('hidden', !out);
@@ -4932,6 +5138,7 @@ function updateTut() {
 function resetBattleExtras() {
   groups = {}; lastRecall = { g: 0, t: 0 };
   myConcede = false; concedeArmT = 0; outDismissed = false; outKey = ''; net.cdReq = 0;
+  Object.assign(net, { pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzReq: null });
   hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null;
   tut = null; document.getElementById('tutBox').classList.add('hidden'); document.getElementById('outBox').classList.add('hidden');
 }

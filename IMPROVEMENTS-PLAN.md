@@ -9,12 +9,14 @@ This brief is for a session that improves `gaugamela-poc/index.html` once all si
 
 The list comes from a review on 2 Dec 2026. I played through the menu, muster, deploy and a team battle, and ran computer-only battles in every new mode: 2 v 2, 4 v 4 with fog of war and limited arrows, 6-army all against all with objectives, and Friends vs computer against General. No script errors, and every battle finished.
 
-**The owner excluded sound.** Don't add any.
+**The owner first excluded sound, then asked for it on 3 Dec 2026.** It is built (`CLAUDE.md`, "Sound"); nothing in this brief adds sound.
 
-## Status (2 Dec 2026): Parts A and B built, Part C open
+## Status (checked against the code 13 Dec 2026): Parts A and B built, Part C and D partly built, the rest open
 
-- [x] A1 allies on the deploy screen. Allied computer armies stand faintly in their zone; a friend's army shows only as its zone; enemy zones show as red outlines. The view takes in the allies when that costs little zoom.
-- [x] A2 narrow windows:
+Each open item names its issue at https://github.com/alextsiro/field-of-kings/issues (see `docs/ROADMAP.md`).
+
+- [x] A1 (done 2 Dec 2026) allies on the deploy screen. Allied computer armies stand faintly in their zone; a friend's army shows only as its zone; enemy zones show as red outlines. The view takes in the allies when that costs little zoom.
+- [x] A2 (done 2 Dec 2026) narrow windows:
   - the top bar shrinks and truncates names;
   - the key list folds into a "Keys ?" button below 1000 px;
   - the unit panel rises above the order bar below 1200 px;
@@ -22,15 +24,27 @@ The list comes from a review on 2 Dec 2026. I played through the menu, muster, d
   - banners wrap.
   
   Measured with no overlaps at 800 × 1100, 1024 × 768 and 1366 × 768, in Classic, 4 v 4 and 8-army all against all.
-- [x] A3 menu choices saved in `localStorage`, validated on load. Blocked storage or bad data gives today's defaults.
-- [x] A4 "1 point left" and the other count texts.
-- [x] B1 minimap: respects fog of war (44 hidden enemies, none drawn), turns with the view, and click or drag moves the camera. `M` hides it.
-- [x] B2 groups: Shift or Ctrl + 1-9 sets a group (Ctrl alone is often taken by the browser for tabs). Speed moved to `+`/`-`. Double-click selects every unit of that type on screen.
-- [x] B3 concede, solo and online (Classic duel and new modes), plus the box once your army is out. The host can only watch, because its page runs the battle.
-- [x] B4 battle report: table plus strength chart. Identical on host and friend pages after a 98-second online 2 v 2.
-- [x] B5 lesson, "First battle: a short lesson" on the main menu.
-- [ ] Part C: not started.
-- [ ] Part D (added 2 Dec 2026, second review): not started.
+- [x] A3 (done 2 Dec 2026) menu choices saved in `localStorage`, validated on load. Blocked storage or bad data gives today's defaults.
+- [x] A4 (done 2 Dec 2026) "1 point left" and the other count texts.
+- [x] B1 (done 2 Dec 2026) minimap: respects fog of war (44 hidden enemies, none drawn), turns with the view, and click or drag moves the camera. `M` hides it.
+- [x] B2 (done 2 Dec 2026) groups: Shift or Ctrl + 1-9 sets a group (Ctrl alone is often taken by the browser for tabs). Speed moved to `+`/`-`. Double-click selects every unit of that type on screen.
+- [x] B3 (done 2 Dec 2026) concede, solo and online (Classic duel and new modes), plus the box once your army is out. The host can only watch, because its page runs the battle.
+- [x] B4 (done 2 Dec 2026) battle report: table plus strength chart. Identical on host and friend pages after a 98-second online 2 v 2.
+- [x] B5 (done 2 Dec 2026) lesson, "First battle: a short lesson" on the main menu.
+- [x] C1 3 v 3 balance: done 2 Dec 2026. Every nation wins 44-56% in 3 v 3 (840 battles), with `NK[6]` and `PRESET_N` (`CLAUDE.md`, Balance).
+- [ ] C2 balance cases not measured with the final values (three armies, uneven teams, Friends vs computer): open, #24.
+- [ ] C3 room size with real people: open, #12.
+- [ ] C4 units per player in 7-8 army battles: open, #15. A turned view for all-against-all players at the sides: open, #27.
+- [x] D1 player names: done 4 Dec 2026, with two differences from the brief: names are up to 16 characters (`cleanNick`), and the deploy screen's ally zones still say "friend" or "computer", not the name. Shown in the lobby's "Who" column, quick-message toasts, `#ffaList`, the battle report, Classic's HUD and every player's commander name plate (`armyNick`, `armyWho`). Checked by `online.mjs` in the duel and team games, not by an eight-player mock game.
+- [x] D2 coming back after a drop: built 13 Dec 2026, #17
+- [x] D3 say what happens when the host leaves: built 13 Dec 2026 (#35). `hostNote()` puts "The host's page runs the battle: if the host leaves, it ends for everyone." in the host's and the friends' lobby (`renderMpN`) and in the Classic duel's waiting panel (`renderMp`, menu text only); `online.mjs` team4 checks it on all four pages and that it fits at 1366 x 768 and 820 x 600.
+- [x] D4 pause online: built 13 Dec 2026, #16
+- [ ] D5 no sitting back: partly. The flood (4 Dec 2026, `rules.fl`, off by default) gives every mode an optional end time, decided by `clockWinner`. Still open, #20: objectives are not on by default in the new modes (`pref.obj` is false), there is no end time with objectives and the flood both off, and `clockWinner` still ranks by share of men left, which rewards an army that avoided every fight.
+- [ ] D6 varied computer armies: open, #21.
+- [ ] D7 computer allies that answer pings: open, #22 (`sendPing` still works only online).
+- [ ] D8 all against all, the computer turns on the leader: open, #23.
+- [ ] D9 touch controls: open, #26 (the game has no touch or pointer handlers for play; the e2e `touch` group only checks the phone notice).
+- [x] D10 watching without playing: built 13 Dec 2026, #18.
 
 Classic still matches `classic.html` (6 of 6 seeded battles). The online mock test passed: largest presence write 2,496 bytes, no rejects.
 
@@ -147,21 +161,19 @@ Line numbers below are from 2 Dec 2026 and will drift. Search for the names inst
 
 ## Part C: open from the multiplayer build (needs the owner or the balance tools)
 
-- **3 v 3 balance.**
-  - Rome: done (2 Dec 2026). At five or six armies Rome scales from its own pick, `PRESET_N` (3-1-1-3-1), and wins 61% instead of 29% (`CLAUDE.md`, Balance).
-  - Vikings: done the same way (3-3-1-1-1), 54% instead of 36%.
-  - Sparta: `NK[6]` 0.91 (2-2-2-1-1), 47% instead of 39%.
-  - Qin: `NK[6]` 1.12 (3-2-1-1-2); Persia: `PRESET_N` 1-1-3-2-2 with 1.13. Every nation now wins 44-56% in 3 v 3 (840 battles).
-  - Use the Node batch tools described in `CLAUDE.md` (Testing). They may need rebuilding.
-  - Also not measured with the final `NK`: three armies, uneven teams, Friends vs computer.
-- **Room size with real people.** No one has checked how many signed-in people the shared page's room allows at once. This needs the owner and friends on the published page. If the limit is under eight, cap the lobby at that number.
-- **Units per player in 7-8 army battles** (about six plus a hero) and a turned view for all-against-all players at the sides: ask the owner after they have played.
+- **3 v 3 balance: done 2 Dec 2026.**
+  - Rome scales at five or six armies from its own pick, `PRESET_N` (3-1-1-3-1), the Vikings the same way (3-3-1-1-1), the Persians from 1-1-3-2-2 with `NK[6]` 1.13; Sparta `NK[6]` 0.91 (2-2-2-1-1), Qin 1.12 (3-2-1-1-2).
+  - Final round robin (840 battles, 210 per nation): Persia 56%, Rome 53, Vikings 53, Athens 50, India 50, Qin 49, Macedon 46, Sparta 44 (was 29-63%; `CLAUDE.md`, Balance).
+  - Still open, #24: three armies, uneven teams and Friends vs computer were not measured with the final `NK`. The Node batch tools (`CLAUDE.md`, Testing) are to be put into the repository by #19.
+- **Room size with real people (open, #12).** No one has checked how many signed-in people the shared page's room allows at once. This needs the owner and friends on the published page. If the limit is under eight, cap the lobby at that number.
+- **Units per player in 7-8 army battles** (about six plus a hero; open, #15) and a turned view for all-against-all players at the sides (open, #27): ask the owner after they have played.
 
 ## Part D: what is still missing for many players (second review, 2 Dec 2026)
 
 Found by reading the combat, computer, objectives, lobby, online and end-screen code after Parts A and B. The drawing code and the muster screen were not re-read. Build in the order given under "Suggested order" at the end of this part. Everything here is for the new modes or is visual, so Classic must still match `classic.html`.
 
 ### D1. Player names
+- **Status.** Done 4 Dec 2026 (16 characters; the deploy screen's ally zones still show no names). See the status list above.
 - **Problem.** `renderLobby` shows only "You", "Host" and "Friend". Quick messages and the all-against-all list name armies ("Roman 2"), not people. With eight players nobody knows who is who.
 - **What.**
   - A name box on the main menu, at most 12 characters, saved with the other menu choices (`savePrefs`/`loadPrefs`). The player types it; never take it from the account. Empty means "Friend" or "Host" as today.
@@ -171,6 +183,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In an eight-player mock game every page shows the same eight names in the lobby, in messages and in the report.
 
 ### D2. Coming back after a drop
+- **Status.** Built 13 Dec 2026 (#17), new modes only: a dropped or reloaded friend's place is listed as "Take back an army" while the battle runs; the host re-sends `start` beside the snapshots (which keep running, so nobody else waits) until the returning page has built the battle; the first claim wins. Tests: `online.mjs takeback`, `trouble.mjs reload`.
 - **Problem.** In `onPeersN`, a friend who disappears after the lobby is replaced by the computer for good. A refresh or a short connection loss ends their game.
 - **What.**
   - While a battle runs, a place that was a friend's and is now the computer's shows in the join list as "Take back an army" (the host keeps `open` true for it and marks the place).
@@ -180,18 +193,22 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In the mock room a friend leaves mid-battle, the computer plays their army, the friend joins again, gets the same battle state as the others within a few seconds and can give orders.
 
 ### D3. Say what happens when the host leaves
+- **Status.** Built 13 Dec 2026 (#35): `hostNote()` in both lobbies of the new modes and in the Classic duel's waiting panel.
 - **Problem.** `hostGoneN` ends the battle for everyone, because the host's page runs it. Nothing warns of this.
 - **What.** A note in the host's lobby and in the friends' lobby ("The host's page runs the battle: if the host leaves, it ends for everyone"). Moving the battle to another page is not planned.
 
 ### D4. Pause online
+- **Status.** Open, #16.
 - **Problem.** Space pauses only solo games.
 - **What.**
   - Any player can ask for a pause (Space, or a button near Concede). A friend sends the request in its own presence; the host stops the simulation and puts a pause flag and the asker's place in every snapshot part, so each page shows "Paused by <name>" and stops its replica.
   - Anyone can end the pause. It ends by itself after 60 seconds. Each player gets two pauses per battle.
   - The battle clock and the report samples stand still while paused.
 - **Done when.** In the mock room a friend pauses, every page stops and shows who paused, and the battle resumes on a second press or after 60 seconds.
+- [x] **Built 13 Dec 2026 (issue 16).** Tested in `site/tests/online.mjs` team4 on the local relay: every page stopped and named the friend within 163-287 ms, resumed by another page with no jumps, a second pause ended by itself after 60.0-60.2 s, a third was refused. Also stand still: the flood, the fog's lifting, ability cooldowns, fighting sounds. Details in `CLAUDE.md` (Online play, Pause online).
 
 ### D5. No sitting back when objectives are off
+- **Status.** Partly: the flood (4 Dec 2026) is an optional end time in every mode. The rest is open, #20.
 - **Problem.** The clock only runs with objectives on (`checkEnd`). With them off, two human teams can wait each other out, and in all against all the best plan is to let the others fight.
 - **What.**
   - In the new modes make objectives on the default (`pref`), still switchable.
@@ -200,6 +217,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** A computer-only all-against-all battle with objectives off always ends by the clock at the latest, and an army that never moves does not win it.
 
 ### D6. Computer armies that are less predictable
+- **Status.** Open, #21.
 - **Problem.** In the new modes every computer army comes from `defaultSpec`: the Historical pick, a plain battle line, no stratagem.
 - **What.**
   - On the host's page (or the solo page), give each computer army a random formation from `FORMATIONS` (not custom) and a random stratagem that fits its units (`STRATAGEMS`, checked by `validateSpec`). Their specs must travel to the friends in the start data like everyone else's; check how computer specs are sent today.
@@ -208,6 +226,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** Ten solo starts of the same lineup show different computer deployments, and a computer flank march and stakes both occur.
 
 ### D7. Computer allies that answer pings
+- **Status.** Open, #22.
 - **Problem.** `showPing` only draws pings and messages. Computer armies on your team ignore "Attack here", "Help me" and "Hold". Pings are also switched off outside online games (`sendPing`).
 - **What.**
   - Let pings and quick messages work in solo battles of the new modes when you have computer allies.
@@ -216,11 +235,13 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In a solo 2 v 2 an "Attack here" ping visibly sends two allied units to the point.
 
 ### D8. All against all: the computer should not only hit its neighbour
+- **Status.** Open, #23.
 - **Problem.** `aiThink` sends every unit at its nearest enemy, whichever army that is. The computer never turns on the army that is winning.
 - **What.** In all against all, each computer army picks a main enemy every 10 seconds: the enemy army with the highest value of (share of men still fighting, or score lead when objectives are on) divided by distance. Its units prefer targets from that army when one is within one and a half times the distance of the nearest enemy; otherwise they fight the nearest as today.
 - **Done when.** In computer-only battles with identical armies no start position wins clearly more than the others (the check in `CLAUDE.md`), and the army leading at half time wins less often than before the change.
 
 ### D9. Touch controls
+- **Status.** Open, #26.
 - **Problem.** The game listens only for mouse and keyboard, so it cannot be played on a tablet or phone.
 - **What.**
   - Pointer events beside the mouse handlers: tap selects, drag draws the selection box, two fingers pan and pinch to zoom.
@@ -229,6 +250,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** A solo battle can be played from start to end with touch only in the built-in browser's tablet preset. Mouse play is unchanged.
 
 ### D10. Watching without playing
+- **Status.** Built 13 Dec 2026, #18: "Watch game ..." in the join list for any game of the new modes in its lobby or in battle; the watcher has no army, no fog and nothing to press, and gets the end screen (the winner named) and the report. The host sends nothing per watcher; a watcher who arrives mid-battle gets the start again with the snapshot parts cut smaller, so the host's largest write does not grow (3,242 bytes with and without watchers in `online.mjs watch`).
 - **Problem.** Only people with an army can be in a game. A ninth friend, or one who arrives late, cannot watch.
 - **What.** After D2 (it uses the same late start data): the join list offers "Watch" for a game in its lobby or in battle. A watcher has no army, sends no orders, sees every army without fog of war, and gets the end screen and the report. Watchers don't count against the eight places, but the room's own limit still applies (Part C).
 - **Done when.** A ninth mock page watches a full eight-player battle and the host's largest presence write does not grow.
