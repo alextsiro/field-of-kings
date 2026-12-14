@@ -602,3 +602,131 @@ another after the change; the leader at half time wins 14 and 10 points less oft
 | `node tests/online.mjs ffa7 --port=8995` (Chromium, `PERF_REPORT_ONLY=1`) | every check passes; host's largest presence 2,927 bytes; timing targets T4.2 (one jump) and T4.3 (232 ms median) missed on the busy machine, reported only. A first run without `PERF_REPORT_ONLY` failed only T4.3 (768 ms median) while two balance workers ran beside it |
 | `npm run coverage -- --quick` | gate passed: game script 89.9%, relay 100%, stand-in 100%, build 97.4%, overall 90.8% (browser reports 19 / 19); scenarios inside it all 40 pass. One e2e check failed on the busy machine: T6.3 camera speed at 30 / 60 / 144 frames a second 607 / 616 / 690 map units/s (the 144 screen measured 114.9 frames/s; camera code untouched; battle speed 0.999 / 1.000 / 1.001 passed); 129 other e2e checks passed |
 | Not run | Firefox and WebKit (not installed in this session) |
+
+## Fog of war balance (issue 25), 14 Dec 2026, branch issue-25-fog-balance on 7588ca9
+
+Cloud session (Linux, 4 cores, nothing else heavy), Node 22, balance runs on 3 worker threads. The tables below are the game
+at 7588ca9 (before the `scout` fix at the end of this section; its effect is measured there). Every run was played twice from the same job list seed (25): with fog (`--x 3`, abilities and fog) and without (`--x 1`,
+abilities only), so the same battle numbers start from the same seeds and armies. Objectives off, so the new modes'
+12-minute clock applies.
+
+```sh
+node tests/balance/make.mjs rr  --size 2   --rounds 15 --seed 25 --x 3   # 840 battles (105 per ordered pair of nations, 210 per nation); --x 1 the same without fog
+node tests/balance/make.mjs ffa --armies 4 --rounds 20 --seed 25 --x 3   # 80 battles, four Macedonian armies, each starts 20 times from every place
+node tests/balance/make.mjs ffa --armies 6 --rounds 15 --seed 25 --x 3   # 90 battles, six Macedonian armies, 15 times from every place
+node tests/balance/run.mjs <jobs> --out <results> --workers 3
+```
+
+Time: 2 v 2 673 s with fog and 637 s without (1.25 and 1.32 battles a second); four armies 74 and 63 s; six armies 153
+and 138 s. 15 rounds of 2 v 2 (not the December 20) to fit the session: 210 battles a nation gives a 95% range of about
++/-6.5 points; 80 or 90 battles a start place about +/-9. New in the result lines (`lib.mjs`, `run.mjs`): `c1`, the battle
+time of the first man lost, and `m180`, the men still fighting per army at 3:00 (when the fog lifts); every other field
+is unchanged (9 battles played with the tools of `origin/main` and with these: identical lines once the two fields are
+taken out).
+
+### 2 v 2 round-robin
+
+| Nation | With fog | 95% range | Without fog (same seeds) | Change, paired (95%) | Dec 2026 |
+|---|---|---|---|---|---|
+| Sparta | 61.2% | 54.5-67.6 | 53.3% | +7.6 (+/-6.7) | 50% |
+| Rome | 56.9 | 50.2-63.5 | 56.7 | +0.5 (+/-5.5) | 58 |
+| Persia | 49.0 | 42.4-55.8 | 53.8 | -4.8 (+/-5.1) | 49 |
+| Athens | 48.3 | 41.6-55.1 | 37.6 | +10.5 (+/-5.6) | 44 |
+| Vikings | 48.3 | 41.5-55.1 | 45.7 | +2.9 (+/-6.5) | 51 |
+| India | 47.4 | 40.7-54.1 | 56.2 | -9.0 (+/-5.4) | 50 |
+| Qin | 46.9 | 40.2-53.7 | 51.9 | -4.8 (+/-6.2) | 55 |
+| Macedon | 41.9 | 35.4-48.7 | 44.8 | -2.9 (+/-5.6) | 43 |
+
+"Change, paired": the battles a nation won with fog and lost without, less the reverse, over its 210 battles (the range
+from those battles alone, so tighter than the two runs' ranges side by side).
+
+| | With fog | Without fog |
+|---|---|---|
+| Average length (median, longest) | 216 s (202, 469) | 214 s (206, 391) |
+| Still being fought at 3:00 | 531 of 840 (63.2%) | 555 (66.1%) |
+| The team leading at 3:00 wins | 81.9% of 531 | 86.5% of 554 |
+| South / north wins | 49.8 / 50.2% | 50.4 / 49.6% |
+| First man lost | 9.4 s on average, at the same moment in all 840 pairs | the same |
+| Same winner with and without fog | 681 of 840 (81.1%) | |
+| By field, fog / no fog: length, still on at 3:00 | plain 213 / 211 s, 158 / 180; river 223 / 221 s, 196 / 195; hills 213 / 209 s, 177 / 180 | |
+
+Every battle ended (no draw, none past the limit). Before the `scout` fix below, Sparta was the one nation above 60% with fog: 61.2%, but its range
+(54.5-67.6) reaches well inside 40-60, and the same seeds without fog gave it 53.3% (the pooled no-fog figure of issue 19
+was 54.8%). The fog moved it 7.6 +/- 6.7 points up, Athens 10.5 +/- 5.6 up and India 9.0 +/- 5.4 down: the fog changes
+which enemy a unit may pick (`nearestEnemy` only takes seen enemies; behind a hill only within 450), and one unit's choice
+decides a battle in 19% of the pairs. By field the fog's gains are on the plain and in the hills (Sparta 47 / 81 / 55%
+on plain / river / hills with fog, 37 / 80 / 43% without; Athens 26 / 90 / 29% against 14 / 89 / 10%). `NK` is not changed
+here (issue 25's rule); with every nation's range reaching into 40-60, no nation was clearly outside it, and with
+the fix (below) Sparta is at 56.7%.
+
+### All against all on Crossroads, start places (six or four Macedonian armies)
+
+| | Four, with fog | Four, without | Six, with fog | Six, without |
+|---|---|---|---|---|
+| Wins by place 0 / 1 / ... | 19 / 21 / 18 / 22 (23.8 / 26.3 / 22.5 / 27.5%) | 22 / 21 / 19 / 18 (27.5 / 26.3 / 23.8 / 22.5%) | 20 / 13 / 13 / 13 / 18 / 13 (14.4-22.2%) | 17 / 17 / 19 / 14 / 10 / 13 (11.1-21.1%) |
+| Average length (median, longest) | 318 s (313, 466) | 294 s (294, 397) | **537 s (544, 688)** | 370 s (366, 463) |
+| Past 8:00 | 0 | 0 | **71 of 90** | 0 |
+| Still being fought at 3:00 | 80 of 80 | 80 | 90 of 90 | 90 |
+| Armies above a quarter of their men at 3:00 (average) | 3.25 | 3.24 | 5.73 | 5.37 |
+| The army leading at 3:00 wins | 46.3% | 74.7% | 47.7% | 68.9% |
+| The leader at half time wins (`sum.mjs`) | 38 of 79, 48.1% | 51 of 79, 64.6% | 51 of 90, 56.7% | 58 of 90, 64.4% |
+| Fog longer than no fog (pairs) | 47 of 80 | | 88 of 90 | |
+
+No start place wins clearly more than another (each place's range is about +/-9 points). The fog makes six-army battles
+45% longer: **fault, issue #81**. Seed: six Macedonians, `sw` 5, seed 1935947617 (641 s with fog, 342 s without). Without
+fog one army is broken by 3:00 and the rest fall one after another; with fog every army fights only its two neighbours
+(the far armies are out of sight), all six still had 47-56% of their men fighting at 3:00, and from 225 s to about 525 s the last
+four armies stand as two pairs of three phalanxes locked front to front, losing under half a man a second, with no unit
+free to take a flank. With the 8-minute clock most of these battles would end by the clock.
+
+### Looking for faults the fog reveals
+
+- **`scout` hardly runs in these battles.** In both field sizes the armies see an enemy from the start (the first man
+  falls at 7-9 s, at the same moment with fog as without, in all 840 team pairs; in 75 river battles about 29 s, as the
+  computer holds its bank for the first 90 s). Counted by wrapping `scout` in 20 fog battles of the 2 v 2 list (every 7th job from job 1): 12 had no
+  call, the other 8 had 1 to 30 calls, all in the first 3 s (archers before the enemy is in sight, about 2 s each) or a single
+  call in the battle's last moment; in the six-army battle above, none.
+- No army stood idle or wandered until the fog lifted: no army in any run had every man still fighting at 3:00 (all
+  2,124 army records with fog in 2 v 2, 320 of four, 540 of six), and no army ended any battle without losing a man.
+- `pickMain` (D8) counts only the units its team sees: in six fog battles of six armies it picked a neighbour 388 times
+  and no main enemy 216 times before 3:00 (without fog 271 and 361), so the turn on the leader waits for the fog to lift
+  (noted in #81).
+- **Fault found and fixed in `scout`: both sides march away from each other until the fog lifts.** 3 v 3 on the large
+  field (`make.mjs rr --size 3 --rounds 1 --seed 25 --x 3`, job 27): India against the Vikings on the plain, seed
+  1937484877. At 2:15 one Indian army and two Viking armies are left, 1,100 to 2,200 apart and out of sight. `fogMem` still
+  held the last places of the enemy units that had broken and were running for their own edge (and the deployment points
+  of armies with nothing left), so every unit of both sides `scout`ed after those: the Vikings marched south after the
+  fleeing Indians, the Indians north after the fleeing Vikings, 700 map units each way, and the first blow came at 3:45,
+  after the fog lifted (a Viking jarl's guard scouted without a break from 139 to 180 s, the longest of 30 scouting units).
+  Fix (in `scout` only): skip a remembered place whose unit is routing, and an army's deployment point once that army has
+  nothing standing; when nothing is left, march on the nearest enemy army's present centre (as `updateSight` already does
+  when the memory is empty). The same battle now meets at 2:45 and ends at 245 s instead of 286, same winner. Found by
+  counting `scout` calls in 10 jobs of 3 v 3 and 5 of 4 v 4 (the other 14 scouted only in their first 7 s, or not at all).
+- The one other fault found is #81 (the computer's play in all against all, not `scout`).
+
+### After the `scout` fix
+
+Same job lists, game with the fix (commit after 7588ca9 on this branch); "before" is the fog column above.
+
+| Run | Battles changed | Winner changed | Result with the fix |
+|---|---|---|---|
+| 2 v 2 with fog | 185 of 840 | 28 | Sparta 56.7%, Rome 56.2, India 54.8, Persia 51.0, Vikings 48.6, Athens 46.2, Qin 44.8, Macedon 41.9 (each +/-6.5); average 211 s (was 216), longest 448 (was 469), 529 still on at 3:00 (was 531); team leading at 3:00 wins 86.2% (was 81.9; no fog 86.5); same winner as without fog in 699 of 840 (was 681) |
+| 3 v 3 with fog (`rr --size 3 --rounds 1`, 56 battles, a sample only) | 8 of 56 | 0 | job 27 286 to 245 s, job 39 263 to 243 s; average 263 s (was 264), median 248 (was 263) |
+| Four armies with fog | 0 of 80 | 0 | unchanged |
+| Six armies with fog | 2 of 90 | 1 | average 535 s (was 537), 70 of 90 past 8:00 (was 71), places 20 / 14 / 13 / 13 / 17 / 13: #81 is untouched by this fix |
+
+With the fix every nation is inside 40-60% with fog in 2 v 2 (Macedon lowest at 41.9%, range 35.4-48.7). Paired with
+the same seeds without fog, the fog now moves Athens +8.6 +/- 5.3 and Qin -7.1 +/- 5.7 points; every other nation less
+than 3.5 points (Sparta +3.3 +/- 6.2, India -1.4 +/- 4.3).
+
+| Run | Result |
+|---|---|
+| CRLF check of the game file | 5,812 lines, all CRLF |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | all 53 build tests passed |
+| `npm run test:unit` | 57 checks passed, 0 failed |
+| `node tests/t1.mjs 1.1` | all passed: Classic identical to `classic.html` (13 s before the fix, 15 s after) |
+| `node tests/scenarios.mjs`, then `--update`, then again | 33 of 40 unchanged; 7 fog battles changed, every one with the same winner: `ping-2v2-attack-fog` (266.7 to 254.0 s; the ping checks still pass), `ffa-clock-01` (246.9 to 247.6), `-04` (352.7 to 320.7), `-07` (350.0 to 336.5), `-16` (346.1 to 302.2), `-19` (414.6 to 397.6), `ffa-6-idle-army` (317.2 to 292.2; the idle army still loses). Stored with `--update` on purpose; then all 40 pass |
+| `npm run test:relay-unit` | all 121 checks passed |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | **gate failed, because no browser is installed in this session** (not installed on purpose: the session's rules): build-check, unit-build, unit, relay unit, T1.1 and T1.4, scenarios (40 pass) and T2 short all passed; `e2e chromium` and `online duel` could not start a browser, so the game script counted only 48.6% (Node reports alone; floor 89.6%) and overall 53.2%. The gate has to be run again where Chromium is installed |
+| Not run | browser suites (no browsers installed). GitHub Actions is off, so these session runs stand in for the GitHub checks |
