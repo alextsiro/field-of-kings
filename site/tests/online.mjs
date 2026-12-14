@@ -634,6 +634,11 @@ async function takeback() {
   if (!listed) return;
   await waitFor(rival, () => !!document.querySelector('#mp [data-tb]'), null, 10000);
   const nick = await E(back, () => pref.nick);
+  // issue 72: record every banner each page shows from now on (a later banner, such as a lieutenant driven from the field,
+  // replaces "is back" on screen), watched from the test side
+  const BANNERS = () => { const b = document.getElementById('banner'), seen = window.__banners = [];
+    new MutationObserver(() => seen.push(b.textContent)).observe(b, { childList: true, characterData: true, subtree: true }); };
+  await Promise.all([host, ...stay].map(p => E(p, BANNERS)));
   const t0 = Date.now();
   await back.click('#mp [data-tb]');
   const playing = await waitFor(back, () => net.state === 'playing' && started && net.lastSnap > 0, null, 10000);
@@ -650,8 +655,8 @@ async function takeback() {
   check(S, playing && same, `the new page takes the army back and shows the same men still fighting, men lost and units broken per army as the host or a friend who never left after ${r1(sameAt)} s (target 5; ${JSON.stringify(last)})`);
   const owner = await E(host, s => { const A = ARMIES.find(a => a.slot === s); return A ? A.owner : null; }, slot);
   const mineNow = await E(back, () => myArmy);
-  const banners = await Promise.all([host, ...stay].map(p => E(p, () => document.getElementById('banner').textContent)));
-  check(S, owner === 'peer' && mineNow === info[gi].army && banners.every(t => t.includes(nick + ' is back')), `the army is the friend's again on the host (${owner}), the same army on the new page (${mineNow}); banners: ${banners.map(t => '"' + t + '"').join(', ')}`);
+  const banners = await Promise.all([host, ...stay].map(p => E(p, () => window.__banners.slice())));
+  check(S, owner === 'peer' && mineNow === info[gi].army && banners.every(l => l.some(t => t.includes(nick + ' is back'))), `the army is the friend's again on the host (${owner}), the same army on the new page (${mineNow}); banners shown since the take-back: ${banners.map(l => '[' + l.map(t => '"' + t + '"').join(', ') + ']').join(', ')}`);
   // 3. a second claim on the same army is refused
   const game = await E(host, () => ({ c: net.code, p: myPeer() }));
   const refused = await E(rival, ([g, s]) => { joinLobby(g.c, g.p, s, true); return true; }, [game, slot]);
