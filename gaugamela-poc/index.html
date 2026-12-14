@@ -4803,9 +4803,9 @@ function readPings(peers) {
     const sq = Number(pg[0]) | 0;
     if (sq <= (net.pingSeen.get(p.peer) || 0)) continue;
     net.pingSeen.set(p.peer, sq);
-    // D7: the host's computer allies answer a friend's message (only for that friend's own army)
-    const B = ARMIES[Number(pg[5]) | 0];
-    const ans = mode === 'host' && g.role === 'guest' && B && B.owner === 'peer' && B.slot === g.slot ? allyPing(B.id, Number(pg[3]) | 0, pg[1], pg[2]) : null;
+    // D7: the host's computer allies answer a friend's message (only about the army of the place this peer holds)
+    const B = ARMIES[Number(pg[5]) | 0], x = B && LINEUP && LINEUP.sl[B.slot];
+    const ans = mode === 'host' && g.role === 'guest' && B && B.owner === 'peer' && x && x.k === 'p' && x.peer === p.peer ? allyPing(B.id, Number(pg[3]) | 0, pg[1], pg[2]) : null;
     showPing(pg, false, mode === 'host' ? ans || [] : null);
   }
 }

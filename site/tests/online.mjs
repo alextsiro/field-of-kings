@@ -735,6 +735,25 @@ async function allyPing() {
   check(S, h2.length === 2 && h2.every((d, i) => d < h1[i][1]), `online: after 4 s both are nearer the point or fighting there on the host's page (${h1.map(u => u[1]).join(', ')} -> ${h2.join(', ')})`);
   const hostSaw = await E(host, () => regs.some(r => r.ping && r.team === myTeam()));
   check(S, !hostSaw, "the host's own computer ally did not answer the other team's message");
+  // forged messages move nothing: the friend names the host's army or a computer army in pg[5], and a watcher dressed
+  // as that friend (role 'guest', the friend's place) names the friend's army; none is answered ("Help me" is unused so far)
+  const fa = await E(f, () => ({ me: myArmy, host: ARMIES.find(A => A.owner === 'peer').id, ai: ARMIES.filter(A => A.owner === 'ai').map(A => A.id), round: net.round, slot: net.slot }));
+  let seq = 1000;
+  for (const army of [fa.host, ...fa.ai]) {
+    await E(f, ([sq, a]) => net.room.presence({ pg: [sq, 800, 600, 1, 0, a, net.round] }), [seq++, army]);
+    await sleep(700);
+  }
+  const w = await open(roomOf(link));
+  const offered = await waitFor(w, () => !!document.querySelector('#mp [data-watch]'), null, 10000);
+  if (offered) {
+    await w.click('#mp [data-watch]');
+    await waitFor(w, () => net.watch && started, null, 20000);
+    await E(w, P => net.room.presence({ g: { ...watchG(), role: 'guest', slot: P.slot, started: P.round }, pg: [5, 800, 600, 1, 0, P.me, P.round] }), fa);
+    await sleep(1500);
+  }
+  const forged = await E(host, () => regs.filter(r => r.ping && r.ping.m === 1).length);
+  check(S, offered && forged === 0, `forged "Help me" messages (the friend naming the host's army and ${fa.ai.length} computer armies; a watcher dressed as the friend naming the friend's army) move no unit on the host (${forged} answered; watcher joined: ${offered})`);
+  await w.context().close(); pages.splice(pages.indexOf(w), 1);
   // the host asks its own computer ally to hold where it stands
   const hp = await E(host, () => {
     const al = regs.filter(r => r.alive && !r.flee && r.team === myTeam() && r.army !== myArmy && !r.hero);
@@ -745,7 +764,7 @@ async function allyPing() {
   const hh = await E(host, () => ({ held: regs.filter(r => r.ping && r.ping.m === 2 && r.team === myTeam()).filter(r => r.hold).length, toasts: [...document.querySelectorAll('#toasts div')].map(d => d.textContent) }));
   await sleep(1500);
   const fHold = await E(f, () => regs.filter(r => r.hold && r.team !== myTeam()).length);
-  check(S, hh.held > 0 && hh.toasts.some(t => / on our way$/.test(t)), `online: the host's "Hold" makes ${hh.held} units of its computer ally hold, with the toast; the friend's page draws ${fHold} holding enemy units (fog off)`);
+  check(S, hh.held > 0 && fHold === hh.held && hh.toasts.some(t => / on our way$/.test(t)), `online: the host's "Hold" makes ${hh.held} units of its computer ally hold, with the toast; the friend's page draws ${fHold} holding enemy units (fog off)`);
   await noErrors(S, [host, f]);
   for (const p of [host, f]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
