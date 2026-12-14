@@ -68,7 +68,7 @@ Goal: computer armies that surprise and cooperate, battles that always end, and 
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 19 | Put the balance tools into the repository | M | |
+| 19 | Put the balance tools into the repository: built 14 Dec 2026 | M | |
 | 20 | No sitting back when objectives are off (D5): clock rule built 14 Dec 2026 | M | |
 | 21 | Computer armies with varied formations and stratagems (D6) | M | 5, 19 |
 | 22 | Computer allies that answer pings (D7): built 14 Dec 2026 | M | |
