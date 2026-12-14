@@ -386,15 +386,15 @@
    }
   },
   "ffa-4-crossroads": {
-   "w": 3,
-   "t": 149.633,
+   "w": 2,
+   "t": 236.567,
    "lost": [
-    344,
-    559,
-    451,
-    247
+    479,
+    537,
+    440,
+    566
    ],
-   "h": 580255975,
+   "h": 592528360,
    "units": 48,
    "men": [
     586,
@@ -406,8 +406,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 4,
-    "rally": 5,
+    "ability": 5,
+    "rally": 8,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -422,18 +422,18 @@
    }
   },
   "ffa-7-crossroads-fog": {
-   "w": 1,
-   "t": 371.667,
+   "w": 4,
+   "t": 317.033,
    "lost": [
-    302,
-    424,
-    289,
-    248,
-    279,
-    324,
-    327
+    335,
+    283,
+    281,
+    221,
+    376,
+    312,
+    401
    ],
-   "h": 518264753,
+   "h": 305433811,
    "units": 53,
    "men": [
     532,
@@ -448,7 +448,7 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 5,
+    "ability": 8,
     "rally": 4,
     "flankIn": 0,
     "stakes": 0,
@@ -465,16 +465,16 @@
   },
   "ffa-6-crossroads-fast-flood": {
    "w": 4,
-   "t": 385.767,
+   "t": 267.9,
    "lost": [
-    547,
-    768,
-    562,
-    491,
-    397,
-    523
+    555,
+    558,
+    549,
+    364,
+    293,
+    537
    ],
-   "h": 723302384,
+   "h": 933554737,
    "units": 58,
    "men": [
     756,
@@ -488,8 +488,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 6,
-    "rally": 4,
+    "ability": 7,
+    "rally": 2,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -500,21 +500,21 @@
     "fogLifted": false,
     "armyOut": 4,
     "conceded": 0,
-    "drowned": 634
+    "drowned": 556
    }
   },
   "ffa-6-crossroads-fast-flood-edge": {
-   "w": 4,
-   "t": 321.633,
+   "w": 0,
+   "t": 362,
    "lost": [
-    481,
-    760,
-    457,
-    499,
-    394,
-    521
+    474,
+    756,
+    550,
+    365,
+    582,
+    534
    ],
-   "h": 819951649,
+   "h": 634822633,
    "units": 58,
    "men": [
     756,
@@ -528,8 +528,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 6,
-    "rally": 5,
+    "ability": 7,
+    "rally": 3,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -538,9 +538,9 @@
     "outOfArrows": 0,
     "fog": false,
     "fogLifted": false,
-    "armyOut": 4,
+    "armyOut": 5,
     "conceded": 0,
-    "drowned": 495
+    "drowned": 863
    }
   },
   "team-1v1-plain-flood-ends-it": {
@@ -727,13 +727,13 @@
   },
   "ffa-clock-01": {
    "w": 2,
-   "t": 252.467,
+   "t": 246.933,
    "lost": [
-    551,
-    750,
-    359
+    553,
+    681,
+    415
    ],
-   "h": 303694697,
+   "h": 691493648,
    "units": 37,
    "men": [
     920,
@@ -745,7 +745,7 @@
    "reached": {
     "obj": false,
     "ability": 3,
-    "rally": 11,
+    "rally": 13,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -760,15 +760,15 @@
    }
   },
   "ffa-clock-02": {
-   "w": 3,
-   "t": 190.6,
+   "w": 2,
+   "t": 234.267,
    "lost": [
-    428,
-    398,
-    484,
-    348
+    370,
+    383,
+    523,
+    517
    ],
-   "h": 436730752,
+   "h": 220017573,
    "units": 46,
    "men": [
     586,
@@ -780,8 +780,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 3,
-    "rally": 7,
+    "ability": 5,
+    "rally": 4,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -797,15 +797,15 @@
   },
   "ffa-clock-03": {
    "w": 1,
-   "t": 374.467,
+   "t": 243.167,
    "lost": [
-    499,
-    461,
-    505,
-    389,
-    612
+    364,
+    372,
+    473,
+    476,
+    421
    ],
-   "h": 887114854,
+   "h": 97462370,
    "units": 49,
    "men": [
     648,
@@ -818,8 +818,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 8,
-    "rally": 8,
+    "ability": 5,
+    "rally": 2,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -835,16 +835,16 @@
   },
   "ffa-clock-04": {
    "w": 5,
-   "t": 323.933,
+   "t": 352.667,
    "lost": [
     425,
-    613,
-    414,
-    581,
-    374,
-    293
+    617,
+    443,
+    440,
+    376,
+    301
    ],
-   "h": 462369839,
+   "h": 320061380,
    "units": 59,
    "men": [
     566,
@@ -858,8 +858,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 7,
-    "rally": 12,
+    "ability": 6,
+    "rally": 11,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -875,13 +875,13 @@
   },
   "ffa-clock-05": {
    "w": 1,
-   "t": 218.067,
+   "t": 195.433,
    "lost": [
-    590,
-    300,
-    550
+    705,
+    321,
+    538
    ],
-   "h": 394614948,
+   "h": 148175512,
    "units": 38,
    "men": [
     952,
@@ -892,8 +892,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 2,
-    "rally": 4,
+    "ability": 3,
+    "rally": 6,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -909,14 +909,14 @@
   },
   "ffa-clock-06": {
    "w": 1,
-   "t": 297.467,
+   "t": 199.067,
    "lost": [
-    547,
-    531,
-    533,
-    698
+    616,
+    244,
+    594,
+    710
    ],
-   "h": 834611854,
+   "h": 864546216,
    "units": 47,
    "men": [
     960,
@@ -928,8 +928,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 8,
-    "rally": 5,
+    "ability": 5,
+    "rally": 6,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -944,16 +944,16 @@
    }
   },
   "ffa-clock-07": {
-   "w": 2,
-   "t": 306.2,
+   "w": 4,
+   "t": 350.033,
    "lost": [
-    462,
-    405,
-    271,
-    328,
-    490
+    495,
+    387,
+    493,
+    330,
+    472
    ],
-   "h": 83201699,
+   "h": 30697610,
    "units": 49,
    "men": [
     780,
@@ -967,7 +967,7 @@
    "reached": {
     "obj": false,
     "ability": 5,
-    "rally": 2,
+    "rally": 5,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -983,16 +983,16 @@
   },
   "ffa-clock-08": {
    "w": 1,
-   "t": 319.933,
+   "t": 299.467,
    "lost": [
-    383,
-    349,
-    585,
-    480,
-    412,
-    540
+    375,
+    326,
+    526,
+    391,
+    474,
+    514
    ],
-   "h": 115675772,
+   "h": 486577918,
    "units": 58,
    "men": [
     588,
@@ -1007,7 +1007,7 @@
    "reached": {
     "obj": false,
     "ability": 8,
-    "rally": 2,
+    "rally": 4,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1022,14 +1022,14 @@
    }
   },
   "ffa-clock-09": {
-   "w": 2,
-   "t": 249.433,
+   "w": 0,
+   "t": 306.167,
    "lost": [
-    429,
-    580,
-    485
+    414,
+    557,
+    655
    ],
-   "h": 504241565,
+   "h": 639231954,
    "units": 37,
    "men": [
     920,
@@ -1040,8 +1040,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 2,
-    "rally": 10,
+    "ability": 4,
+    "rally": 12,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1056,15 +1056,15 @@
    }
   },
   "ffa-clock-10": {
-   "w": 0,
-   "t": 203.5,
+   "w": 2,
+   "t": 198.267,
    "lost": [
-    216,
-    403,
-    519,
-    461
+    434,
+    523,
+    243,
+    546
    ],
-   "h": 178906266,
+   "h": 400232196,
    "units": 46,
    "men": [
     586,
@@ -1076,8 +1076,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 4,
-    "rally": 5,
+    "ability": 5,
+    "rally": 7,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1092,16 +1092,16 @@
    }
   },
   "ffa-clock-11": {
-   "w": 1,
-   "t": 325.967,
+   "w": 2,
+   "t": 277.367,
    "lost": [
-    492,
-    517,
-    536,
-    390,
-    550
+    496,
+    381,
+    313,
+    467,
+    398
    ],
-   "h": 69605084,
+   "h": 342038266,
    "units": 49,
    "men": [
     648,
@@ -1115,7 +1115,7 @@
    "reached": {
     "obj": false,
     "ability": 7,
-    "rally": 5,
+    "rally": 2,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1130,17 +1130,17 @@
    }
   },
   "ffa-clock-12": {
-   "w": 5,
-   "t": 343.4,
+   "w": 1,
+   "t": 303.5,
    "lost": [
-    357,
-    500,
-    398,
-    456,
-    333,
-    382
+    366,
+    271,
+    326,
+    457,
+    413,
+    496
    ],
-   "h": 254625188,
+   "h": 64579563,
    "units": 59,
    "men": [
     566,
@@ -1154,8 +1154,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 7,
-    "rally": 8,
+    "ability": 5,
+    "rally": 3,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1171,13 +1171,13 @@
   },
   "ffa-clock-13": {
    "w": 2,
-   "t": 344.067,
+   "t": 296.8,
    "lost": [
-    463,
-    693,
-    417
+    584,
+    643,
+    396
    ],
-   "h": 326945620,
+   "h": 61704282,
    "units": 38,
    "men": [
     952,
@@ -1188,7 +1188,7 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 4,
+    "ability": 5,
     "rally": 12,
     "flankIn": 0,
     "stakes": 0,
@@ -1204,15 +1204,15 @@
    }
   },
   "ffa-clock-14": {
-   "w": 2,
-   "t": 277.2,
+   "w": 1,
+   "t": 175.4,
    "lost": [
-    582,
-    561,
-    500,
-    656
+    447,
+    239,
+    629,
+    601
    ],
-   "h": 905691367,
+   "h": 635698140,
    "units": 47,
    "men": [
     960,
@@ -1224,8 +1224,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 3,
-    "rally": 9,
+    "ability": 4,
+    "rally": 4,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1241,15 +1241,15 @@
   },
   "ffa-clock-15": {
    "w": 4,
-   "t": 252.8,
+   "t": 353.467,
    "lost": [
-    411,
-    407,
-    425,
-    386,
-    246
+    506,
+    341,
+    415,
+    349,
+    421
    ],
-   "h": 907985197,
+   "h": 407015339,
    "units": 49,
    "men": [
     780,
@@ -1263,7 +1263,7 @@
    "reached": {
     "obj": false,
     "ability": 5,
-    "rally": 5,
+    "rally": 1,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1279,16 +1279,16 @@
   },
   "ffa-clock-16": {
    "w": 3,
-   "t": 364.333,
+   "t": 346.133,
    "lost": [
-    395,
-    459,
-    570,
-    466,
-    275,
-    467
+    427,
+    489,
+    447,
+    328,
+    354,
+    558
    ],
-   "h": 773722597,
+   "h": 233600329,
    "units": 58,
    "men": [
     588,
@@ -1303,7 +1303,7 @@
    "reached": {
     "obj": false,
     "ability": 7,
-    "rally": 13,
+    "rally": 4,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1319,13 +1319,13 @@
   },
   "ffa-clock-17": {
    "w": 0,
-   "t": 250.633,
+   "t": 275.1,
    "lost": [
-    336,
-    591,
-    756
+    337,
+    441,
+    806
    ],
-   "h": 431375800,
+   "h": 998405329,
    "units": 37,
    "men": [
     920,
@@ -1337,7 +1337,7 @@
    "reached": {
     "obj": false,
     "ability": 4,
-    "rally": 10,
+    "rally": 14,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1352,15 +1352,15 @@
    }
   },
   "ffa-clock-18": {
-   "w": 3,
-   "t": 219.967,
+   "w": 0,
+   "t": 177.8,
    "lost": [
-    482,
-    431,
-    473,
-    424
+    285,
+    376,
+    571,
+    398
    ],
-   "h": 455047479,
+   "h": 820894269,
    "units": 46,
    "men": [
     586,
@@ -1372,8 +1372,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 6,
-    "rally": 10,
+    "ability": 4,
+    "rally": 7,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1389,15 +1389,15 @@
   },
   "ffa-clock-19": {
    "w": 1,
-   "t": 377.367,
+   "t": 414.567,
    "lost": [
-    419,
-    445,
-    548,
-    333,
-    637
+    478,
+    504,
+    428,
+    411,
+    518
    ],
-   "h": 377719554,
+   "h": 715662883,
    "units": 49,
    "men": [
     648,
@@ -1410,8 +1410,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 9,
-    "rally": 10,
+    "ability": 5,
+    "rally": 2,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1426,17 +1426,17 @@
    }
   },
   "ffa-clock-20": {
-   "w": 1,
-   "t": 362.067,
+   "w": 3,
+   "t": 372.367,
    "lost": [
-    342,
-    323,
-    421,
-    504,
-    385,
-    492
+    434,
+    533,
+    330,
+    386,
+    362,
+    434
    ],
-   "h": 443330983,
+   "h": 968753666,
    "units": 59,
    "men": [
     566,
@@ -1450,8 +1450,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 6,
-    "rally": 6,
+    "ability": 9,
+    "rally": 5,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1467,16 +1467,16 @@
   },
   "ffa-6-idle-army": {
    "w": 1,
-   "t": 311.767,
+   "t": 317.233,
    "lost": [
-    543,
-    249,
-    451,
-    495,
-    451,
-    309
+    579,
+    281,
+    437,
+    468,
+    366,
+    266
    ],
-   "h": 433923685,
+   "h": 800853922,
    "units": 59,
    "men": [
     780,
@@ -1492,8 +1492,8 @@
     "idleUp": false,
     "idleLost": true,
     "obj": false,
-    "ability": 5,
-    "rally": 5,
+    "ability": 4,
+    "rally": 3,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,

@@ -1946,7 +1946,10 @@ function rest(r, dt) { r.fatigue = Math.max(0, r.fatigue - dt * 0.03); }
 // army with the highest (share of its men still fighting; with objectives on, its score above the lowest standing
 // enemy's first) divided by the distance between the two armies' centres. With fog on only armies its team sees count.
 // Its units then prefer a target of that army when one is within FOE_K times the nearest enemy's distance (aiFoe).
-const MAIN_S = 10, FOE_K = 1.5;
+// Only a clear choice counts: when the best value is less than MAIN_GAP times the second, there is no main enemy and the
+// units fight the nearest as before (at the start two neighbours stand equally near, and a tie broken by a map unit or
+// two sent both neighbours of the same armies at them: the starts at the top and bottom of six won 3-4% of battles).
+const MAIN_S = 10, FOE_K = 1.5, MAIN_GAP = 1.1;
 const mainFoe = new WeakMap();   // army -> {t: next pick, id: main enemy army or -1}
 function centreOf(us) { return us.length ? { x: us.reduce((a, r) => a + r.x, 0) / us.length, y: us.reduce((a, r) => a + r.y, 0) / us.length } : null; }
 function pickMain(A) {
@@ -1961,12 +1964,12 @@ function pickMain(A) {
     C.push({ id: B.id, team: B.team, share: n0 ? n / n0 : 0, d: Math.max(1, Math.hypot(c.x - me.x, c.y - me.y)) });
   }
   const low = obj && C.length ? Math.min(...C.map(c => obj.score[c.team] || 0)) : 0;
-  let best = -1, bv = -1;
+  let best = -1, bv = -1, v2 = -1;
   for (const c of C) {
     const v = ((obj ? (obj.score[c.team] || 0) - low : 0) + c.share) / c.d;
-    if (v > bv) { bv = v; best = c.id; }
+    if (v > bv) { v2 = bv; bv = v; best = c.id; } else if (v > v2) v2 = v;
   }
-  return best;
+  return bv >= v2 * MAIN_GAP ? best : -1;
 }
 function mainEnemy(A) {
   if (KIND !== 'ffa' || !A) return -1;

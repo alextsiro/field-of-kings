@@ -732,7 +732,8 @@ group('clock', () => {
 
 // D8 (issue 23): in all against all each computer army picks a main enemy (share of men still fighting, or the score lead
 // with objectives on, divided by the distance between the armies' centres; only armies its team sees) every 10 s, and its
-// units prefer that army's units within 1.5 times the nearest enemy's distance
+// units prefer that army's units within 1.5 times the nearest enemy's distance; a choice less than 1.1 times better than the
+// second is none (the units fight the nearest)
 group('mainFoe', () => {
   const ffa4 = () => {
     E(`KIND = 'ffa'; rules = { obj: false, clock: 8, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }; obj = null; time = 30`);
@@ -743,25 +744,29 @@ group('mainFoe', () => {
   const expect = (a, score) => E(`(() => {
     const c = i => { const u = regs.filter(r => r.army === i && r.alive && !r.flee && !r.wait); return [u.reduce((s, r) => s + r.x, 0) / u.length, u.reduce((s, r) => s + r.y, 0) / u.length]; };
     const sc = ${JSON.stringify(score || null)}, me = c(${a});
-    let best = -1, bv = -1;
+    let best = -1, bv = -1, v2 = -1;
     for (const B of ARMIES) {
       if (B.id === ${a}) continue;
       const [n, n0] = strength(B.id), [x, y] = c(B.id), low = sc ? Math.min(...ARMIES.filter(o => o.id !== ${a}).map(o => sc[o.team])) : 0;
       const v = ((sc ? sc[B.team] - low : 0) + n / n0) / Math.hypot(x - me[0], y - me[1]);
-      if (v > bv) { bv = v; best = B.id; }
+      if (v > bv) { v2 = bv; bv = v; best = B.id; } else if (v > v2) v2 = v;
     }
-    return best;
+    return bv >= v2 * 1.1 ? best : -1;   // only a clear choice: the best at least 1.1 times the second
   })()`);
   const nearestArmy = a => E(`(() => {
     const c = i => { const u = regs.filter(r => r.army === i && r.alive && !r.flee); return [u.reduce((s, r) => s + r.x, 0) / u.length, u.reduce((s, r) => s + r.y, 0) / u.length]; };
     const me = c(${a}); return ARMIES.filter(B => B.id !== ${a}).map(B => [Math.hypot(c(B.id)[0] - me[0], c(B.id)[1] - me[1]), B.id]).sort((p, q) => p[0] - q[0])[0][1];
   })()`);
-  check('identical armies at full strength: the main enemy is the nearest army', () => {
+  check('identical armies at full strength: two neighbours equally near, no clear choice, so no main enemy', () => {
     ffa4();
-    const m = E('mainEnemy(ARMIES[0])');
-    assert.ok(m >= 1 && m <= 3);
-    assert.equal(m, expect(0));
-    assert.equal(m, nearestArmy(0));
+    assert.equal(E('mainEnemy(ARMIES[0])'), -1);
+    assert.equal(expect(0), -1);
+  });
+  check('an army that keeps more of its men than the others is the main enemy', () => {
+    ffa4();
+    const near = nearestArmy(0);
+    E(`for (const r of regs) if (r.army !== 0 && r.army !== ${near}) r.n = Math.max(1, Math.round(r.n0 * 0.5))`);
+    assert.equal(E('mainEnemy(ARMIES[0])'), near); assert.equal(expect(0), near);
   });
   check('a nearer army worn down to a fifth gives way to a stronger one further off, by share / distance', () => {
     ffa4();
@@ -773,11 +778,14 @@ group('mainFoe', () => {
   });
   check('the choice is kept for 10 s of battle time, then made again', () => {
     ffa4();
+    const near = nearestArmy(0);
+    E(`for (const r of regs) if (r.army !== 0 && r.army !== ${near}) r.n = Math.max(1, Math.round(r.n0 * 0.5))`);
     const m = E('mainEnemy(ARMIES[0])');
+    assert.equal(m, near);
     E(`for (const r of regs) if (r.army === ${m}) r.n = 1`);
     E('time = 39.9'); assert.equal(E('mainEnemy(ARMIES[0])'), m);
     E('time = 40'); const m2 = E('mainEnemy(ARMIES[0])');
-    assert.notEqual(m2, m); assert.equal(m2, expect(0));
+    assert.notEqual(m2, m); assert.ok(m2 >= 0); assert.equal(m2, expect(0));
   });
   check('with objectives on, a score lead counts first: the far leader is the main enemy', () => {
     ffa4();
