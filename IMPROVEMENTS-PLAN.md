@@ -44,7 +44,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [ ] D7 computer allies that answer pings: open, #22 (`sendPing` still works only online).
 - [ ] D8 all against all, the computer turns on the leader: open, #23.
 - [ ] D9 touch controls: open, #26 (the game has no touch or pointer handlers for play; the e2e `touch` group only checks the phone notice).
-- [ ] D10 watching without playing: open, #18.
+- [x] D10 watching without playing: built 13 Dec 2026, #18.
 
 Classic still matches `classic.html` (6 of 6 seeded battles). The online mock test passed: largest presence write 2,496 bytes, no rejects.
 
@@ -250,7 +250,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** A solo battle can be played from start to end with touch only in the built-in browser's tablet preset. Mouse play is unchanged.
 
 ### D10. Watching without playing
-- **Status.** Open, #18.
+- **Status.** Built 13 Dec 2026, #18: "Watch game ..." in the join list for any game of the new modes in its lobby or in battle; the watcher has no army, no fog and nothing to press, and gets the end screen (the winner named) and the report. The host sends nothing per watcher; a watcher who arrives mid-battle gets the start again with the snapshot parts cut smaller, so the host's largest write does not grow (3,242 bytes with and without watchers in `online.mjs watch`).
 - **Problem.** Only people with an army can be in a game. A ninth friend, or one who arrives late, cannot watch.
 - **What.** After D2 (it uses the same late start data): the join list offers "Watch" for a game in its lobby or in battle. A watcher has no army, sends no orders, sees every army without fog of war, and gets the end screen and the report. Watchers don't count against the eight places, but the room's own limit still applies (Part C).
 - **Done when.** A ninth mock page watches a full eight-player battle and the host's largest presence write does not grow.
