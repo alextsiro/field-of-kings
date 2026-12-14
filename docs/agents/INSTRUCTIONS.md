@@ -32,7 +32,7 @@ An issue is done when all of these hold:
 - [ ] Every acceptance criterion in the issue is met, and you checked each one yourself.
 - [ ] The tests named in the issue exist and pass.
 - [ ] The standing checks pass: `node tests/build-check.mjs` and `node tests/t1.mjs 1.1` in `site/`, plus the suites TESTING.md lists for the area you changed.
-- [ ] Coverage did not go down, and stays at or above 70% once the coverage report exists (TESTING.md, "Coverage").
+- [ ] Coverage did not go down and stays at or above 70%: `npm run coverage -- --quick` in `site/` passes its gate (TESTING.md, "Coverage").
 - [ ] `CLAUDE.md`, the plan and `docs/ROADMAP.md` are updated.
 - [ ] Nothing was deployed or published without the owner's yes.
 
