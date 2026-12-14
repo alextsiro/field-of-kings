@@ -85,8 +85,13 @@ var balanceBattle = function (job) {
   humanArmies = () => [];
   mode = 'none'; paused = true; started = true; countdown = 0;
   const dt = job.dt || 1 / 30, max = job.max || 1200;
-  while (!over && time < max) update(dt);
-  const res = { w: over ? winner : -2, t: +time.toFixed(3), lostBy: stats.lost.slice(), men0: A.map(a => regs.filter(r => r.army === a.id).reduce((s, r) => s + r.n0, 0)),
+  // men still fighting per army every 5 s of battle time (only read), for the army leading at half time (issue 23)
+  const hist = []; let nextS = 0;
+  while (!over && time < max) { if (time >= nextS) { hist.push([time, A.map(a => strength(a.id)[0])]); nextS += 5; } update(dt); }
+  let hs = hist[0];
+  for (const h of hist) if (h[0] <= time / 2) hs = h;
+  const top = Math.max(...hs[1]), half = hs[1].filter(v => v === top).length === 1 ? hs[1].indexOf(top) : -1;
+  const res = { w: over ? winner : -2, half, t: +time.toFixed(3), lostBy: stats.lost.slice(), men0: A.map(a => regs.filter(r => r.army === a.id).reduce((s, r) => s + r.n0, 0)),
     comps: specs.map((s, i) => compOf(A[i].faction, s.c)), h: __hash() };
   __resetBalance();
   return res;

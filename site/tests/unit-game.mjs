@@ -730,6 +730,103 @@ group('clock', () => {
   });
 });
 
+// D8 (issue 23): in all against all each computer army picks a main enemy (share of men still fighting, or the score lead
+// with objectives on, divided by the distance between the armies' centres; only armies its team sees) every 10 s, and its
+// units prefer that army's units within 1.5 times the nearest enemy's distance
+group('mainFoe', () => {
+  const ffa4 = () => {
+    E(`KIND = 'ffa'; rules = { obj: false, clock: 8, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }; obj = null; time = 30`);
+    globalThis.__unitV = lineup('ffa', [[0, 'a', 0, 'macedon'], [1, 'a', 1, 'macedon'], [2, 'a', 2, 'macedon'], [3, 'a', 3, 'macedon']], 'crossroads');
+    E(`setField('crossroads', 4); (() => { const A = buildArmies(globalThis.__unitV, -1); setupBattleN(A, A.map(a => defaultSpec(a))); })(); time = 30`);
+  };
+  // the rule computed here from the units' positions, independently of the game's pickMain
+  const expect = (a, score) => E(`(() => {
+    const c = i => { const u = regs.filter(r => r.army === i && r.alive && !r.flee && !r.wait); return [u.reduce((s, r) => s + r.x, 0) / u.length, u.reduce((s, r) => s + r.y, 0) / u.length]; };
+    const sc = ${JSON.stringify(score || null)}, me = c(${a});
+    let best = -1, bv = -1;
+    for (const B of ARMIES) {
+      if (B.id === ${a}) continue;
+      const [n, n0] = strength(B.id), [x, y] = c(B.id), low = sc ? Math.min(...ARMIES.filter(o => o.id !== ${a}).map(o => sc[o.team])) : 0;
+      const v = ((sc ? sc[B.team] - low : 0) + n / n0) / Math.hypot(x - me[0], y - me[1]);
+      if (v > bv) { bv = v; best = B.id; }
+    }
+    return best;
+  })()`);
+  const nearestArmy = a => E(`(() => {
+    const c = i => { const u = regs.filter(r => r.army === i && r.alive && !r.flee); return [u.reduce((s, r) => s + r.x, 0) / u.length, u.reduce((s, r) => s + r.y, 0) / u.length]; };
+    const me = c(${a}); return ARMIES.filter(B => B.id !== ${a}).map(B => [Math.hypot(c(B.id)[0] - me[0], c(B.id)[1] - me[1]), B.id]).sort((p, q) => p[0] - q[0])[0][1];
+  })()`);
+  check('identical armies at full strength: the main enemy is the nearest army', () => {
+    ffa4();
+    const m = E('mainEnemy(ARMIES[0])');
+    assert.ok(m >= 1 && m <= 3);
+    assert.equal(m, expect(0));
+    assert.equal(m, nearestArmy(0));
+  });
+  check('a nearer army worn down to a fifth gives way to a stronger one further off, by share / distance', () => {
+    ffa4();
+    const near = nearestArmy(0);
+    E(`for (const r of regs) if (r.army === ${near}) r.n = Math.max(1, Math.round(r.n0 * 0.2))`);
+    const m = E('mainEnemy(ARMIES[0])');
+    assert.equal(m, expect(0));
+    assert.notEqual(m, near);
+  });
+  check('the choice is kept for 10 s of battle time, then made again', () => {
+    ffa4();
+    const m = E('mainEnemy(ARMIES[0])');
+    E(`for (const r of regs) if (r.army === ${m}) r.n = 1`);
+    E('time = 39.9'); assert.equal(E('mainEnemy(ARMIES[0])'), m);
+    E('time = 40'); const m2 = E('mainEnemy(ARMIES[0])');
+    assert.notEqual(m2, m); assert.equal(m2, expect(0));
+  });
+  check('with objectives on, a score lead counts first: the far leader is the main enemy', () => {
+    ffa4();
+    const near = nearestArmy(0);
+    const far = E(`ARMIES.filter(B => B.id !== 0 && B.id !== ${near})[0].id`);
+    const score = [0, 0, 0, 0]; score[E(`ARMIES[${far}].team`)] = 3;
+    globalThis.__unitV = score;
+    E(`obj = { score: globalThis.__unitV.slice(), points: [], camps: [] }`);
+    const m = E('mainEnemy(ARMIES[0])');
+    E('obj = null');
+    assert.equal(m, far); assert.equal(m, expect(0, score));
+  });
+  check('with fog, an army the team does not see is never the main enemy', () => {
+    ffa4();
+    const near = nearestArmy(0);
+    E(`rules.x = 2; for (const r of regs) r.seenBy = r.army === ${near} ? 0 : 0xff`);
+    const m = E('mainEnemy(ARMIES[0])');
+    E(`rules.x = 0; for (const r of regs) delete r.seenBy`);
+    assert.ok(m >= 0); assert.notEqual(m, near);
+  });
+  check('units prefer the main enemy within 1.5 times the nearest enemy, else the nearest', () => {
+    ffa4();
+    // army 0's unit u; every other enemy far away; an enemy of army 1 at 100, one of the main enemy (army 2) at 140, then 160
+    E(`(() => {
+      const u = regs.find(r => r.army === 0 && !r.hero), e = regs.find(r => r.army === 1 && !r.hero), m = regs.find(r => r.army === 2 && !r.hero);
+      for (const r of regs) if (r.army !== 0) { r.x = 5000 + r.id; r.y = 5000; }
+      e.x = u.x + 100; e.y = u.y; m.x = u.x - 140; m.y = u.y;
+      mainFoe.set(ARMIES[0], { t: time + 10, id: 2 });
+      globalThis.__unitV = [u.id, e.id, m.id];
+    })()`);
+    const [u, e, m] = globalThis.__unitV;
+    assert.equal(E(`aiFoe(regs.find(r => r.id === ${u}), 5000, o => !o.flee).id`), m);
+    E(`(() => { const u = regs.find(r => r.id === ${u}); regs.find(r => r.id === ${m}).x = u.x - 160; })()`);
+    assert.equal(E(`aiFoe(regs.find(r => r.id === ${u}), 5000, o => !o.flee).id`), e);
+    // the filter still applies to the main enemy's units
+    E(`(() => { const u = regs.find(r => r.id === ${u}); const m = regs.find(r => r.id === ${m}); m.x = u.x - 140; m.flee = true; })()`);
+    assert.equal(E(`aiFoe(regs.find(r => r.id === ${u}), 5000, o => !o.flee).id`), e);
+  });
+  check('team battles and Classic keep the nearest enemy: no main enemy outside all against all', () => {
+    ffa4();
+    E(`KIND = 'team'; mainFoe.delete(ARMIES[0])`);
+    assert.equal(E('mainEnemy(ARMIES[0])'), -1);
+    const [a, b] = E(`(() => { const u = regs.find(r => r.army === 0 && !r.hero); return [aiFoe(u, 5000, o => !o.flee).id, nearestEnemy(u, 5000, o => !o.flee).id]; })()`);
+    assert.equal(a, b);
+    E(`KIND = 'classic'`); assert.equal(E('mainEnemy(ARMIES[0])'), -1);
+    E(`KIND = 'ffa'`);
+  });
+});
+
 const s = ((Date.now() - t0) / 1000).toFixed(1);
 console.log('Unit tests of the game\'s pure helpers (tests/unit-game.mjs)');
 for (const [name, p, f] of groups) console.log(`  ${f ? 'FAILED' : 'passed'}  ${name.padEnd(9)} ${p} checks passed${f ? ', ' + f + ' failed' : ''}`);
