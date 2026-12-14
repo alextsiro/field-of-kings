@@ -8,7 +8,9 @@
 // - takeback: 2 v 2; a friend's page closes mid-battle and a new page takes the army back by the invite link (D2).
 // - watch: team8 with a ninth page watching from the lobby and a tenth that starts watching mid-battle (D10): no place
 //          taken, the lobby counts them, no fog, nothing to press, an order they send anyway is ignored, the same end and
-//          report as the players, the rematch and the return to the lobby; the host's presence carries nothing of theirs.
+//          report as the players, the rematch and the return to the lobby; the host's presence carries nothing of theirs
+//          and its largest write is not larger than team8's (team8 always runs first); a watcher entry that never builds
+//          the battle stops the re-sent start after about 15 s.
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
 // pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
 // host leaves (D3) on every page, and that it fits at 1366 x 768 and 820 x 600. Every team game reports the host's largest presence.
@@ -432,7 +434,7 @@ async function team(S, size, kind = 'team') {
   if (S === 'watch') {
     const gs = await E(host, () => JSON.stringify(net.gNow));
     check(S, wPeers.every(q => !gs.includes(q)) && !gs.includes('watch'), `the host's entry names no watcher (${gs.length} bytes)`);
-    if (out.pmax.team8) note(S, `host's largest presence with two watchers ${pmax} bytes, in team8 without them ${out.pmax.team8} bytes`);
+    check(S, !!out.pmax.team8 && pmax <= out.pmax.team8, `the host's largest presence with watchers (${pmax} bytes) is not larger than in team8 without them, run just before (${out.pmax.team8} bytes)`);
   }
   // the other team concedes; the host's team wins
   for (const [i, f] of friends.entries()) if (teams[i] !== hostTeam) { await f.click('#concedeBtn'); await f.click('#concedeBtn'); }
@@ -498,20 +500,40 @@ async function watchTest(S, host, friends, watchers, wPeers, link) {
   const [hs, ls] = await Promise.all([host, late].map(p => E(p, () => ({ armies: ARMIES.length, units: regs.length, alive: regs.filter(r => r.alive && !r.flee).length, t: time }))));
   check(S, built && hs.armies === ls.armies && hs.units === ls.units && Math.abs(hs.t - ls.t) < 2,
     `a page that opens the link mid-battle watches it within ${ms} ms: ${ls.armies} armies, ${ls.units} units (host ${hs.units}), ${ls.alive} standing (host ${hs.alive}), time ${ls.t.toFixed(1)} s (host ${hs.t.toFixed(1)})`);
-  // an order sent anyway: once in the watcher's own entry, once dressed as a friend's
-  const u = await E(host, () => { const r = regs.find(q => q.army === myArmy && q.alive && !q.flee && !q.wait); return r ? { id: r.id, tx: 37, ty: 41 } : null; });
-  const slot = await E(host, () => LINEUP.sl.findIndex(x => x.k === 'p'));
-  await E(w, ([u, slot]) => {
-    const o = [[u.id, 999, u.tx, u.ty, null, 0, 1, 0]];
-    setPresence({ g: { ...watchG(), o } });
-    setTimeout(() => setPresence({ g: { ...watchG(), role: 'guest', slot, o: [[u.id, 1000, u.tx, u.ty, null, 0, 1, 0]], ab: 9, cd: net.round, pz: [net.round, 9, 1] } }), 700);
+  // an order sent anyway, at a unit of a seated friend's army whose commander is a King (with an ability): once in the watcher's own entry,
+  // once dressed as that friend's entry (with an ability, a concession and a pause); then the friend's own page sends the same order
+  const tg = await E(host, () => {
+    const A = ARMIES.find(B => LINEUP.sl[B.slot].k === 'p' && ABILITIES[B.hero]) || ARMIES.find(B => LINEUP.sl[B.slot].k === 'p');
+    const r = regs.find(q => q.army === A.id && q.alive && !q.flee && !q.wait && !q.hero && !q.engFlag) || regs.find(q => q.army === A.id && q.alive && !q.flee && !q.wait && !q.hero);
+    const h = regs.find(q => q.hero && q.army === A.id), foe = regs.find(q => q.team !== A.team && q.alive && !q.flee);
+    return { slot: A.slot, id: r.id, tx: 37, ty: 41, t: foe.id, before: { tx: Math.round(r.tx), ty: Math.round(r.ty), target: r.target ? r.target.id : 0 }, abT: h ? h.abT || 0 : null, king: !!h && !!ABILITIES[A.hero] };
+  });
+  const fslots = await Promise.all(friends.map(f => E(f, () => net.slot)));
+  const owner = friends[fslots.indexOf(tg.slot)];
+  await E(w, u => {
+    setPresence({ g: { ...watchG(), o: [[u.id, 999, u.tx, u.ty, null, u.t, 1, 0]] } });
+    setTimeout(() => setPresence({ g: { ...watchG(), role: 'guest', slot: u.slot, o: [[u.id, 1000, u.tx, u.ty, null, u.t, 1, 0]], ab: 9, cd: net.round, pz: [net.round, 9, 1] } }), 700);
     setTimeout(() => setPresence({ g: watchG() }), 1800);
-  }, [u, slot]);
+  }, tg);
   await sleep(2600);
-  const after = await E(host, ([u, slot]) => { const r = byId.get(u.id), A = ARMIES.find(B => B.slot === slot);
-    return { tx: r.tx, ty: r.ty, paused, standing: regs.filter(q => q.army === A.id && q.alive && !q.flee).length, seated: LINEUP.sl.filter(x => x.k === 'p').length }; }, [u, slot]);
-  check(S, after.tx !== u.tx && after.ty !== u.ty && !after.paused && after.standing > 0 && after.seated === friends.length,
-    `an order, an ability, a pause and a concession sent from a watcher's page are ignored by the host (unit target ${Math.round(after.tx)}, ${Math.round(after.ty)}, not ${u.tx}, ${u.ty}; paused ${after.paused}; ${after.seated} friends seated)`);
+  const after = await E(host, u => { const r = byId.get(u.id), A = ARMIES.find(B => B.slot === u.slot), h = regs.find(q => q.hero && q.army === A.id);
+    return { tx: Math.round(r.tx), ty: Math.round(r.ty), target: r.target ? r.target.id : 0, abT: h ? h.abT || 0 : null, paused, standing: regs.filter(q => q.army === A.id && q.alive && !q.flee).length, seated: LINEUP.sl.filter(x => x.k === 'p').length }; }, tg);
+  check(S, after.tx !== tg.tx && after.ty !== tg.ty && after.target !== tg.t && after.abT === tg.abT && tg.king && !after.paused && after.standing > 0 && after.seated === friends.length,
+    `an order, the King's ability, a pause and a concession sent from a watcher's page (also dressed as the friend in place ${tg.slot}) are ignored by the host: the friend's unit ${tg.id} goes to ${after.tx}, ${after.ty}, target ${after.target} (before ${tg.before.tx}, ${tg.before.ty}, target ${tg.before.target}; sent ${tg.tx}, ${tg.ty}, target ${tg.t}); ability cooldown ${tg.abT} then ${after.abT}; paused ${after.paused}; ${after.seated} friends seated`);
+  // control: the friend's own page sends the same order, and the host moves the unit
+  const ctl = owner && await E(owner, u => { const r = byId.get(u.id); if (!r) return false; r.tx = 53; r.ty = 59; r.target = null; r.tfacing = null; sendOrder(r); return true; }, tg);
+  const moved = !!ctl && await waitFor(host, id => { const r = byId.get(id); return r && Math.abs(r.tx - 53) < 2 && Math.abs(r.ty - 59) < 2; }, tg.id, 5000);
+  check(S, moved, `control: the same order from the friend's own page reaches the host (unit ${tg.id} goes to 53, 59: ${moved})`);
+  // a watcher entry that never builds the battle: the host stops re-sending the start after about 15 s
+  const code = await E(host, () => net.code);
+  const stale = await open(roomOf(link));
+  await E(stale, c => { net.code = c; setPresence({ g: { v: 2, code: c, role: 'watch', nm: 'Stale' } }); }, code);
+  const on = await waitFor(host, () => !!net.wWait && !!(net.gNow && net.gNow.start), null, 5000);
+  const s0 = Date.now();
+  const off = await waitFor(host, () => !net.wWait && !(net.gNow && net.gNow.start), null, 25000);
+  const lapse = Date.now() - s0;
+  check(S, on && off && lapse < 17000, `a watcher entry that never builds the battle: the host re-sends the start (${on}) and stops after ${lapse} ms (target about 15,000), smaller parts end with it`);
+  await stale.context().close(); pages.splice(pages.indexOf(stale), 1);
 }
 
 // ---------- D2: take back an army after a drop ----------
@@ -642,7 +664,7 @@ async function main() {
     if (want('team4')) await team('team4', 2);
     if (want('team6')) await team('team6', 3);
     if (want('ffa7')) await team('ffa7', 7, 'ffa');
-    if (want('team8')) await team('team8', 4);
+    if (want('team8') || want('watch')) await team('team8', 4);   // watch compares the host's largest presence with team8's
     if (want('takeback')) await takeback();
     if (want('watch')) await team('watch', 4);
   } finally {

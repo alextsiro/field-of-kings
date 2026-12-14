@@ -3969,6 +3969,7 @@ function sendSnap() {
     if (over && net.endT != null) h.E = Math.round(net.endT * 1000);   // when the battle ended, in milliseconds, for the report's chart
     return h;
   };
+  if (net.wWait && net.v2) watchLapse();   // D10: a watcher that never builds the battle is not waited for past 15 s
   if (!net.parts || net.part >= net.parts.length) {
     // a new round of parts: as many units in each as fit in the room the game entry leaves
     const gl = JSON.stringify(net.gNow || {}).length, hl = JSON.stringify(head()).length;
@@ -4425,7 +4426,21 @@ const hostNames = sl => { for (const x of sl) x.nm = x.k === 'h' ? pref.nick : x
 const watchG = () => ({ v: 2, code: net.code, role: 'watch', nm: pref.nick, started: net.startedRound || undefined });
 const watchCount = () => (net.room ? net.room.peers() : []).filter(p => !p.sameTab && p.presence.g && p.presence.g.role === 'watch' && p.presence.g.code === net.code).length + (net.watch ? 1 : 0);
 // host: a watcher in the room has not built this battle yet: the start goes out again (once for all of them, like a rejoin)
-const watchWait = peers => net.ph === 'battle' && peers.some(p => { const g = p.presence.g; return !p.sameTab && g && g.v === 2 && g.role === 'watch' && g.code === net.code && (Number(g.started) | 0) !== net.round; });
+// a watcher that has not built it within 15 s (WATCH_WAIT) is not waited for again in this battle (net.wNo), as a lapsed rejoin
+const WATCH_WAIT = 15000;
+const watchWait = peers => net.ph === 'battle' && peers.filter(p => {
+  const g = p.presence.g;
+  if (p.sameTab || !g || g.v !== 2 || g.role !== 'watch' || g.code !== net.code || (Number(g.started) | 0) === net.round || (net.wNo && net.wNo.has(p.peer))) return false;
+  const T = net.wT || (net.wT = new Map()), now = performance.now();
+  if (!T.has(p.peer)) T.set(p.peer, now);
+  if (now - T.get(p.peer) > WATCH_WAIT) { (net.wNo || (net.wNo = new Set())).add(p.peer); return false; }
+  return true;
+}).length > 0;
+// host, every snapshot part while the start goes out for watchers: stop once none is left waiting in time
+function watchLapse() {
+  if (watchWait(net.room ? net.room.peers() : [])) return;
+  net.wWait = false; net.parts = null; setPresence({ g: hostNG() });
+}
 const guestNG = extra => net.watch ? watchG() : ({ v: 2, code: net.code, role: 'guest', slot: net.slot, fac: prefFaction, nm: pref.nick, o: [...net.orders.values()], ab: net.abReq || 0,
   started: net.startedRound || undefined, re: net.wantRe ? net.round : 0, ...(net.tb ? { tb: 1 } : {}), ...(net.cdReq ? { cd: net.cdReq } : {}), ...(net.pzReq ? { pz: net.pzReq } : {}), ...(net.readyArmy && net.state === 'setup' ? { ready: 1, army: net.readyArmy } : {}), ...extra });
 function lobbyGuest(peers, peer) {
@@ -4474,7 +4489,7 @@ function checkLaunchN(peers) {
 function launchN(armies, specs) {
   net.state = 'playing'; net.ph = 'battle'; net.wantRe = false; net.parts = null; net.free = []; net.rejoin = null; net.noTb = null;
   const sp = specs.map((x, i) => validateSpec(armies[i], x));
-  net.startData = { n: net.round, a: sp.map(packSpec) }; net.startPending = LINEUP.sl.some(x => x.k === 'p'); net.wWait = watchWait(net.room ? net.room.peers() : []); net.pTop = 0;
+  net.startData = { n: net.round, a: sp.map(packSpec) }; net.startPending = LINEUP.sl.some(x => x.k === 'p'); net.wT = new Map(); net.wNo = new Set(); net.wWait = watchWait(net.room ? net.room.peers() : []); net.pTop = 0;
   for (const p of (net.room ? net.room.peers() : [])) { const g = p.presence.g; if (g && g.v === 2 && g.code === net.code) { net.oSeen.set(p.peer, g.o); net.abSeen.set(p.peer, Number(g.ab) | 0); net.pzSeen.set(p.peer, Array.isArray(g.pz) ? Number(g.pz[1]) | 0 : 0); } }
   setPresence({ g: hostNG(), snap: null });
   startBattleN('host', armies, sp);
