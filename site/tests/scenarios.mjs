@@ -51,6 +51,15 @@ export const SCENARIOS = [
   // computer battles end before a Fast flood closes (8:00), so here two idle armies stand on the last dry ground
   { name: 'team-1v1-plain-flood-ends-it', kind: 'team', map: 'plain', facs: ['vikings', 'persia'], teams: [0, 1], x: 0, fl: 3, stand: 1,
     seed: 115, need: ['byFlood', 'drowned'] },
+  // issue 20 (D5): all against all with objectives off still ends by the battle clock; a waiting army does not win
+  ...[...Array(20)].map((_, i) => {
+    const N = ['macedon', 'persia', 'athens', 'india', 'qin', 'sparta', 'rome', 'vikings'], n = 3 + i % 4;
+    return { name: 'ffa-clock-' + String(i + 1).padStart(2, '0'), kind: 'ffa', map: 'crossroads', facs: [...Array(n)].map((_, k) => N[(i * 3 + k) % 8]),
+      x: i % 3 ? 1 : 3, clock: 8, seed: 300 + i };
+  }),
+  // one army is a person who gives no orders: its men stand where they were drawn up (they still fight back if struck)
+  { name: 'ffa-6-idle-army', kind: 'ffa', map: 'crossroads', facs: ['athens', 'rome', 'persia', 'qin', 'sparta', 'india'], x: 3, clock: 8, idle: 0,
+    seed: 401, need: ['idleLost'] },
 ];
 
 // code run inside the game's scope (after tests/lib/harness.mjs): set up, run and check one scenario
@@ -63,7 +72,7 @@ var __cnt;
   tryRally = function (r) { const f = r.flee; _rally(r); if (f && !r.flee) __cnt.rally++; };
   flankArrive = function (r) { __cnt.flankIn++; return _flank(r); };
   floodDrown = function (live, dt) { __cnt.inFlood = true; _drown(live, dt); __cnt.inFlood = false; };
-  killOne = function (B) { if (__cnt.inFlood) __cnt.drowned++; return _kill(B); };
+  killOne = function (B, by) { if (__cnt.inFlood) __cnt.drowned++; return _kill(B, by); };
 })();
 var __round = v => Math.round(v * 1000) / 1000;
 var __bad = [];
@@ -109,7 +118,7 @@ var runScenario = function (s) {
     });
     setupBattleN(A, specs);
     for (const r of regs) if (ARMIES[r.army].owner === 'ai') r.morale *= aiLevel(r.army).morale;
-    humanArmies = s.stand ? () => ARMIES.map(B => B.id) : () => []; mode = 'none'; paused = true; started = true; countdown = 0;
+    humanArmies = s.stand ? () => ARMIES.map(B => B.id) : s.idle !== undefined ? () => [s.idle] : () => []; mode = 'none'; paused = true; started = true; countdown = 0;
   }
   if (rl.x & 2) updateFog();
   const W = WORLD.w, H = WORLD.h, men0 = ARMIES.map(A => regs.filter(r => r.army === A.id).reduce((t, r) => t + r.n0, 0));
@@ -134,11 +143,15 @@ var runScenario = function (s) {
     if (lost[i] !== gone) __bad.push('army ' + i + ' counted ' + lost[i] + ' lost but its units lost ' + gone);
   });
   if (!over) __bad.push('the battle did not end within ' + max + ' s');
+  // issue 20 (D5): a battle of the new modes ends by its clock at the latest (or the flood's end, if sooner)
+  const endAt = Math.min(s.kind === 'classic' && !rl.obj ? Infinity : rl.clock * 60, rl.fl ? FLOODS[rl.fl].b : Infinity);
+  if (time > endAt + 2 * dt) __bad.push('the battle ran to ' + time.toFixed(1) + ' s, past its end at ' + endAt + ' s');
   else if (!(winner === -1 || ARMIES.some(A => A.team === winner))) __bad.push('winner ' + winner + ' is no team of this battle');
   const out = {
     w: over ? winner : null, t: __round(time), lost, h: __hash(), units: regs.length, men: men0,
     byClock: !!endByClock, byFlood: !!endByFlood,
     reached: {
+      ...s.idle !== undefined ? { idleUp: regs.some(r => r.army === s.idle && r.alive && !r.flee), idleLost: winner !== ARMIES[s.idle].team } : {},
       obj: !!obj && obj.score.some(v => v > 0), ability: __cnt.ability, rally: __cnt.rally,
       flankIn: flankers.length ? __cnt.flankIn : 0, stakes: stakers.length, stakesBroke: stakers.filter(id => !byId.get(id).stakes).length,
       vet: vets, fwd: specs.filter(p => p.st && p.st.k === 'fwd').length,
