@@ -1762,7 +1762,10 @@ function killOne(B, by) {
   const s = B.soldiers.splice(idx, 1)[0];
   if (s) { corpses.push({ x: s.x, y: s.y, c: armyPal(B).dark + '73' }); if (corpses.length > 7000) corpses.shift(); }
   B.n--;
-  stats.lost[B.army]++;
+  // an online battle of the new modes counts its losses until it ends: the host's field runs on behind the end screen,
+  // where the winners keep cutting down fleeing men, and each friend's page would show those later numbers at its own
+  // moment, so the pages' reports never settled on the same numbers (issue 61). Classic and solo battles count on.
+  if (!over || mode !== 'host' || KIND === 'classic') stats.lost[B.army]++;
   if (by && stats.hit && !B.broken) stats.hit[by.army]++;   // D5: enemy men killed, by army
   B.morale -= 105 / B.n0;
   if (B.n <= 0) { B.alive = false; selected.delete(B); breakUnit(B, true); }

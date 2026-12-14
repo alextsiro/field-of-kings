@@ -2,6 +2,7 @@
 //   node tests/e2e.mjs                 every group below
 //   node tests/e2e.mjs solo input      only the groups named
 //   --browsers=chromium,firefox        only these browsers (default: all three where the group uses them)
+//   --port=8790                        the local server's port (another when several runs share a computer)
 // Groups (Phase 1, solo play):
 //   solo     T6.1 solo part: every mode (Classic, Team battle, Friends vs computer, All against all, the lesson) from the
 //            menu through muster and deploy to the end screen and back to the menu, with no script errors; all browsers
@@ -9,10 +10,14 @@
 //   storage  T6.4: saved menu choices with storage allowed, blocked and full; all browsers
 //   touch    T6.5: a touch-only phone, 375 x 812, gets the notice; Chromium and WebKit (Firefox cannot pretend to be a phone)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
-//   perf     T3.1 to T3.6: speed of drawing and of loading; Chromium in a real window (opens windows on the screen)
+//   perf     T3.1 to T3.6: speed of drawing and of loading; a real window (opens windows on the screen): Edge on Windows,
+//            Playwright's Chromium elsewhere (Linux without a screen: xvfb-run -a node tests/e2e.mjs perf)
+// PERF_REPORT_ONLY=1 (CI on Linux, never on Windows): the speed targets of T3.1 to T3.5, T3.6's load times and T6.3's
+// camera speed (frames from a timer on a loaded runner arrive late and unevenly) are reported without failing the run;
+// T6.3's battle speed, T3.2's switch to dots, T3.4's panel overlaps and T3.6's bytes still count.
 // Numbers go to tests/out/e2e.json; the ones that count are copied into tests/RESULTS.md by hand.
 import { startSite, newGamePage, gotoGame, pageHealth, toBattle, finishBattle, measureFrames, bigBattle, zoomOnMelee,
-  BROWSERS, writeOut, reporter } from './e2e/lib.mjs';
+  BROWSERS, writeOut, reporter, launchWindowed, windowedName, PERF_SOFT } from './e2e/lib.mjs';
 import { chromium } from 'playwright';
 
 const args = process.argv.slice(2);
@@ -30,7 +35,7 @@ async function launch(name) {
   try { return await BROWSERS[name].launch(); }
   catch (e) { noStart.add(name); R.check(false, `${name} does not start: ${e.message.split('\n')[0]}`); console.log(''); return null; }
 }
-const site = await startSite();
+const site = await startSite(Number((args.find(a => a.startsWith('--port=')) || '=8790').split('=')[1]));
 out.version = site.version;
 console.log(`Built page ${site.version}, served at ${site.url}\n`);
 
@@ -281,17 +286,18 @@ if (want('refresh')) {
   await browser.close();
   const rs = Object.values(out.refresh), bs = rs.map(r => r.battleSpeed), cs = rs.map(r => r.camSpeed);
   R.check(bs.every(v => Math.abs(v - 1) < 0.05), `battle speed the same at every rate (${bs.map(v => v.toFixed(3)).join(' / ')}, target 1 within 5%)`);
-  R.check(Math.max(...cs) / Math.min(...cs) < 1.1, `camera speed the same at every rate (within 10%: ${cs.map(Math.round).join(' / ')})`);
+  R.perf(Math.max(...cs) / Math.min(...cs) < 1.1, `camera speed the same at every rate (within 10%: ${cs.map(Math.round).join(' / ')})`);
   console.log('');
 }
 
 // ---------- T3 speed of drawing and loading (a real window) ----------
 if (want('perf')) {
   out.perf = {};
-  console.log('T3 speed of drawing: 8 armies, 72 units, large field (Edge in a real window)');
-  // Edge, installed and signed: Smart App Control on this computer blocks Playwright's own full Chromium (its window-less one runs).
-  const browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--window-position=0,0'] });
-  R.info(`browser: Microsoft Edge ${browser.version()}`);
+  console.log(`T3 speed of drawing: 8 armies, 72 units, large field (${windowedName()} in a real window${PERF_SOFT ? '; speed targets reported only' : ''})`);
+  // Windows: Edge, installed and signed (Smart App Control on the owner's computer blocks Playwright's own full Chromium,
+  // its window-less one runs). Elsewhere Playwright's Chromium in a window (under xvfb on a Linux runner).
+  const browser = await launchWindowed({ args: ['--window-position=0,0'] });
+  R.info(`browser: ${windowedName()} ${browser.version()} on ${process.platform}`);
   const run = async (label, ctxOpts, fn) => {
     const context = await browser.newContext(ctxOpts);
     const { page, errors } = await newGamePage(context, site.url);
@@ -309,9 +315,9 @@ if (want('perf')) {
     await zoomOnMelee(page); await page.waitForTimeout(1500);
     const close = await measureFrames(page, 8000); line('T3.1 1920 x 1080, zoomed in on the melee', close);
     out.perf.t31 = { start, close };
-    R.check(start.fps >= 55 && close.fps >= 55, `T3.1 55 frames/s or more (${start.fps}, ${close.fps})`);
-    R.check(start.low1 >= 30 && close.low1 >= 30, `T3.1 slowest 1% no slower than 30/s (${start.low1}, ${close.low1})`);
-    R.check(start.workAvg <= 8 && close.workAvg <= 8, `T3.1 battle + drawing 8 ms or less (${start.workAvg}, ${close.workAvg})`);
+    R.perf(start.fps >= 55 && close.fps >= 55, `T3.1 55 frames/s or more (${start.fps}, ${close.fps})`);
+    R.perf(start.low1 >= 30 && close.low1 >= 30, `T3.1 slowest 1% no slower than 30/s (${start.low1}, ${close.low1})`);
+    R.perf(start.workAvg <= 8 && close.workAvg <= 8, `T3.1 battle + drawing 8 ms or less (${start.workAvg}, ${close.workAvg})`);
 
     // T3.5 fog of war and minimap, same battle
     const cost = async () => (await measureFrames(page, 5000)).workAvg;
@@ -325,31 +331,80 @@ if (want('perf')) {
     await page.evaluate(() => { if (!showMini) toggleMini(); });
     out.perf.t35 = { base, fog, noMini };
     R.info(`T3.5 battle + drawing: fog off, minimap on ${base} ms; fog on ${fog} ms; minimap off ${noMini} ms`);
-    R.check(fog - base <= 2 && base - noMini <= 2, `T3.5 fog costs ${(fog - base).toFixed(1)} ms, minimap ${(base - noMini).toFixed(1)} ms (2 ms or less each)`);
+    R.perf(fog - base <= 2 && base - noMini <= 2, `T3.5 fog costs ${(fog - base).toFixed(1)} ms, minimap ${(base - noMini).toFixed(1)} ms (2 ms or less each)`);
 
     // T3.2 processor slowed 4 and 6 times
+    // The game's rule (frame() in the game): renderAvg = renderAvg * 0.9 + this frame's drawing * 0.1; once it has stayed
+    // over 16 ms for more than 1.5 s of frame time without a break (slowT, each frame counting at most 0.05 s), dots are
+    // used from a zoom 0.4 higher (dotZoom, up to 2.4), and the count and the average start again from 0. The test does
+    // not trust the game's own numbers: it records each frame's drawing time and interval as the game hands them to
+    // statFrame() (wrapped from here, never in the game file), replays the rule by itself, and requires a switch on the
+    // very frame the rule calls for one and none at other times (issue 47). A plain mean over 16 ms is not the rule: a
+    // few long stalls on a loaded machine raise the mean while most frames draw quickly, and dots would not help there.
+    const dotsWatch = () => page.evaluate(() => {
+      const rec = { avg0: renderAvg, slow0: slowT, dz0: dotZoom, f: [] }, orig = statFrame;
+      window.__dots = rec;
+      statFrame = function (now, gap, upMs, reMs) { rec.f.push([gap, reMs, dotZoom]); return orig.apply(this, arguments); };
+      rec.stop = () => { statFrame = orig; return { avg0: rec.avg0, slow0: rec.slow0, dz0: rec.dz0, f: rec.f, dz: dotZoom }; };
+    });
+    const dotsCheck = async () => {
+      const d = await page.evaluate(() => window.__dots.stop());
+      // replay: the frame after a due switch must show dotZoom 0.4 higher, every other frame the same as before
+      let avg = d.avg0, slow = d.slow0, dz = d.dz0, due = 0, wrong = 0, longest = 0, firstWrong = '';
+      const f = d.f.concat([[0, 0, d.dz]]);   // the dots after the last recorded frame
+      for (let i = 0; i < f.length; i++) {
+        if (Math.abs(f[i][2] - dz) > 1e-9 && !wrong++) firstWrong = `frame ${i}: dots below ${f[i][2]}, the rule says ${Math.round(dz * 10) / 10}`;
+        dz = f[i][2];   // follow the game from here, so one miss is counted once
+        if (i === f.length - 1) break;
+        const [gap, re] = f[i];
+        avg = avg * 0.9 + re * 0.1;
+        slow = avg > 16 ? slow + Math.min(0.05, gap / 1000) : 0;
+        longest = Math.max(longest, slow);
+        if (slow > 1.5 && dz < 2.4) { due++; dz += 0.4; slow = 0; avg = 0; }
+      }
+      const r1 = v => Math.round(v * 10) / 10;
+      return { frames: d.f.length, due, wrong, firstWrong, longest: Math.round(longest * 100) / 100, dz0: r1(d.dz0), dz: r1(d.dz) };
+    };
+    const dotsLine = (label, c) => R.check(c.wrong === 0, c.wrong
+      ? `${label}: soldiers did not switch to dots when the game's rule called for it (${c.due} switch(es) due over ${c.frames} frames, ${c.wrong} frame(s) wrong; first: ${c.firstWrong})`
+      : `${label}: switch to dots follows the game's rule (${c.frames} frames, drawing over 16 ms on its running average for up to ${c.longest} s; ${c.due} switch(es) due and made, dots below ${c.dz0} -> ${c.dz})`);
+
     const cdp = await page.context().newCDPSession(page);
     for (const rate of [4, 6]) {
       await page.evaluate(() => { dotZoom = 0.8; cam.z = 1.2; clampCam(); });
+      await dotsWatch();
       await cdp.send('Emulation.setCPUThrottlingRate', { rate });
       await page.waitForTimeout(4000);
       const a = await page.evaluate(() => ({ t: time, real: performance.now() }));
       const m = await measureFrames(page, 6000);
       const b2 = await page.evaluate(() => ({ t: time, real: performance.now() }));
+      const c = await dotsCheck();
       const speedOfBattle = (b2.t - a.t) / ((b2.real - a.real) / 1000);
-      out.perf['t32x' + rate] = { ...m, speedOfBattle };
+      out.perf['t32x' + rate] = { ...m, speedOfBattle, dots: c };
       line(`T3.2 processor ${rate} times slower`, m);
       R.info(`T3.2 ${rate} times slower: the battle runs at ${speedOfBattle.toFixed(2)} of real time (solo; the host fix for online play is step 3.2)`);
-      // The game switches soldiers to dots only when drawing takes over 16 ms a frame for 1.5 s (renderAvg in frame()).
-      // So the switch is required only when drawing is that slow; otherwise there is nothing to switch for.
-      if (rate === 4) {
-        R.check(m.fps >= 30, `T3.2 4 times slower: 30 frames/s or more (${m.fps})`);
-        R.check(m.renderMs <= 16 || m.dotZoom > 0.8, m.renderMs <= 16
-          ? `T3.2 4 times slower: drawing takes ${m.renderMs} ms, under the 16 ms at which soldiers switch to dots, so no switch is needed`
-          : `T3.2 4 times slower: drawing ${m.renderMs} ms, soldiers switched to dots by themselves (dots below ${m.dotZoom})`);
-      }
+      if (rate === 4) R.perf(m.fps >= 30, `T3.2 4 times slower: 30 frames/s or more (${m.fps})`);
+      dotsLine(`T3.2 ${rate} times slower`, c);
     }
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+    // T3.2 drawing made slow on purpose, so the switch is tested on every computer, not only where drawing happens to
+    // be slow: from here render() is wrapped to wait 20 ms more each frame (the game file is not touched). The running
+    // average then passes 16 ms within about ten frames, and the soldiers must switch to dots within 3 s.
+    await page.evaluate(() => { dotZoom = 0.8; cam.z = 1.2; clampCam(); });
+    await dotsWatch();
+    await page.evaluate(() => {
+      const orig = render;
+      window.__slowDraw = orig;
+      render = function () { const t = performance.now() + 20; while (performance.now() < t) { /* drawing made slow */ } return orig.apply(this, arguments); };
+    });
+    await page.waitForTimeout(3000);
+    await page.evaluate(() => { render = window.__slowDraw; });
+    const forced = await dotsCheck();
+    out.perf.t32forced = forced;
+    dotsLine('T3.2 drawing slowed by 20 ms a frame', forced);
+    R.check(forced.dz > forced.dz0, `T3.2 drawing slowed by 20 ms a frame: soldiers switched to dots within 3 s (dots below ${forced.dz0} -> ${forced.dz})`);
+    await page.evaluate(() => { dotZoom = 0.8; });
   });
 
   // T3.3 high-density screen
@@ -357,7 +412,7 @@ if (want('perf')) {
     await bigBattle(page); await page.waitForTimeout(1500);
     const m = await measureFrames(page, 8000); line('T3.3 2560 x 1440 at pixel ratio 2', m);
     out.perf.t33 = m;
-    R.check(m.fps >= 45, `T3.3 45 frames/s or more (${m.fps})`);
+    R.perf(m.fps >= 45, `T3.3 45 frames/s or more (${m.fps})`);
   });
 
   // T3.4 smaller windows: speed, and no panels on top of each other
@@ -381,7 +436,7 @@ if (want('perf')) {
         return { shown: boxes.map(b => b[0]), hit };
       });
       out.perf['t34_' + w] = { ...m, overlaps };
-      R.check(m.fps >= 55, `T3.4 ${w} x ${h}: 55 frames/s or more (${m.fps})`);
+      R.perf(m.fps >= 55, `T3.4 ${w} x ${h}: 55 frames/s or more (${m.fps})`);
       R.check(!overlaps.hit.length, `T3.4 ${w} x ${h}: no panels overlap (${overlaps.shown.join(', ')})${overlaps.hit.length ? ': ' + overlaps.hit.join(', ') : ''}`);
     });
   }
@@ -405,7 +460,7 @@ if (want('perf')) {
     await page.waitForTimeout(300);
     out.perf['t36_' + (cond ? 'slow' : 'fast')] = { usable, menuBytes, withFonts: bytes };
     const limit = cond ? 5000 : 2000;
-    R.check(usable <= limit, `T3.6 ${label}: menu usable after ${usable} ms (target ${limit / 1000} s); ${Math.round(menuBytes / 1024)} KB for the menu, ${Math.round(bytes / 1024)} KB with both fonts`);
+    R.perf(usable <= limit, `T3.6 ${label}: menu usable after ${usable} ms (target ${limit / 1000} s); ${Math.round(menuBytes / 1024)} KB for the menu, ${Math.round(bytes / 1024)} KB with both fonts`);
     if (!cond) R.check(bytes <= 150 * 1024, `T3.6 150 KB or less sent, fonts included (${Math.round(bytes / 1024)} KB)`);
     await context.close();
   }
@@ -414,7 +469,8 @@ if (want('perf')) {
 }
 
 await site.close();
-out.fails = R.fails; out.seconds = Math.round((Date.now() - t0) / 1000);
+out.fails = R.fails; out.speedMisses = R.soft; out.platform = process.platform; out.seconds = Math.round((Date.now() - t0) / 1000);
 writeOut('e2e.json', out);
-console.log(R.fails.length ? `e2e: ${R.fails.length} check(s) failed (${out.seconds} s)` : `e2e: all passed (${out.seconds} s)`);
+const soft = R.soft.length ? `; ${R.soft.length} speed target(s) missed, reported only` : '';
+console.log(R.fails.length ? `e2e: ${R.fails.length} check(s) failed${soft} (${out.seconds} s)` : `e2e: all passed${soft} (${out.seconds} s)`);
 process.exit(R.fails.length ? 1 : 0);

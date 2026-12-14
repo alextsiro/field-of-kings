@@ -14,7 +14,7 @@ All commands run in `site/` after `npm ci`.
 | After any change to `site/build.mjs`, `site/wrapper/` or `site/room-shim.js` | `node tests/unit-build.mjs` | about a second | The build refuses every forbidden tag, a second script and each test word (altered copies in a temporary folder); script hashes after CRLF to LF; `window.__BUILD` with `-changed`; the `/*TT3*/` cut (issue 8) |
 | After any change to the game file | `npm run test:unit` (`tests/unit-game.mjs`) | under a second | The pure helpers (rules, army building, specs, field, flood, names, lineups) give their exact results |
 
-GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 and the relay and stand-in unit tests on every push and pull request (`.github/workflows/checks.yml`, about half a minute), and the seeded scenarios on pull requests that touch the game file or the scenarios; a red mark there is the same as a red standing check. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
+GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 and the relay and stand-in unit tests on every push and pull request (`.github/workflows/checks.yml`, about half a minute), and the seeded scenarios on pull requests that touch the game file or the scenarios; a red mark there is the same as a red standing check. Pull requests that touch `gaugamela-poc/index.html` or `site/` also run the browser suites (`.github/workflows/browser.yml`, also by hand): `e2e.mjs` in Chromium, Firefox and WebKit (perf in Chromium under xvfb) and `online.mjs` once per browser (`--browser=`). There `PERF_REPORT_ONLY=1` prints the targets that depend on the computer (T3.1 to T3.5 frames a second and milliseconds, T3.6 load times, T6.3 camera speed; in `online.mjs` T4.1, T4.2 jumps, T4.3, T4.4, T4.7 and how soon a pause shows, since one runner plays every page) as `miss`/`MISS` without failing; on Windows they stay strict. A red standing check blocks everything else. Fix the cause; never change `classic.html` or loosen the check.
 
 ## The suites, by the area you changed
 
@@ -31,7 +31,7 @@ GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 
 
 **Heavy runs on the owner's computer need the owner's yes first**: say what will run, how long, and how much of the machine it takes. In a cloud session or in CI you may run them freely.
 
-Known limits: on the owner's Windows computer Smart App Control blocks Playwright's Firefox and its full Chromium; window-less Chromium and WebKit run, and real-window tests use Edge. Firefox is still untested there.
+Known limits: on the owner's Windows computer Smart App Control blocks Playwright's Firefox and its full Chromium; window-less Chromium and WebKit run, and real-window tests (e2e `perf`, trouble `hidden`) use Edge. On other systems those tests use Playwright's Chromium in a window (on Linux without a screen: `xvfb-run -a node tests/e2e.mjs perf`). Firefox runs only on GitHub's Linux runner (`browser.yml`). When several runs share a computer, `--port=` moves `e2e.mjs`'s server (default 8790) and `online.mjs`'s relay (default 8795).
 
 ## Writing a new test
 
