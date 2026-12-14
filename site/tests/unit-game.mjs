@@ -741,6 +741,7 @@ group('computer', () => {
         assert.deepEqual(s.c, d.c, 'the Historical composition');
         assert.notEqual(s.f, 'custom'); assert.ok(FORMATIONS.some(x => x.id === s.f));
         assert.ok(s.st && s.st.k !== 'none' && STRATAGEMS[s.st.k], 'a stratagem');
+        assert.notEqual(s.st.k, 'flank', 'never the flank march (the owner\'s choice, 14 Dec 2026)');
         const S = STRATAGEMS[s.st.k];
         if (S.unit) assert.ok(S.unit(G.unitList(f, s.c)[s.st.u].type), 'its unit suits it');
         assert.deepEqual(G.validateSpec(B, s), s, 'validateSpec keeps it');
@@ -750,7 +751,17 @@ group('computer', () => {
       }
     }
     assert.deepEqual([...seen.f].sort(), ['deep', 'left', 'line', 'right']);
-    assert.deepEqual([...seen.st].sort(), ['flank', 'fwd', 'stakes', 'vet']);
+    assert.deepEqual([...seen.st].sort(), ['fwd', 'stakes', 'vet'], 'every other stratagem occurs, the flank march never');
+  });
+  check('aiSpec over 2,000 seeds per army of every nation: no flank march, though every army has cavalry for one; stakes, forward camp and veterans each about a third', () => {
+    for (const f of NATIONS) for (const B of G.buildArmies(teams(2, 2, f), 0)) {
+      if (B.owner !== 'ai') continue;
+      assert.ok(G.unitList(f, G.defaultSpec(B).c).some(u => STRATAGEMS.flank.unit(u.type)), f + ' could flank march');
+      const n = { flank: 0, stakes: 0, fwd: 0, vet: 0 };
+      for (let seed = 1; seed <= 2000; seed++) n[G.aiSpec(B, seed * 2654435761 >>> 0 || 1).st.k]++;
+      assert.equal(n.flank, 0, f + ': no flank march');
+      for (const k of ['stakes', 'fwd', 'vet']) assert.ok(n[k] > 500 && n[k] < 850, f + ': ' + k + ' ' + n[k] + ' of 2000');
+    }
   });
   check('aiSpecOr: seed 0 or a person\'s army keeps the default', () => {
     const A = G.buildArmies(teams(2, 2, 'rome'), 0);
@@ -758,7 +769,7 @@ group('computer', () => {
     assert.deepEqual(G.aiSpecOr(A[0], 12345), G.defaultSpec(A[0]));
     assert.deepEqual(G.aiSpecOr(A[1], 12345), G.aiSpec(A[1], 12345));
   });
-  check('ten solo starts of one 2 v 2: different computer deployments, a flank march and stakes, ghosts where the ally deploys', () => {
+  check('ten solo starts of one 2 v 2: different computer deployments, stakes but never a flank march, ghosts where the ally deploys', () => {
     const L = teams(2, 2, ['rome', 'persia', 'sparta', 'vikings']);
     const was = Math.random; let a = 2121;
     Math.random = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -785,7 +796,7 @@ group('computer', () => {
     } finally { Math.random = was; }
     assert.equal(deps.size, 10, 'ten different computer deployments');
     assert.equal(mine.size, 1, 'the player\'s army the same every time');
-    assert.ok(flank > 0, 'a computer flank march'); assert.ok(stakes > 0, 'computer stakes');
+    assert.equal(flank, 0, 'no computer flank march'); assert.ok(stakes > 0, 'computer stakes');
   });
 });
 

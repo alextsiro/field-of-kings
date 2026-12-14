@@ -315,14 +315,14 @@
   },
   "bots-captain-hills": {
    "w": 0,
-   "t": 139.567,
+   "t": 134.567,
    "lost": [
-    186,
-    148,
-    588,
-    475
+    179,
+    171,
+    554,
+    372
    ],
-   "h": 458340274,
+   "h": 802849977,
    "units": 40,
    "men": [
     792,
@@ -335,12 +335,12 @@
    "reached": {
     "obj": true,
     "ability": 3,
-    "rally": 9,
+    "rally": 7,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
-    "vet": 0,
-    "fwd": 0,
+    "vet": 1,
+    "fwd": 1,
     "outOfArrows": 0,
     "fog": false,
     "fogLifted": false,
@@ -351,14 +351,14 @@
   },
   "bots-general-plain": {
    "w": 1,
-   "t": 119.167,
+   "t": 119.033,
    "lost": [
-    657,
-    486,
-    306,
-    342
+    672,
+    494,
+    309,
+    306
    ],
-   "h": 873078140,
+   "h": 709714313,
    "units": 54,
    "men": [
     960,
@@ -371,9 +371,9 @@
    "reached": {
     "obj": false,
     "ability": 2,
-    "rally": 3,
+    "rally": 2,
     "flankIn": 0,
-    "stakes": 0,
+    "stakes": 2,
     "stakesBroke": 0,
     "vet": 0,
     "fwd": 0,
@@ -577,14 +577,14 @@
   },
   "ping-2v2-attack-fog": {
    "w": 1,
-   "t": 253.967,
+   "t": 170.667,
    "lost": [
-    364,
-    535,
-    538,
-    475
+    512,
+    378,
+    322,
+    316
    ],
-   "h": 329205694,
+   "h": 152623370,
    "units": 46,
    "men": [
     792,
@@ -596,17 +596,17 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 2,
-    "rally": 3,
+    "ability": 3,
+    "rally": 2,
     "flankIn": 0,
-    "stakes": 0,
+    "stakes": 1,
     "stakesBroke": 0,
-    "vet": 0,
-    "fwd": 0,
+    "vet": 1,
+    "fwd": 2,
     "outOfArrows": 0,
     "fog": true,
-    "fogLifted": true,
-    "armyOut": 2,
+    "fogLifted": false,
+    "armyOut": 1,
     "conceded": 0,
     "drowned": 0,
     "ping": {
@@ -614,8 +614,8 @@
       1
      ],
      "units": [
-      11,
-      16
+      17,
+      18
      ],
      "closer": 2,
      "shift": 0,
@@ -625,14 +625,14 @@
   },
   "ping-2v2-help": {
    "w": 1,
-   "t": 212.467,
+   "t": 209.4,
    "lost": [
-    682,
-    425,
-    228,
-    306
+    685,
+    426,
+    217,
+    347
    ],
-   "h": 782255347,
+   "h": 456299036,
    "units": 47,
    "men": [
     876,
@@ -647,10 +647,10 @@
     "ability": 1,
     "rally": 16,
     "flankIn": 0,
-    "stakes": 0,
-    "stakesBroke": 0,
-    "vet": 0,
-    "fwd": 0,
+    "stakes": 2,
+    "stakesBroke": 1,
+    "vet": 1,
+    "fwd": 1,
     "outOfArrows": 0,
     "fog": false,
     "fogLifted": false,
@@ -662,7 +662,7 @@
       1
      ],
      "units": [
-      21
+      23
      ],
      "closer": 1,
      "shift": 0,
@@ -671,15 +671,15 @@
    }
   },
   "ping-2v2-hold": {
-   "w": 1,
-   "t": 354.967,
+   "w": 0,
+   "t": 296.1,
    "lost": [
-    602,
-    426,
-    651,
-    437
+    338,
+    379,
+    710,
+    469
    ],
-   "h": 920558855,
+   "h": 854683705,
    "units": 47,
    "men": [
     756,
@@ -692,12 +692,12 @@
    "reached": {
     "obj": false,
     "ability": 1,
-    "rally": 18,
+    "rally": 15,
     "flankIn": 0,
-    "stakes": 0,
+    "stakes": 2,
     "stakesBroke": 0,
-    "vet": 0,
-    "fwd": 0,
+    "vet": 1,
+    "fwd": 1,
     "outOfArrows": 0,
     "fog": false,
     "fogLifted": false,
@@ -715,12 +715,14 @@
       15,
       16,
       17,
+      18,
+      20,
       21,
       22,
       23
      ],
-     "closer": 2,
-     "shift": 11,
+     "closer": 0,
+     "shift": 10,
      "back": true
     }
    }
