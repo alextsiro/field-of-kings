@@ -41,7 +41,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [x] D4 pause online: built 13 Dec 2026, #16
 - [x] D5 no sitting back: built 14 Dec 2026, #20 (the clock rule; the flood stays an optional extra, off by default). Objectives default to on in the new modes (`pref.objN`), the clock ends every battle of the new modes, and in all against all an army that routed or killed no enemy man cannot win on the clock.
 - [ ] D6 varied computer armies: open, #21.
-- [ ] D7 computer allies that answer pings: open, #22 (`sendPing` still works only online).
+- [x] D7 computer allies that answer pings: built 14 Dec 2026, #22.
 - [ ] D8 all against all, the computer turns on the leader: open, #23.
 - [ ] D9 touch controls: open, #26 (the game has no touch or pointer handlers for play; the e2e `touch` group only checks the phone notice).
 - [x] D10 watching without playing: built 13 Dec 2026, #18.
@@ -226,7 +226,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** Ten solo starts of the same lineup show different computer deployments, and a computer flank march and stakes both occur.
 
 ### D7. Computer allies that answer pings
-- **Status.** Open, #22.
+- **Status.** Built 14 Dec 2026, #22: `allyPing` (on the page that runs the battle) gives the chosen units `r.ping` for 30 s of battle time, `aiThink` hands them to `pingThink`, then they return to the normal plan. Scenario tests `ping-2v2-attack-fog`, `ping-2v2-help`, `ping-2v2-hold`; `online.mjs allyping` (solo and a friend's ping on the host).
 - **Problem.** `showPing` only draws pings and messages. Computer armies on your team ignore "Attack here", "Help me" and "Hold". Pings are also switched off outside online games (`sendPing`).
 - **What.**
   - Let pings and quick messages work in solo battles of the new modes when you have computer allies.

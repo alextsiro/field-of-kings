@@ -48,9 +48,20 @@ export const SCENARIOS = [
     x: 3, seed: 113, need: ['fog', 'fogLifted', 'armyOut'] },
   { name: 'ffa-6-crossroads-fast-flood', kind: 'ffa', map: 'crossroads', facs: ['vikings', 'athens', 'persia', 'sparta', 'macedon', 'india'],
     x: 1, fl: 3, seed: 114, need: ['drowned', 'armyOut'] },
+  // issue 55: in this battle a Persian chariot that was not routing drove off the north edge (y -127) at 44-47 s
+  { name: 'ffa-6-crossroads-fast-flood-edge', kind: 'ffa', map: 'crossroads', facs: ['vikings', 'athens', 'persia', 'sparta', 'macedon', 'india'],
+    x: 1, fl: 3, seed: 302, need: ['armyOut'] },
   // computer battles end before a Fast flood closes (8:00), so here two idle armies stand on the last dry ground
   { name: 'team-1v1-plain-flood-ends-it', kind: 'team', map: 'plain', facs: ['vikings', 'persia'], teams: [0, 1], x: 0, fl: 3, stand: 1,
     seed: 115, need: ['byFlood', 'drowned'] },
+  // issue 22 (D7): army 0 sends a quick message at 'at' s; its computer ally (army 1) answers for 30 s, then plays on.
+  // ping.m: 0 "Attack here" (at the enemy team's centre), 1 "Help me" (the middle of army 0), 2 "Hold" (the ally's centre)
+  { name: 'ping-2v2-attack-fog', kind: 'team', map: 'plain', facs: ['macedon', 'persia', 'rome', 'qin'], teams: [0, 0, 1, 1], ai: 1, x: 3,
+    ping: { m: 0, at: 25 }, seed: 116, need: ['ping'] },
+  { name: 'ping-2v2-help', kind: 'team', map: 'hills', facs: ['athens', 'vikings', 'india', 'sparta'], teams: [0, 0, 1, 1], ai: 1, x: 1,
+    ping: { m: 1, at: 15 }, seed: 117, need: ['ping'] },
+  { name: 'ping-2v2-hold', kind: 'team', map: 'river', facs: ['sparta', 'rome', 'persia', 'athens'], teams: [0, 0, 1, 1], ai: 1, x: 1,
+    ping: { m: 2, at: 16 }, seed: 118, need: ['ping'] },
   // issue 20 (D5): all against all with objectives off still ends by the battle clock; a waiting army does not win
   ...[...Array(20)].map((_, i) => {
     const N = ['macedon', 'persia', 'athens', 'india', 'qin', 'sparta', 'rome', 'vikings'], n = 3 + i % 4;
@@ -87,7 +98,44 @@ var __truths = function (W, H) {
   }
   if (!Number.isFinite(time)) __bad.push('time is ' + time);
 };
+// issue 22: send the scenario's quick message, then watch the ally's answer every second (__pingCheck) and once it is over
+var __pg = null;
+var __pingSend = function (s) {
+  const P = s.ping, by = 0, S = ARMIES[by], men = f => regs.filter(r => r.alive && !r.flee && !r.wait && f(r));
+  const mid = l => [l.reduce((t, r) => t + r.x, 0) / l.length, l.reduce((t, r) => t + r.y, 0) / l.length];
+  const [x, y] = mid(P.m === 0 ? men(r => r.team !== S.team) : P.m === 1 ? men(r => r.army === by) : men(r => r.team === S.team && r.army !== by));
+  const ans = allyPing(by, P.m, x, y), units = regs.filter(r => r.ping);
+  __pg = { m: P.m, t0: time, x, y, ans, ids: units.map(r => r.id), d0: units.map(r => Math.hypot(r.x - x, r.y - y)), at0: units.map(r => [r.x, r.y]),
+    closer: 0, shift: 0, fogBad: 0, back: false };
+  const ally = r => ARMIES[r.army].team === S.team && r.army !== by && ARMIES[r.army].owner === 'ai';
+  if (JSON.stringify(ans) !== '[1]') __bad.push('ping: answered by armies ' + JSON.stringify(ans) + ', expected [1]');
+  if (units.some(r => !ally(r) || r.hero || (obj && r.id === ARMIES[r.army].guard))) __bad.push('ping: a unit that is not a free unit of the ally answered');
+  if (P.m === 0 && units.length !== 2) __bad.push('ping: Attack here sent ' + units.length + ' units, expected 2');
+  if (P.m === 1 && (units.length !== 1 || !(units[0].t.cav || units[0].role === 'reserve'))) __bad.push('ping: Help me sent ' + units.map(r => r.t.name + '/' + r.role).join(', ') + ', expected one cavalry or reserve unit');
+  if (P.m === 2) {
+    const near = regs.filter(r => ally(r) && r.alive && !r.flee && !r.wait && !r.hero && Math.hypot(r.x - x, r.y - y) < 400);
+    if (!units.length || units.length !== near.length || units.some(r => !r.hold || Math.hypot(r.x - x, r.y - y) >= 400)) __bad.push('ping: Hold reached ' + units.length + ' of the ' + near.length + ' units within 400');
+  }
+};
+var __pingCheck = function () {
+  const P = __pg; if (!P) return;
+  const us = P.ids.map(id => byId.get(id));
+  for (const r of us) if (r.ping && r.target && !sees(r.team, r.target)) P.fogBad++;   // fog: never a target the team cannot see
+  if (P.m === 2) us.forEach((r, i) => { if (r.ping && r.alive && !r.flee && !r.engaged.length) P.shift = Math.max(P.shift, Math.round(Math.hypot(r.x - P.at0[i][0], r.y - P.at0[i][1]))); });
+  if (Math.abs(time - P.t0 - 12) < 0.5) P.closer = us.filter((r, i) => r.alive && (r.engaged.length || (r.target && Math.hypot(r.target.x - P.x, r.target.y - P.y) < 300) || Math.hypot(r.x - P.x, r.y - P.y) < P.d0[i] - 100)).length;
+  if (time > P.t0 + PING_S + 2 && !P.done) { P.done = true; P.back = us.every(r => !r.ping && !(P.m === 2 && r.hold)); }
+};
+var __pingEnd = function () {
+  const P = __pg; if (!P) return;
+  if (P.fogBad) __bad.push('ping: ' + P.fogBad + ' times a target the team could not see');
+  if (P.m !== 2 && P.closer !== P.ids.length) __bad.push('ping: after 12 s only ' + P.closer + ' of ' + P.ids.length + ' units were on their way or fighting at the point');
+  if (P.m === 2 && P.shift > 60) __bad.push('ping: a holding unit moved ' + P.shift + ' while not fighting');
+  if (P.done && !P.back) __bad.push('ping: units still answering 32 s after the message');
+  if (!P.done) __bad.push('ping: the battle ended before the 30 s were up');
+  return { ans: P.ans, units: P.ids, closer: P.closer, shift: P.shift, back: P.back };
+};
 var runScenario = function (s) {
+  __pg = null;
   __cnt = { ability: 0, rally: 0, flankIn: 0, drowned: 0, inFlood: false };
   __bad = [];
   const rl = { obj: !!s.obj, clock: s.clock || 12, hc: { mac: 100, per: 100 }, x: s.x || 0, fl: s.fl || 0 };
@@ -128,14 +176,17 @@ var runScenario = function (s) {
   const vets = regs.filter(r => r.mmax).length;
   while (!over && time < max) {
     if (s.concede && time >= s.concede.at && !ARMIES[s.concede.army].conceded) concedeArmy(s.concede.army);
+    if (s.ping && !__pg && time >= s.ping.at) __pingSend(s);
     update(dt); steps++;
     if (steps % 30 === 0) {
+      __pingCheck();
       __truths(W, H);
       if (fogLive() && regs.some(r => r.seenBy !== undefined && r.alive)) fogSeen = true;
       outMax = Math.max(outMax, ARMIES.filter(A => !regs.some(r => r.army === A.id && r.alive && !r.flee && !r.wait)).length);
     }
   }
   __truths(W, H);
+  const pingOut = s.ping ? __pingEnd() : undefined;
   const lost = stats.lost.slice();
   ARMIES.forEach((A, i) => {
     const gone = regs.filter(r => r.army === A.id).reduce((t, r) => t + r.n0 - r.n, 0);
@@ -157,7 +208,7 @@ var runScenario = function (s) {
       vet: vets, fwd: specs.filter(p => p.st && p.st.k === 'fwd').length,
       outOfArrows: regs.filter(r => r.t.range && !canShoot(r)).length,
       fog: fogSeen, fogLifted: ex(EX.fog) && time > FOG_LIFT && !fogLive(), armyOut: outMax,
-      conceded: ARMIES.filter(A => A.conceded).length, drowned: __cnt.drowned,
+      conceded: ARMIES.filter(A => A.conceded).length, drowned: __cnt.drowned, ping: pingOut,
     },
   };
   return { out, bad: __bad.slice(0, 20) };
@@ -221,7 +272,7 @@ if (!isMainThread) {
     }
     const o = r.out || {}, rc = o.reached || {};
     const end = o.byFlood ? ', the flood' : o.byClock ? ', the clock' : '';
-    const notes = Object.entries(rc).filter(([, v]) => v && v !== 0).map(([k, v]) => v === true ? k : `${k} ${v}`).join(', ');
+    const notes = Object.entries(rc).filter(([, v]) => v && v !== 0).map(([k, v]) => v === true ? k : `${k} ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', ');
     console.log(`  ${why.length ? 'FAIL' : 'pass'}  ${s.name.padEnd(34)} ${r.err ? '' : `winner ${o.w}, ${o.t} s${end}, lost ${o.lost.join('/')}  (${(r.ms / 1000).toFixed(1)} s)`}`);
     if (notes) console.log(`        reached: ${notes}`);
     for (const w of why) console.log('        ' + w);

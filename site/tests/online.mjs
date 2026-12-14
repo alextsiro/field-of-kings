@@ -1,6 +1,6 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -11,6 +11,10 @@
 //          report as the players, the rematch and the return to the lobby; the host's presence carries nothing of theirs
 //          and its largest write is not larger than team8's (team8 always runs first); a watcher entry that never builds
 //          the battle stops the re-sent start after about 15 s.
+// - allyping: computer allies answer pings (D7). Solo 2 v 2: "Attack here" sends two units of the computer ally and the
+//          toast "<army>: on our way" shows. Online 2 v 2 of host + computer against a friend + computer: the friend's
+//          "Attack here" moves two units of the host's computer ally of the friend's team (the friend's page shows the
+//          toast), and the host's "Hold" makes its own computer ally hold.
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
 // pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
 // host leaves (D3) on every page, and that it fits at 1366 x 768 and 820 x 600. Every team game reports the host's largest presence.
@@ -655,6 +659,116 @@ async function takeback() {
   for (const p of [host, ...stay, back]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
 
+// ---------- D7: computer allies answer pings ----------
+const ANSWER = () => [...document.querySelectorAll('#toasts div')].map(d => d.textContent).filter(t => / on our way$/.test(t));
+async function allyPing() {
+  const S = 'allyping';
+  console.log(`\n${S}: computer allies answer pings, solo and online`);
+  // solo: a 2 v 2 team battle against the computer, with a computer ally
+  const solo = await open();
+  await solo.click('#modeSeg button[data-kind="team"]');
+  await E(solo, () => setLobbySize(2));
+  await solo.click('#startBtn');
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30000) {
+    const ok = await E(solo, () => {
+      const vis = id => !document.getElementById(id).classList.contains('hidden');
+      if (vis('setup')) document.getElementById('nextBtn').click();
+      else if (vis('deploy') && !document.getElementById('readyBtn').disabled) document.getElementById('readyBtn').click();
+      return started && countdown === 0 && mode === 'solo';
+    });
+    if (ok) break;
+    await sleep(250);
+  }
+  const chat = await E(solo, () => started && !document.getElementById('chat').classList.contains('hidden'));
+  check(S, chat, 'solo 2 v 2: the quick-message buttons show (computer ally on your team)');
+  const pt = await E(solo, () => {
+    const en = regs.filter(r => r.alive && r.team !== myTeam());
+    const x = en.reduce((t, r) => t + r.x, 0) / en.length, y = en.reduce((t, r) => t + r.y, 0) / en.length;
+    net.lastPing = { x, y, t: performance.now() };
+    return { x, y, ally: ARMIES.find(A => A.team === myTeam() && A.id !== myArmy).id };
+  });
+  await solo.click('#chat button[data-q="0"]');
+  const s1 = await E(solo, P => ({ n: regs.filter(r => r.ping && r.ping.m === 0).map(r => [r.army, Math.round(Math.hypot(r.x - P.x, r.y - P.y)), !!r.hero]), toasts: [...document.querySelectorAll('#toasts div')].map(d => d.textContent) }), pt);
+  check(S, s1.n.length === 2 && s1.n.every(u => u[0] === pt.ally && !u[2]) && s1.toasts.some(t => / on our way$/.test(t)),
+    `solo: "Attack here" sends ${s1.n.length} units of the computer ally (army ${pt.ally}) and a toast answers ("${s1.toasts.join('" / "')}")`);
+  await sleep(4000);
+  const s2 = await E(solo, P => regs.filter(r => r.ping && r.ping.m === 0).map(r => r.engaged.length || (r.target && Math.hypot(r.target.x - P.x, r.target.y - P.y) < 300) ? 0 : Math.round(Math.hypot(r.x - P.x, r.y - P.y))), pt);
+  check(S, s2.length === 2 && s2.every((d, i) => d < s1.n[i][1]), `solo: after 4 s both are nearer the point or fighting there (${s1.n.map(u => u[1]).join(', ')} -> ${s2.join(', ')})`);
+  await noErrors(S, [solo]);
+  await solo.context().close(); pages.splice(pages.indexOf(solo), 1);
+
+  // online: host + computer (team 0) against a friend + computer (team 1)
+  const host = await open();
+  await host.click('#modeSeg button[data-kind="team"]');
+  await E(host, () => setLobbySize(2));
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const f = await open(roomOf(link));
+  const listed = await waitFor(f, () => !!document.querySelector('#mp [data-slot="4"]'), null, 10000);
+  if (!listed) { check(S, false, 'the friend sees the open place on the second team'); return; }
+  await f.click('#mp [data-slot="4"]');
+  if (!await waitFor(f, () => net.state === 'lobby', null, 10000)) { check(S, false, 'the friend is seated'); return; }
+  await host.selectOption('#lobby select[data-slot="1"][data-f="k"]', 'a');
+  await host.selectOption('#lobby select[data-slot="5"][data-f="k"]', 'a');
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  const both = await Promise.all([host, f].map(p => toBattle(p)));
+  check(S, both.every(Boolean), 'host and friend start the battle');
+  if (!both.every(Boolean)) return;
+  await Promise.all([host, f].map(p => waitFor(p, () => countdown === 0)));
+  // the friend aims "Attack here" at the host's team
+  const fp = await E(f, () => {
+    const en = regs.filter(r => r.alive && r.team !== myTeam());
+    const x = en.reduce((t, r) => t + r.x, 0) / en.length, y = en.reduce((t, r) => t + r.y, 0) / en.length;
+    net.lastPing = { x, y, t: performance.now() };
+    return { x, y, team: myTeam(), ally: ARMIES.find(A => A.team === myTeam() && A.id !== myArmy).id };
+  });
+  await f.click('#chat button[data-q="0"]');
+  const moved = await waitFor(host, A => regs.filter(r => r.ping && r.ping.m === 0 && r.army === A).length === 2, fp.ally, 10000);
+  const h1 = await E(host, P => regs.filter(r => r.ping && r.ping.m === 0).map(r => [r.army, Math.round(Math.hypot(r.x - P.x, r.y - P.y)), !!r.hero, ARMIES[r.army].owner]), fp);
+  const fToast = await waitFor(f, () => [...document.querySelectorAll('#toasts div')].some(d => / on our way$/.test(d.textContent)), null, 5000);
+  check(S, moved && h1.length === 2 && h1.every(u => u[0] === fp.ally && u[3] === 'ai' && !u[2]) && fToast,
+    `online: the friend's "Attack here" sends ${h1.length} units of the host's computer ally of the friend's team (army ${fp.ally}); the friend's page shows the toast: ${fToast}`);
+  await sleep(4000);
+  const h2 = await E(host, P => regs.filter(r => r.ping && r.ping.m === 0).map(r => r.engaged.length || (r.target && Math.hypot(r.target.x - P.x, r.target.y - P.y) < 300) ? 0 : Math.round(Math.hypot(r.x - P.x, r.y - P.y))), fp);
+  check(S, h2.length === 2 && h2.every((d, i) => d < h1[i][1]), `online: after 4 s both are nearer the point or fighting there on the host's page (${h1.map(u => u[1]).join(', ')} -> ${h2.join(', ')})`);
+  const hostSaw = await E(host, () => regs.some(r => r.ping && r.team === myTeam()));
+  check(S, !hostSaw, "the host's own computer ally did not answer the other team's message");
+  // forged messages move nothing: the friend names the host's army or a computer army in pg[5], and a watcher dressed
+  // as that friend (role 'guest', the friend's place) names the friend's army; none is answered ("Help me" is unused so far)
+  const fa = await E(f, () => ({ me: myArmy, host: ARMIES.find(A => A.owner === 'peer').id, ai: ARMIES.filter(A => A.owner === 'ai').map(A => A.id), round: net.round, slot: net.slot }));
+  let seq = 1000;
+  for (const army of [fa.host, ...fa.ai]) {
+    await E(f, ([sq, a]) => net.room.presence({ pg: [sq, 800, 600, 1, 0, a, net.round] }), [seq++, army]);
+    await sleep(700);
+  }
+  const w = await open(roomOf(link));
+  const offered = await waitFor(w, () => !!document.querySelector('#mp [data-watch]'), null, 10000);
+  if (offered) {
+    await w.click('#mp [data-watch]');
+    await waitFor(w, () => net.watch && started, null, 20000);
+    await E(w, P => net.room.presence({ g: { ...watchG(), role: 'guest', slot: P.slot, started: P.round }, pg: [5, 800, 600, 1, 0, P.me, P.round] }), fa);
+    await sleep(1500);
+  }
+  const forged = await E(host, () => regs.filter(r => r.ping && r.ping.m === 1).length);
+  check(S, offered && forged === 0, `forged "Help me" messages (the friend naming the host's army and ${fa.ai.length} computer armies; a watcher dressed as the friend naming the friend's army) move no unit on the host (${forged} answered; watcher joined: ${offered})`);
+  await w.context().close(); pages.splice(pages.indexOf(w), 1);
+  // the host asks its own computer ally to hold where it stands
+  const hp = await E(host, () => {
+    const al = regs.filter(r => r.alive && !r.flee && r.team === myTeam() && r.army !== myArmy && !r.hero);
+    const x = al.reduce((t, r) => t + r.x, 0) / al.length, y = al.reduce((t, r) => t + r.y, 0) / al.length;
+    cam.x = x; cam.y = y; return { x, y };
+  });
+  await E(host, P => sendPing(P.x, P.y, 2), hp);
+  const hh = await E(host, () => ({ held: regs.filter(r => r.ping && r.ping.m === 2 && r.team === myTeam()).filter(r => r.hold).length, toasts: [...document.querySelectorAll('#toasts div')].map(d => d.textContent) }));
+  await sleep(1500);
+  const fHold = await E(f, () => regs.filter(r => r.hold && r.team !== myTeam()).length);
+  check(S, hh.held > 0 && fHold === hh.held && hh.toasts.some(t => / on our way$/.test(t)), `online: the host's "Hold" makes ${hh.held} units of its computer ally hold, with the toast; the friend's page draws ${fHold} holding enemy units (fog off)`);
+  await noErrors(S, [host, f]);
+  for (const p of [host, f]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
 async function main() {
   build({ test: true });
   relay = await startRelay(Number(opt('port', 8795)));
@@ -667,6 +781,7 @@ async function main() {
     if (want('team8') || want('watch')) await team('team8', 4);   // watch compares the host's largest presence with team8's
     if (want('takeback')) await takeback();
     if (want('watch')) await team('watch', 4);
+    if (want('allyping')) await allyPing();
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
     await browser.close();
