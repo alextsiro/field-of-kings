@@ -1,5 +1,6 @@
 # Browser suites on a Linux runner (issue #2): e2e.mjs (solo, input, storage, touch, refresh, perf) and online.mjs
-# (duel, team4, team6, ffa7, team8) in Playwright's Chromium, Firefox and WebKit. Runs on pull requests that touch the
+# (every game: duel, team4, team6, ffa7, team8, takeback, watch, allyping, clock) in Playwright's Chromium, Firefox
+# and WebKit. Runs on pull requests that touch the
 # game file or the site, and by hand. Nothing is deployed.
 # The perf group needs a real window: Playwright's Chromium under xvfb here (Edge on Windows). PERF_REPORT_ONLY=1
 # reports the speed targets that depend on the computer (frames a second, milliseconds of work, load time) without

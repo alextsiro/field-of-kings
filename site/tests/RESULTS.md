@@ -47,6 +47,15 @@ Findings (not fixed here; each needs its own issue):
 - **WebKit, `online.mjs ffa7`**: seven pages in one WebKit on the runner did not reach the end screen in time; the timing numbers suggest WebKit's window-less pages run slowly together, not a game fault, but it is unconfirmed.
 - **T6.3 camera speed** differs by up to 18% between the 30, 60 and 144 a second timers in two of three GitHub runs (626 / 617 / 698; 592 / 603 / 698) and locally (589 / 702 / 681), but was within 1% in the second run (649 / 646 / 654); Windows had 676 / 672 / 710. Probably late timer frames on a loaded machine; reported only in CI.
 
+### Later runs of the whole browser workflow, 14 Dec 2026
+
+| Run | Head | e2e (three browsers) | online chromium | online firefox | online webkit |
+|---|---|---|---|---|---|
+| [49193537305](https://github.com/alextsiro/field-of-kings/actions/runs/49193537305), pull request #65 (issue 61) | 59d8dd1 | green, 5 min 26 s | green, 12 min 18 s | green, 12 min 44 s | green, 19 min 48 s |
+| [49196409085](https://github.com/alextsiro/field-of-kings/actions/runs/49196409085), pull request #41 after `main` (#62, #63, #64) was merged in | 2d155ca | green, 5 min 39 s | green, 12 min 3 s | green, 13 min 35 s | **red**, 19 min 16 s: `ffa7` and `team8` "the rematch starts on all pages (round 2)", `takeback` "friend 3 sees an open place", then a Playwright timeout, so `watch`, `allyping` and `clock` did not run (issue 68) |
+
+Issue 61's fix (the host stopped counting losses after the end) made T4.6 agree on every page in all three browsers on 59d8dd1. Every game of `online.mjs` now runs in each browser job (`takeback`, `watch`, `allyping` and `clock` were added on `main` after the first runs).
+
 ### T3.2 switch to dots: the test follows the game's rule (issue 47, 13 Dec 2026)
 
 **Decision: the game is right, the test was wrong.** The game switches soldiers to dots when its running average of drawing time (`renderAvg`: 0.9 of the old value plus 0.1 of each frame's drawing) has stayed over 16 ms for more than 1.5 s of frame time without a break (each frame counting at most 0.05 s). The old check compared the "drawing" number of `measureFrames`, which is `__stats.renderMs`: the mean of only the **last second** before the reading, and it read `dotZoom` from `__stats`, which is also refreshed only once a second. A mean over 16 ms in one second says neither that drawing stayed slow for 1.5 s nor that it was slow on most frames: on a shared runner most frames draw in a few milliseconds and a few stall for hundreds (the 99% of battle + drawing was 257-479 ms locally at 4 times slower against a mean of 31-81 ms). Dots make every frame's drawing cheaper; they do nothing for a stall of the machine, so switching then would only make the battle look worse. Changing the game to switch on such a mean would change what players see on ordinary computers for the sake of a test, so the game is unchanged.
