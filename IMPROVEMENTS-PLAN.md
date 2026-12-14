@@ -43,7 +43,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [ ] D6 varied computer armies: open, #21.
 - [x] D7 computer allies that answer pings: built 14 Dec 2026, #22.
 - [ ] D8 all against all, the computer turns on the leader: open, #23.
-- [ ] D9 touch controls: open, #26 (the game has no touch or pointer handlers for play; the e2e `touch` group only checks the phone notice).
+- [x] D9 touch controls: built 14 Dec 2026, #26 (Chromium tablet emulation; WebKit not yet run; the tablet size rule on the site is a proposal for the owner).
 - [x] D10 watching without playing: built 13 Dec 2026, #18.
 
 Classic still matches `classic.html` (6 of 6 seeded battles). The online mock test passed: largest presence write 2,496 bytes, no rejects.
@@ -241,7 +241,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In computer-only battles with identical armies no start position wins clearly more than the others (the check in `CLAUDE.md`), and the army leading at half time wins less often than before the change.
 
 ### D9. Touch controls
-- **Status.** Open, #26.
+- **Status.** Built 14 Dec 2026, #26: pointer events for touch beside the mouse (tap selects, drag draws the box, two fingers pan and pinch to zoom), an Order toggle and a Halt button in `#orders` on touch screens, the minimap by tap and drag, buttons at least 44 px on touch screens (checked at 800 x 1100 and 1024 x 768), mouse play unchanged. The site lets touch-only screens play when the shorter side is at least 700 and the longer at least 1000 (a proposal put to the owner); phones keep the notice. Tested in Chromium's tablet emulation (e2e group `tablet`); WebKit not yet. Pause and speed in solo, and groups, are still keys only.
 - **Problem.** The game listens only for mouse and keyboard, so it cannot be played on a tablet or phone.
 - **What.**
   - Pointer events beside the mouse handlers: tap selects, drag draws the selection box, two fingers pan and pinch to zoom.

@@ -8,7 +8,7 @@ Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/
 
 Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, play tests with real people, and most of Parts C and D of the improvements plan.
 
-Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), D5 is built (the flood 4 Dec 2026, the clock rule 14 Dec 2026, #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18 (D7, #22, built 14 Dec 2026). D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
+Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), D5 is built (the flood 4 Dec 2026, the clock rule 14 Dec 2026, #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18 (D7, #22, built 14 Dec 2026; D9, #26, built 14 Dec 2026). D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
 
 ## Order
 
@@ -84,7 +84,7 @@ Goal: more people can play. All optional; most need the owner's yes.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 26 | Touch controls for tablets (D9) | L | 6 |
+| 26 | Touch controls for tablets (D9) (built 14 Dec 2026, Chromium; WebKit and the owner's size rule open) | L | 6 |
 | 27 | All against all: a view turned toward the centre for every player | M | owner |
 | 28 | Own domain for the site | S | 13 |
 | 29 | A list of open games anyone can join | L | 7, 11 |
