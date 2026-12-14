@@ -708,6 +708,18 @@ async function takeback() {
     await stuck.click('#mp [data-tb]');
     const seated = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'peer'; }, slot, 5000);
     const t0s = Date.now(), freeAt = async () => E(host, s => { const A = ARMIES.find(a => a.slot === s); return { owner: A && A.owner, k: LINEUP.sl[s].k, fr: (net.gNow || {}).fr || [] }; }, slot);
+    // issue 48: the stuck page is told within 2 s of the lapse and shows the join list, which offers the army again
+    const TOLD = () => net.state === 'browsing' && /could not be taken back in time/.test(document.getElementById('mp').textContent) && !!document.querySelector('#mp [data-tb]');
+    let lapseAt = null, toldAt = null;
+    while (seated && Date.now() - t0s < 20000 && (lapseAt == null || toldAt == null)) {
+      const [h, t] = await Promise.all([E(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai'; }, slot), E(stuck, TOLD)]);
+      const now = (Date.now() - t0s) / 1000;
+      if (h && lapseAt == null) lapseAt = now;
+      if (t && toldAt == null) toldAt = now;
+      await sleep(100);
+    }
+    const stuckMsg = await E(stuck, () => document.getElementById('mp').textContent.replace(/\s+/g, ' ').trim().slice(0, 160));
+    check(S, lapseAt != null && toldAt != null && toldAt - lapseAt <= 2, `the stuck page is told ${toldAt != null && lapseAt != null ? r1(toldAt - lapseAt) + ' s' : 'never'} after the lapse (lapse ${r1(lapseAt)} s after the claim; target within 2 s) and shows the join list: "${stuckMsg}"`);
     await sleep(Math.max(0, 16000 - (Date.now() - t0s)));
     const at16 = await freeAt();
     await sleep(4000);
