@@ -503,6 +503,46 @@
     "drowned": 721
    }
   },
+  "ffa-6-crossroads-fast-flood-edge": {
+   "w": 0,
+   "t": 391.933,
+   "lost": [
+    434,
+    756,
+    556,
+    480,
+    542,
+    549
+   ],
+   "h": 173205928,
+   "units": 58,
+   "men": [
+    756,
+    780,
+    566,
+    588,
+    744,
+    570
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 8,
+    "rally": 4,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 4,
+    "conceded": 0,
+    "drowned": 824
+   }
+  },
   "team-1v1-plain-flood-ends-it": {
    "w": 0,
    "t": 480,
