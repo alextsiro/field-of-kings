@@ -1892,6 +1892,8 @@ function move(r, dt) {
     r.x += dx / d * step; r.y += dy / d * step;
     r.moving = diff < 0.7 ? r.moving + dt : 0;
   }
+  // new modes: a unit not routing stops at the field's edge, even when it chases a routed enemy over it (issue 55)
+  if (KIND !== 'classic') { r.x = clamp(r.x, 0, WORLD.w); r.y = clamp(r.y, 0, WORLD.h); }
   r.fatigue = Math.min(1, r.fatigue + dt * (r.t.cav ? 0.006 : 0.004) * (hurry > 1 ? 3 : 1));
 }
 function busy(r) { return !r.flee && (r.target || Math.hypot(r.tx - r.x, r.ty - r.y) > 5); }
@@ -2063,6 +2065,8 @@ function update(dt) {
       }
     }
   }
+  // new modes: being pushed apart never moves a unit that is not routing off the field either (issue 55)
+  if (KIND !== 'classic') for (const r of live) if (!r.flee) { r.x = clamp(r.x, 0, WORLD.w); r.y = clamp(r.y, 0, WORLD.h); }
 
   for (const r of live) {
     if (!r.alive) continue;

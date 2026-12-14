@@ -48,6 +48,9 @@ export const SCENARIOS = [
     x: 3, seed: 113, need: ['fog', 'fogLifted', 'armyOut'] },
   { name: 'ffa-6-crossroads-fast-flood', kind: 'ffa', map: 'crossroads', facs: ['vikings', 'athens', 'persia', 'sparta', 'macedon', 'india'],
     x: 1, fl: 3, seed: 114, need: ['drowned', 'armyOut'] },
+  // issue 55: in this battle a Persian chariot that was not routing drove off the north edge (y -127) at 44-47 s
+  { name: 'ffa-6-crossroads-fast-flood-edge', kind: 'ffa', map: 'crossroads', facs: ['vikings', 'athens', 'persia', 'sparta', 'macedon', 'india'],
+    x: 1, fl: 3, seed: 302, need: ['armyOut'] },
   // computer battles end before a Fast flood closes (8:00), so here two idle armies stand on the last dry ground
   { name: 'team-1v1-plain-flood-ends-it', kind: 'team', map: 'plain', facs: ['vikings', 'persia'], teams: [0, 1], x: 0, fl: 3, stand: 1,
     seed: 115, need: ['byFlood', 'drowned'] },
