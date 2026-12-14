@@ -53,6 +53,10 @@ const SECONDS = Number(opt('seconds', 40));
 const BROWSER = opt('browser', 'chromium');
 if (!['chromium', 'firefox', 'webkit'].includes(BROWSER)) { console.error(`--browser=${BROWSER}: chromium, firefox or webkit`); process.exit(2); }
 // --fog: the host turns on fog of war before hosting (every friend's page then draws its own fog)
+// --wait=K: the upper bounds of the waits for many pages at once (muster to battle, the join list, the seat) times K; 3 in
+// WebKit, which runs about 2 frames a second per page with seven or eight pages on GitHub's runner (issue 68). Only how
+// long the test waits grows: every outcome checked stays the same.
+const WAIT_K = Math.max(1, Number(opt('wait', BROWSER === 'webkit' ? 3 : 1)) || 1);
 const FOG = args.includes('--fog');
 // --flood: the host picks the fast flood before hosting (rules travel to every page)
 const FLOOD = args.includes('--flood');
@@ -76,6 +80,7 @@ let failed = 0;
 const check = (scn, ok, text, data) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${scn}  ${text}`);
   if (!ok) failed++;
+  if (!ok && data !== undefined) { let j; try { j = JSON.stringify(data); } catch { j = String(data); } console.log(`      ${scn}  details: ${String(j).slice(0, 3000)}`); }   // in the log too, since a crashed run writes no out file
   (out.scenarios[scn] ||= []).push({ ok, text, ...(data !== undefined ? { data } : {}) });
 };
 // PERF_REPORT_ONLY=1 (browser.yml on GitHub's Linux runner; ignored on Windows): the timing targets that measure how fast
@@ -125,22 +130,35 @@ const PRESENCE_METER = () => {
 };
 const roomOf = link => link.slice(link.indexOf('#') + 1);
 
-// muster and deploy with the defaults, until the battle runs
+// muster and deploy with the defaults, until the battle runs; gives the milliseconds it took (at least 1), or 0
 async function toBattle(page, round = 1) {
   const t0 = Date.now();
-  while (Date.now() - t0 < 30000) {
+  while (Date.now() - t0 < 30000 * WAIT_K) {
     const st = await E(page, () => {
       const vis = id => !document.getElementById(id).classList.contains('hidden');
       if (vis('setup')) document.getElementById('nextBtn').click();
       else if (vis('deploy') && !document.getElementById('readyBtn').disabled) document.getElementById('readyBtn').click();
       return { s: net.state, started, round: net.round };
     });
-    if (st.s === 'playing' && st.started && st.round >= round) return true;
+    if (st.s === 'playing' && st.started && st.round >= round) return Math.max(1, Date.now() - t0);
     await sleep(250);
   }
   return false;
 }
 const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+// a friend's page opened from the invite link takes the first open place; gives '' when seated, or what went wrong
+async function seat(f, i) {
+  if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000 * WAIT_K)) return `friend ${i} sees an open place`;
+  const btn = f.locator('#mp [data-slot]').first();
+  try { await btn.waitFor({ state: 'visible', timeout: 10000 * WAIT_K }); await btn.click({ timeout: 10000 * WAIT_K }); }
+  catch (e) {
+    const why = await E(f, () => { const b = document.querySelector('#mp [data-slot]'), r = b && b.getBoundingClientRect(); const vis = id => { const e = document.getElementById(id); return !!e && !e.classList.contains('hidden'); };
+      return { state: net.state, intro: vis('intro'), mp: vis('mp'), box: r && [r.x, r.y, r.width, r.height].map(Math.round), n: document.querySelectorAll('#mp [data-slot]').length }; }).catch(() => null);
+    return `friend ${i} can click an open place (${String(e.message).split('\n')[0]}; ${JSON.stringify(why)})`;
+  }
+  if (!await waitFor(f, () => net.state === 'lobby', null, 10000 * WAIT_K)) return `friend ${i} is seated`;
+  return '';
+}
 
 // ---------- what a friend sees (TT4) ----------
 // a recorder in the friend's page, one sample per drawn frame: snapshot age, largest move against top speed, moves backwards
@@ -477,11 +495,8 @@ async function team(S, size, kind = 'team') {
   const friends = [];
   for (let i = 1; i < n; i++) {
     const f = await open(roomOf(link));
-    const listed = await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000);
-    if (!listed) { check(S, false, `friend ${i} sees an open place`); return; }
-    await f.click('#mp [data-slot]');
-    const joined = await waitFor(f, () => net.state === 'lobby', null, 10000);
-    if (!joined) { check(S, false, `friend ${i} is seated`); return; }
+    const bad = await seat(f, i);
+    if (bad) { check(S, false, bad); return; }
     friends.push(f);
   }
   const seated = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
@@ -550,7 +565,7 @@ async function team(S, size, kind = 'team') {
   const re = await Promise.all([host, ...friends, ...watchers].map(p => toBattle(p, 2)));
   const st = re.every(Boolean) ? undefined : await Promise.all([host, ...friends].map(p => E(p, () => ({ s: net.state, started, round: net.round, ph: net.ph, over, re: net.wantRe,
     vis: ['setup', 'deploy', 'end', 'intro'].filter(id => !document.getElementById(id).classList.contains('hidden')), status: (document.getElementById('status') || {}).textContent }))));
-  check(S, re.every(Boolean), `the rematch starts on all ${n + watchers.length} pages (round 2)`, st);
+  check(S, re.every(Boolean), `the rematch starts on all ${n + watchers.length} pages (round 2; ms per page: ${re.join(', ')}; limit ${30000 * WAIT_K})`, st);
   if (!re.every(Boolean)) return;
   // players' names: every page names every person's army with the name typed before hosting or joining
   const names = await Promise.all([host, ...friends, ...watchers].map(p => E(p, () => ARMIES.map(A => armyNick(A)))));
@@ -657,9 +672,8 @@ async function takeback() {
   const friends = [];
   for (let i = 1; i < 4; i++) {
     const f = await open(roomOf(link));
-    if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000)) { check(S, false, `friend ${i} sees an open place`); return; }
-    await f.click('#mp [data-slot]');
-    if (!await waitFor(f, () => net.state === 'lobby', null, 10000)) { check(S, false, `friend ${i} is seated`); return; }
+    const bad = await seat(f, i);
+    if (bad) { check(S, false, bad); return; }
     friends.push(f);
   }
   await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
@@ -888,9 +902,8 @@ async function clockGame() {
   const friends = [];
   for (let i = 1; i < 4; i++) {
     const f = await open(roomOf(link));
-    if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000)) { check(S, false, `friend ${i} sees an open place`); return; }
-    await f.click('#mp [data-slot]');
-    if (!await waitFor(f, () => net.state === 'lobby', null, 10000)) { check(S, false, `friend ${i} is seated`); return; }
+    const bad = await seat(f, i);
+    if (bad) { check(S, false, bad); return; }
     friends.push(f);
   }
   await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
@@ -925,25 +938,34 @@ async function main() {
   relay = await startRelay(Number(opt('port', 8795)));
   browser = await playwright[BROWSER].launch({ headless: !args.includes('--headed') });
   console.log(`${BROWSER} ${browser.version()}`);
+  // each game on its own: a game that stops early (a failed check, or a script error such as a click timing out) is a
+  // failure, then its pages are closed so they do not slow the next games; before issue 68 they kept running, and one
+  // failure in WebKit made the next games fail too
+  const game = async (S, fn) => {
+    const before = new Set(pages);
+    try { await fn(); }
+    catch (e) { check(S, false, `the game ran to its end without a script error in the test (${String(e && e.message || e).split('\n')[0]})`); }
+    finally { for (const p of pages.filter(q => !before.has(q))) { await p.context().close().catch(() => {}); pages.splice(pages.indexOf(p), 1); } }
+  };
   try {
-    if (want('duel')) await duel();
-    if (want('team4')) await team('team4', 2);
-    if (want('team6')) await team('team6', 3);
-    if (want('ffa7')) await team('ffa7', 7, 'ffa');
-    if (want('team8') || want('watch')) await team('team8', 4);   // watch compares the host's largest presence with team8's
-    if (want('takeback')) await takeback();
-    if (want('watch')) await team('watch', 4);
-    if (want('allyping')) await allyPing();
-    if (want('clock')) await clockGame();
+    if (want('duel')) await game('duel', duel);
+    if (want('team4')) await game('team4', () => team('team4', 2));
+    if (want('team6')) await game('team6', () => team('team6', 3));
+    if (want('ffa7')) await game('ffa7', () => team('ffa7', 7, 'ffa'));
+    if (want('team8') || want('watch')) await game('team8', () => team('team8', 4));   // watch compares the host's largest presence with team8's
+    if (want('takeback')) await game('takeback', takeback);
+    if (want('watch')) await game('watch', () => team('watch', 4));
+    if (want('allyping')) await game('allyping', allyPing);
+    if (want('clock')) await game('clock', clockGame);
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
     await browser.close();
     await relay.stop();
     build();
+    out.speedMisses = speedMisses;
+    fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });   // written even when a run stops, for the workflow's artifact
+    fs.writeFileSync(path.join(HERE, 'out', 'online-' + (BROWSER === 'chromium' ? '' : BROWSER + '-') + NET_NAME.replace(/[^a-z0-9]+/gi, '_') + '.json'), JSON.stringify(out, null, 1));
   }
-  out.speedMisses = speedMisses;
-  fs.mkdirSync(path.join(HERE, 'out'), { recursive: true });
-  fs.writeFileSync(path.join(HERE, 'out', 'online-' + (BROWSER === 'chromium' ? '' : BROWSER + '-') + NET_NAME.replace(/[^a-z0-9]+/gi, '_') + '.json'), JSON.stringify(out, null, 1));
   const soft = speedMisses ? `; ${speedMisses} timing target(s) missed, reported only` : '';
   console.log(failed ? `${failed} check(s) failed${soft}` : `all online checks passed${soft}`);
   process.exit(failed ? 1 : 0);
