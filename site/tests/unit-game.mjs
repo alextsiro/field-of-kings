@@ -835,6 +835,47 @@ group('mainFoe', () => {
   });
 });
 
+// issue 81: under fog an infantry unit of all against all with no enemy seen in its lane marches ahead in it
+group('laneAhead', () => {
+  const ffa6 = x => {
+    E(`KIND = 'ffa'; rules = { obj: false, clock: 8, hc: { mac: 100, per: 100 }, x: ${x}, fl: 0 }; obj = null; time = 30`);
+    globalThis.__unitV = lineup('ffa', [0, 1, 2, 3, 4, 5].map(i => [i, 'a', i, 'macedon']), 'crossroads');
+    E(`setField('crossroads', 6); (() => { const A = buildArmies(globalThis.__unitV, -1); setupBattleN(A, A.map(a => defaultSpec(a))); })(); time = 30`);
+  };
+  // a phalanx of army 0; every enemy inside its lane (450 to either side) hidden from its team, the rest seen
+  const pick = `regs.find(r => r.army === 0 && r.type === 'phalanx')`;
+  const hideLane = () => E(`(() => { const u = ${pick}, [rx, ry] = ARMIES[0].rgt;
+    for (const o of regs) if (o.team !== u.team) o.seenBy = Math.abs((o.x - u.x) * rx + (o.y - u.y) * ry) < 450 ? 0 : 255; })()`);
+  check('with fog, a point 400 ahead inside the field: marches there, facing the army\'s way', () => {
+    ffa6(3);
+    const [ok, dx, dy, f, face] = E(`(() => { const u = ${pick}, A = ARMIES[0]; u.x = WORLD.w / 2 - A.fwd[0] * 600; u.y = WORLD.h / 2 - A.fwd[1] * 600;
+      const ok = laneAhead(u, A.fwd[0], A.fwd[1], A.facing); return [ok, u.tx - u.x, u.ty - u.y, u.tfacing, A.facing]; })()`);
+    assert.equal(ok, true);
+    const [fx, fy] = E('ARMIES[0].fwd');
+    assert.ok(Math.abs(dx - fx * 400) < 1e-9 && Math.abs(dy - fy * 400) < 1e-9);
+    assert.equal(f, face);
+  });
+  check('the point ahead within 200 of the edge, fog lifted, no fog or not all against all: false, nothing set', () => {
+    ffa6(3);
+    const edge = E(`(() => { const u = ${pick}, A = ARMIES[0]; u.x = 250; u.y = 250; u.tx = 1; return [laneAhead(u, -1, 0, 0), u.tx]; })()`);
+    assert.deepEqual(edge, [false, 1]);
+    const mid = `(() => { const u = ${pick}, A = ARMIES[0]; u.x = WORLD.w / 2; u.y = WORLD.h / 2; u.tx = 1; return [laneAhead(u, A.fwd[0], A.fwd[1], A.facing), u.tx]; })()`;
+    E('time = 180'); assert.deepEqual(E(mid), [false, 1]);
+    ffa6(1); assert.deepEqual(E(mid), [false, 1]);
+    ffa6(3); E(`KIND = 'team'`); assert.deepEqual(E(mid), [false, 1]);
+    E(`KIND = 'ffa'`);
+  });
+  check('aiThink: under fog no enemy seen in the lane, the unit marches ahead with no target; without fog it takes one', () => {
+    ffa6(3); hideLane();
+    const [tg, dx, dy] = E(`(() => { const u = ${pick}; aiThink(u); return [u.target ? u.target.id : null, u.tx - u.x, u.ty - u.y]; })()`);
+    const [fx, fy] = E('ARMIES[0].fwd');
+    assert.equal(tg, null);
+    assert.ok(Math.abs(dx - fx * 400) < 1e-9 && Math.abs(dy - fy * 400) < 1e-9);
+    ffa6(1);
+    assert.notEqual(E(`(() => { const u = ${pick}; aiThink(u); return u.target ? u.target.id : null; })()`), null);
+  });
+});
+
 const s = ((Date.now() - t0) / 1000).toFixed(1);
 console.log('Unit tests of the game\'s pure helpers (tests/unit-game.mjs)');
 for (const [name, p, f] of groups) console.log(`  ${f ? 'FAILED' : 'passed'}  ${name.padEnd(9)} ${p} checks passed${f ? ', ' + f + ' failed' : ''}`);
