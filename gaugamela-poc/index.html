@@ -4684,7 +4684,7 @@ function onPeersN(peers) {
       if (hg.ph === 'battle' && hg.start && (Number(hg.start.n) | 0) === (Number(hg.n) | 0)) {
         net.slot = mine; net.catchUp = performance.now() + 2000; net.tb = false; guestLaunchN(hg); net.slSeen = { n: Number(hg.n) | 0, sl };
         if (net.state !== 'playing') net.tb = true;   // not built yet: still asking
-        else { net.tbBack = true; banner('You have your army back.'); }
+        else { net.tbBack = performance.now() + 20000; banner('You have your army back.'); }   // until the host's rejoin is over (issue 71)
       }
     } else if (net.tbSeat) { backToList(LAPSED); return; }   // seated, then the claim lapsed (15 s): the computer plays the army again
     else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
@@ -4706,6 +4706,9 @@ function onPeersN(peers) {
     return;
   }
   if (net.state === 'setup') { if (hg.start && Number(hg.start.n) > net.startedRound) guestLaunchN(hg); return; }
+  // issue 71: the host's rejoin for this page is over once its start is gone (it has seen this page's started) or past its 15 s;
+  // after that, losing the place again means away too long, not a lapsed claim
+  if (net.tbBack && net.state === 'playing' && (mine >= 0 && !hg.start || performance.now() > net.tbBack)) net.tbBack = false;
   if (net.state === 'playing' && mine < 0 && !over) {
     // back after too long away, or a take-back that lapsed as this page built the battle: the host has given this army to
     // the computer; the page goes back to the join list, which offers the army back while the battle runs (issue 48)

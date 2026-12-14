@@ -13,7 +13,7 @@
 // - reload (window-less Chromium, 2 v 2): a friend reloads the page mid-battle; the computer plays the army until the
 //     reloaded page takes it back from the join list (D2), then its units are drawn where the host has them and it gives orders.
 // - away (window-less Chromium, 2 v 2, issue 48): the room lets a friend's page go and it comes back with its old peer id:
-//     told it was away too long, it takes the army back from the join list without a reload.
+//     told it was away too long, it takes the army back from the join list without a reload; let go a second time, it is told again it was away too long (issue 71).
 // Builds a test build first and the normal build again at the end. Writes tests/out/trouble.json.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -427,7 +427,7 @@ async function away() {
   const F = friends[0], info = await E(F, () => ({ slot: net.slot, army: myArmy, peer: myPeer(), loads: performance.timeOrigin }));
   await sleep(3000);
   const t0 = Date.now();
-  await E(F, () => { const r = net.room, put = r.presence.bind(r); window.__away = true; r.presence = patch => window.__away && patch && 'g' in patch ? Promise.resolve() : put(patch); put({ g: null }); });
+  await E(F, () => { const r = net.room, put = r.presence.bind(r); window.__away = true; window.__put = put; r.presence = patch => window.__away && patch && 'g' in patch ? Promise.resolve() : put(patch); put({ g: null }); });
   const toAi = await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai' && net.free.includes(s); }, info.slot, 15000);
   const aiAt = (Date.now() - t0) / 1000;
   const listed = await waitFor(F, () => net.state === 'browsing' && /away too long/.test(document.getElementById('mp').textContent) && !!document.querySelector('#mp [data-tb]'), null, 10000);
@@ -443,6 +443,18 @@ async function away() {
   const settled = playing ? await lag(host, F) : null, ordered = playing && await quickOrder(host, F);
   check(S, 'D2b', toAi && listed && !after.end && after.peer === info.peer && after.loads === info.loads && playing && /^peer/.test(owner || '') && army === info.army && settled != null && settled <= 15 && ordered,
     `a friend's page let go by the room: the computer takes the army after ${r1(aiAt)} s (${toAi ? 'yes' : 'no'}); the page shows the join list after ${r1(listAt)} s (${listed ? 'yes' : 'no'}: "${after.msg}"), same peer id (${after.peer === info.peer ? 'yes' : 'no'}), not reloaded (${after.loads === info.loads ? 'yes' : 'no'}); back in the battle ${r1(backAt)} s after the click, the same army (${army}, host: ${owner}); 2 s later units drawn ${settled} map units from their place (median; target 15); a new order reaches the host (${ordered ? 'yes' : 'no'})`);
+  // issue 71: away too long a second time after the take-back: the page is told so again, not that its claim lapsed
+  const over2 = playing && await waitFor(host, () => !net.rejoin, null, 20000) && await waitFor(F, () => !net.tbBack, null, 25000);
+  const t3 = Date.now();
+  if (over2) await E(F, () => { window.__away = true; window.__put({ g: null }); });
+  const toAi2 = over2 && await waitFor(host, s => { const A = ARMIES.find(a => a.slot === s); return A && A.owner === 'ai' && net.free.includes(s); }, info.slot, 15000);
+  const listed2 = toAi2 && await waitFor(F, () => net.state === 'browsing' && !!document.querySelector('#mp [data-tb]'), null, 10000);
+  const list2At = (Date.now() - t3) / 1000;
+  const msg2 = listed2 ? await E(F, () => document.getElementById('mp').textContent.replace(/\s+/g, ' ').trim()) : '';
+  await E(F, () => { window.__away = false; });
+  const away2 = /You were away too long: the computer took over your army\. You can take it back below\./.test(msg2), lapsed2 = /could not be taken back in time/.test(msg2);
+  check(S, 'D2c', over2 && toAi2 && listed2 && away2 && !lapsed2,
+    `the same page let go a second time after taking its army back: rejoin over and tbBack cleared (${over2 ? 'yes' : 'no'}); the computer takes the army (${toAi2 ? 'yes' : 'no'}); the join list after ${r1(list2At)} s (${listed2 ? 'yes' : 'no'}) says "away too long" (${away2 ? 'yes' : 'no'}), not the lapsed-claim message (${lapsed2 ? 'shown' : 'not shown'}): "${msg2.slice(0, 120)}"`);
   const errs = [host, ...friends].flatMap((p, i) => p.errors.map(e => `page ${i}: ${e}`));
   check(S, 'errors', errs.length === 0, `no script errors on any page (${errs.length})`, errs.length ? errs.slice(0, 5) : undefined);
   await closeAll([host, ...friends]);
