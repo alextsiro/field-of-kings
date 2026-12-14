@@ -583,6 +583,37 @@ Cloud session (Linux, 4 cores shared with another builder), window-less Chromium
 
 Six nations move by more than 5 points; the spread grows from 43-58% to 31-68%: the infantry nations gain, the cavalry and elephant nations lose. By what each army drew (all nations): formations deep 50%, left 49%, line 51%, right 51%; stratagems flank march 43%, forward camp 54%, stakes 51%, veterans 51%. The flank march hurts the cavalry nations most (Macedon 21%, India 23%, Persia 31% with it) while it costs the Vikings, Athenians and Spartans little (61-62%). Not compared with a baseline run on the same seeds (no time in the session). Needs a decision before merging: leave out the flank march for the computer, weight the stratagems by nation, or re-tune `NK` with this on.
 
+### Without the computer's flank march (owner's choice, 14 Dec 2026): the balance criterion is still NOT met
+
+The owner chose option (a) on #21: computer armies never use the flank march; formation and the other stratagems (stakes, forward camp, veterans) stay random. `main` merged in first (#80 `mainEnemy`, #82 `scout`, #84, #85 `laneAhead`: none changes 2 v 2 without fog). Cloud session, 4 cores, Chromium only.
+
+| Run | Result |
+|---|---|
+| CRLF check of the game file | 5,844 lines, 5,844 end in CRLF |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | 53 pass |
+| `npm run test:unit` | 64 checks pass; group "computer" 4: over 2,000 seeds per computer army of every nation no flank march although every army has a unit for one, stakes, forward camp and veterans each between 500 and 850 of 2,000; the ten solo starts still differ, have computer stakes and no computer flank march |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:relay-unit` | 121 pass |
+| `node tests/scenarios.mjs` | before `--update` exactly the 5 battles with computer armies changed: `bots-captain-hills` (winner 0 kept, 139.6 -> 134.6 s), `bots-general-plain` (winner 1 kept, 119.2 -> 119.0 s), `ping-2v2-attack-fog` (winner 1 kept, 254.0 -> 170.7 s), `ping-2v2-help` (winner 1 kept, 212.5 -> 209.4 s), `ping-2v2-hold` (winner 1 -> 0, 355.0 -> 296.1 s); every general truth held. 40 of 40 after `--update` |
+| `PERF_REPORT_ONLY=1 node tests/online.mjs aispec team4 --port=8995` | 37 checks pass, 1 timing target reported only (team4 T4.2 one move of 3.2 times top speed while the round-robin ran). aispec: computer Macedonians "right" + veterans and Persians "left" + stakes, the same spec on both pages, the same 42 units with the same marks (0 waiting, 1 behind stakes), every faint unit where the host's unit starts; team4 host's largest presence 2,423 bytes |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed: game 89.9% (3,798 of 4,226), relay 100%, stand-in 100%, build 97.4%, overall 90.7% |
+
+2 v 2 round-robin, `node tests/balance/make.mjs rr --size 2 --rounds 10 --seed 2121 [--ai]`, `run.mjs --workers 3`, 560 battles each, 140 per nation (95% range about +/-8 points). The same 560 jobs (same seeds, fields and ends) once with `--ai` and once without (every army the Historical line, no stratagem):
+
+| Nation | Battles | With `--ai` | Without (same jobs) | `--ai` minus without | Dec 2026 | `--ai` minus Dec |
+|---|---|---|---|---|---|---|
+| Vikings | 140 | 67.9% | 50.0% | +17.9 | 51% | +16.9 |
+| Rome | 140 | 62.9% | 51.4% | +11.5 | 58% | +4.9 |
+| Sparta | 140 | 58.6% | 51.4% | +7.2 | 50% | +8.6 |
+| Athens | 140 | 52.9% | 41.4% | +11.5 | 44% | +8.9 |
+| Qin | 140 | 45.7% | 52.1% | -6.4 | 55% | -9.3 |
+| Persia | 140 | 44.3% | 56.4% | -12.1 | 49% | -4.7 |
+| Macedon | 140 | 40.7% | 44.3% | -3.6 | 43% | -2.3 |
+| India | 140 | 27.1% | 52.9% | -25.8 | 50% | -22.9 |
+
+`sum.mjs --ref 2v2 --within 5` fails: five nations (Vikings, Sparta, Athens, Qin, India) more than 5 points from the December figures; the run without `--ai` has two outside (Persia +7.4, Rome -6.6: seed noise of 140 battles a nation). Leaving out the flank march helped Macedon (32 -> 41%) and Rome but not India (31 -> 27%). By what each army drew (`aiSpec` recomputed from each job): stakes 50.1%, forward camp 51.3%, veterans 48.6%; formations deep 49.3%, left 50.1%, line 47.2%, right 53.5%; per nation India 22-35% with every stratagem, the Vikings 67-70% and Rome 58-68%. So the loss is not one stratagem: a cavalry and elephant nation does worse in any formation other than its Historical line, and the infantry nations gain. Not tuned (`NK` untouched); open for the owner: keep the Historical line for some nations, weight the formations by nation, or re-tune `NK` with `--ai`.
+
 ## Touch controls for tablets (D9, issue 26), 14 Dec 2026, branch issue-26-touch
 
 Cloud session (Linux, 4 cores shared with other builders), Playwright 1.65.2 with the installed Chromium (headless shell 1243, linked under the 1255 name Playwright asks for); WebKit and Firefox are not installed in this session.

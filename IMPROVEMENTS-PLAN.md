@@ -40,7 +40,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [x] D3 say what happens when the host leaves: built 13 Dec 2026 (#35). `hostNote()` puts "The host's page runs the battle: if the host leaves, it ends for everyone." in the host's and the friends' lobby (`renderMpN`) and in the Classic duel's waiting panel (`renderMp`, menu text only); `online.mjs` team4 checks it on all four pages and that it fits at 1366 x 768 and 820 x 600.
 - [x] D4 pause online: built 13 Dec 2026, #16
 - [x] D5 no sitting back: built 14 Dec 2026, #20 (the clock rule; the flood stays an optional extra, off by default). Objectives default to on in the new modes (`pref.objN`), the clock ends every battle of the new modes, and in all against all an army that routed or killed no enemy man cannot win on the clock.
-- [ ] D6 varied computer armies: built 14 Dec 2026, #21, but the 2 v 2 balance moved by up to 19 points (site/tests/RESULTS.md); open.
+- [ ] D6 varied computer armies: built 14 Dec 2026, #21; the computer never uses the flank march (owner's choice, 14 Dec 2026), but the 2 v 2 balance still moves by up to 26 points against the same battles without it (India 27% against 53%; site/tests/RESULTS.md); open.
 - [x] D7 computer allies that answer pings: built 14 Dec 2026, #22.
 - [x] D8 all against all, the computer turns on the leader: built 14 Dec 2026, #23.
 - [x] D9 touch controls: built 14 Dec 2026, #26 (Chromium tablet emulation; WebKit not yet run; the tablet size rule on the site is a proposal for the owner).

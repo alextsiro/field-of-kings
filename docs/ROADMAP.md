@@ -71,7 +71,7 @@ Goal: computer armies that surprise and cooperate, battles that always end, and 
 |---|---|---|---|
 | 19 | Put the balance tools into the repository: built 14 Dec 2026 | M | |
 | 20 | No sitting back when objectives are off (D5): clock rule built 14 Dec 2026 | M | |
-| 21 | Computer armies with varied formations and stratagems (D6): built 14 Dec 2026, 2 v 2 balance not met (draft PR) | M | 5, 19 |
+| 21 | Computer armies with varied formations and stratagems (D6): built 14 Dec 2026, no computer flank march (owner's choice); 2 v 2 balance still not met (draft PR) | M | 5, 19 |
 | 22 | Computer allies that answer pings (D7): built 14 Dec 2026 | M | |
 | 23 | All against all: the computer turns on the leader (D8): built 14 Dec 2026 | M | |
 | 24 | Measure the balance cases never measured with the final values | L | 19 |
