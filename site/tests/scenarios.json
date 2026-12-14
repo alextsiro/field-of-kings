@@ -534,6 +534,156 @@
     "conceded": 0,
     "drowned": 2082
    }
+  },
+  "ping-2v2-attack-fog": {
+   "w": 1,
+   "t": 266.7,
+   "lost": [
+    364,
+    520,
+    541,
+    507
+   ],
+   "h": 497609702,
+   "units": 46,
+   "men": [
+    792,
+    860,
+    816,
+    856
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 2,
+    "rally": 3,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": true,
+    "fogLifted": true,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0,
+    "ping": {
+     "ans": [
+      1
+     ],
+     "units": [
+      11,
+      16
+     ],
+     "closer": 2,
+     "shift": 0,
+     "back": true
+    }
+   }
+  },
+  "ping-2v2-help": {
+   "w": 1,
+   "t": 212.467,
+   "lost": [
+    682,
+    425,
+    228,
+    306
+   ],
+   "h": 782255347,
+   "units": 47,
+   "men": [
+    876,
+    948,
+    586,
+    744
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 1,
+    "rally": 16,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 1,
+    "conceded": 0,
+    "drowned": 0,
+    "ping": {
+     "ans": [
+      1
+     ],
+     "units": [
+      21
+     ],
+     "closer": 1,
+     "shift": 0,
+     "back": true
+    }
+   }
+  },
+  "ping-2v2-hold": {
+   "w": 1,
+   "t": 354.967,
+   "lost": [
+    602,
+    426,
+    651,
+    437
+   ],
+   "h": 920558855,
+   "units": 47,
+   "men": [
+    756,
+    804,
+    872,
+    852
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 1,
+    "rally": 18,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0,
+    "ping": {
+     "ans": [
+      1
+     ],
+     "units": [
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      21,
+      22,
+      23
+     ],
+     "closer": 2,
+     "shift": 11,
+     "back": true
+    }
+   }
   }
  }
 }
