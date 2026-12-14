@@ -42,7 +42,7 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [x] D5 no sitting back: built 14 Dec 2026, #20 (the clock rule; the flood stays an optional extra, off by default). Objectives default to on in the new modes (`pref.objN`), the clock ends every battle of the new modes, and in all against all an army that routed or killed no enemy man cannot win on the clock.
 - [ ] D6 varied computer armies: built 14 Dec 2026, #21, but the 2 v 2 balance moved by up to 19 points (site/tests/RESULTS.md); open.
 - [x] D7 computer allies that answer pings: built 14 Dec 2026, #22.
-- [ ] D8 all against all, the computer turns on the leader: open, #23.
+- [x] D8 all against all, the computer turns on the leader: built 14 Dec 2026, #23.
 - [x] D9 touch controls: built 14 Dec 2026, #26 (Chromium tablet emulation; WebKit not yet run; the tablet size rule on the site is a proposal for the owner).
 - [x] D10 watching without playing: built 13 Dec 2026, #18.
 
@@ -235,7 +235,7 @@ Found by reading the combat, computer, objectives, lobby, online and end-screen 
 - **Done when.** In a solo 2 v 2 an "Attack here" ping visibly sends two allied units to the point.
 
 ### D8. All against all: the computer should not only hit its neighbour
-- **Status.** Open, #23.
+- **Status.** Built 14 Dec 2026, #23: `mainEnemy`/`pickMain` every 10 s of battle time, `aiFoe` for the long-range targets of chariots, archers, cavalry, chargers and infantry; only in all against all. Only a clear choice counts (best at least 1.1 times the second), else the units fight the nearest. Computer only, identical armies, before and after: four armies won 15-31% by start position before and 21-28% after (80 battles), six 14-21% and 13-24% (72); the army leading at half time won 77.5% then 63.7% (four), 69.4% then 59.2% (six); every battle ended. Results in `site/tests/RESULTS.md` (D8 section).
 - **Problem.** `aiThink` sends every unit at its nearest enemy, whichever army that is. The computer never turns on the army that is winning.
 - **What.** In all against all, each computer army picks a main enemy every 10 seconds: the enemy army with the highest value of (share of men still fighting, or score lead when objectives are on) divided by distance. Its units prefer targets from that army when one is within one and a half times the distance of the nearest enemy; otherwise they fight the nearest as today.
 - **Done when.** In computer-only battles with identical armies no start position wins clearly more than the others (the check in `CLAUDE.md`), and the army leading at half time wins less often than before the change.

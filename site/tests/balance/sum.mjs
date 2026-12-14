@@ -78,6 +78,13 @@ for (const [g, rs] of groups) {
     const [lo, hi] = wilson(v.w, v.n);
     console.log(`${v.k.padEnd(10)} ${String(v.n).padStart(8)} ${v.w.toFixed(1).padStart(6)}  ${pct(v.w / v.n)}%  ${pct(lo)}-${pct(hi).trim()}%`);
   }
+  // the army with the most men still fighting at half the battle's length (results with 'half', issue 23)
+  const hr = rs.filter(r => r.kind === 'ffa' && r.half != null && r.half >= 0);
+  if (hr.length) {
+    const hw = hr.filter(r => r.w === r.half).length, [lo, hi] = wilson(hw, hr.length);
+    console.log(`
+leader at half time wins ${hw} of ${hr.length}: ${pct(hw / hr.length).trim()}%  (95% ${pct(lo).trim()}-${pct(hi).trim()}%; chance alone ${pct(1 / rs[0].facs.length).trim()}%)`);
+  }
 }
 if (errs.length) console.log(`\n${errs.length} battles failed (lines with err); not counted`);
 if (a.within != null && a.ref) console.log(fail ? `\nFAIL: a nation is more than ${a.within} points from the December figure` : `\nPASS: every nation within ${a.within} points of the December figure`);

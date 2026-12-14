@@ -59,7 +59,8 @@ NK keys are the share of the budget: `4` for three or four armies, `6` for five 
 - `--game`: another copy of the game file (for example an older commit, to compare before and after a change).
 - Each line: the job, plus `w` (winning team; all against all: winning army; `-1` draw, `-2` not over by `max`),
   `t` (battle seconds), `lostBy` and `men0` (men lost and men at the start, per army), `comps` (each army's units in
-  roster order, e.g. `2-2-1-2-1`), `h` (hash of every unit's final position). A battle that throws writes `err` and
+  roster order, e.g. `2-2-1-2-1`), `h` (hash of every unit's final position), `half` (the army with the most men still
+  fighting at half the battle's length, -1 a tie; issue 23: `sum.mjs` prints how often it wins in all against all). Since issue 25: `c1` (battle time of the first man lost, -1 none) and `m180` (men still fighting per army at 3:00, when the fog lifts; left out when the battle ended before). A battle that throws writes `err` and
   makes the command exit 1.
 
 ### `sum.mjs`: win rates

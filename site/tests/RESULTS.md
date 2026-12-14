@@ -597,3 +597,251 @@ Cloud session (Linux, 4 cores shared with other builders), Playwright 1.65.2 wit
 | `npm run coverage -- --quick` (with the `tablet` group added to it) | gate passed: game 89.6% (3,731 of 4,165), relay 100%, stand-in 100%, build 97.4%, overall 90.5% (4,149 of 4,586); floor raised from 89.5 / 90.4 |
 
 Review round 1 (Order could lock a touch player out): Order now turns itself off when nothing of yours is selected (the selected unit routed or died) and is reset at every battle start. Two new `tablet` checks per size: Order on, the selected unit routs, Order turns off and a tap selects another unit; a new battle starts with Order off although it was on at the end of the last. Runs after the fix: CRLF 0 of 5,755 lines without CR; build-check passed; unit-build 53; unit 49; T1.1 6 of 6 identical; relay-unit 121; scenarios all 40 unchanged; `e2e.mjs tablet` 47 checks pass (45 s); `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium` all 144 checks pass, 3 speed targets reported only (T6.3 camera 612 / 625 / 698, T3.2 16.5 frames/s, T3.3 13.9 frames/s), 226 s.
+
+## All against all: the computer turns on the leader (D8, issue 23), 14 Dec 2026, branch issue-23-turn-on-leader
+
+Cloud session (Linux, 4 cores shared with another builder), Node 22, balance runs on 2 worker threads.
+
+Job lists: `node tests/balance/make.mjs ffa --armies 4 --rounds 20 --seed 23` (80 battles: every army starts 20 times from
+each place) and `--armies 6 --rounds 12 --seed 23` (72 battles), Macedonians on Crossroads, abilities on, objectives off
+(so the 12-minute clock of the new modes applies). "Before" = `origin/main` at 844ed07 through `run.mjs --game`; "first
+try" = the rule without the clear-choice margin; "after" = the rule as merged (`MAIN_GAP` 1.1). The leader at half time is
+the army with the most men still fighting at half the battle's length (`half` in each result line, new in `lib.mjs`;
+`sum.mjs` prints its win rate; ties are left out). Time: 3.4-5 min for the 80 battles of four, 8-10 min for the 72 of six.
+
+| | Before | First try | After |
+|---|---|---|---|
+| Four armies, wins by place 0 / 1 / 2 / 3 | 25 / 25 / 12 / 18 (31.3 / 31.3 / 15.0 / 22.5%) | 23 / 19 / 22 / 16 (28.7 / 23.8 / 27.5 / 20.0%) | 22 / 19 / 17 / 22 (27.5 / 23.8 / 21.3 / 27.5%) |
+| Four armies, the leader at half time wins | 62 of 80, 77.5% (95% 67-85) | 50 of 79, 63.3% | 51 of 80, 63.7% (95% 53-73) |
+| Four armies, average length | 4.8 min | 5.2 min | 5.1 min |
+| Six armies, wins by place 0 to 5 | 10 / 11 / 11 / 12 / 13 / 15 (13.9-20.8%) | 3 / 18 / 19 / 2 / 7 / 23 (2.8-31.9%) | 9 / 10 / 17 / 13 / 12 / 11 (12.5-23.6%) |
+| Six armies, the leader at half time wins | 50 of 72, 69.4% (95% 58-79) | 39 of 71, 54.9% | 42 of 71, 59.2% (95% 47-70) |
+| Six armies, average length | 6.2 min | 6.1 min | 6.1 min |
+
+Every battle ended (0 draws, 0 past the time limit). The first try sent both neighbours of the top and bottom starts of six
+at them (a probe: army 1 picked army 0 at 997 map units over army 2 at 998), so those places won 3-4%; with the margin a
+near tie gives no main enemy and the units fight the nearest as before, and the main enemy appears once one army has
+clearly more men or more points. With the 95% ranges about +/-10 points at these sizes, no place wins clearly more than
+another after the change; the leader at half time wins 14 and 10 points less often.
+
+| Run | Result |
+|---|---|
+| CRLF check of the game file | 5,799 lines, all CRLF |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | all 53 build tests passed |
+| `npm run test:unit` | 57 checks pass (8 new in `mainFoe`: no main enemy when two neighbours stand equally near; the army keeping more men is chosen; a nearer army worn down to a fifth gives way by share / distance; kept 10 s, then chosen again; a far army's score lead wins with objectives; an army hidden by fog is never chosen; a main-enemy unit at 140 is taken over the nearest at 100, not at 160, and the filter still applies; -1 and the nearest in team battles and Classic) |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:relay-unit` | all 121 checks pass |
+| `node tests/scenarios.mjs --update`, then without | all 40 pass; the 25 all-against-all results changed (ffa-4, ffa-7 fog, both fast floods, ffa-clock-01 to -20, ffa-6-idle-army, whose idle army still loses), the 15 others unchanged |
+| `node tests/online.mjs ffa7 --port=8995` (Chromium, `PERF_REPORT_ONLY=1`) | every check passes; host's largest presence 2,927 bytes; timing targets T4.2 (one jump) and T4.3 (232 ms median) missed on the busy machine, reported only. A first run without `PERF_REPORT_ONLY` failed only T4.3 (768 ms median) while two balance workers ran beside it |
+| `npm run coverage -- --quick` | gate passed: game script 89.9%, relay 100%, stand-in 100%, build 97.4%, overall 90.8% (browser reports 19 / 19); scenarios inside it all 40 pass. One e2e check failed on the busy machine: T6.3 camera speed at 30 / 60 / 144 frames a second 607 / 616 / 690 map units/s (the 144 screen measured 114.9 frames/s; camera code untouched; battle speed 0.999 / 1.000 / 1.001 passed); 129 other e2e checks passed |
+| Not run | Firefox and WebKit (not installed in this session) |
+
+## Fog of war balance (issue 25), 14 Dec 2026, branch issue-25-fog-balance on 7588ca9
+
+Cloud session (Linux, 4 cores, nothing else heavy), Node 22, balance runs on 3 worker threads. The tables below are the game
+at 7588ca9 (before the `scout` fix at the end of this section; its effect is measured there). Every run was played twice from the same job list seed (25): with fog (`--x 3`, abilities and fog) and without (`--x 1`,
+abilities only), so the same battle numbers start from the same seeds and armies. Objectives off, so the new modes'
+12-minute clock applies.
+
+```sh
+node tests/balance/make.mjs rr  --size 2   --rounds 15 --seed 25 --x 3   # 840 battles (105 per ordered pair of nations, 210 per nation); --x 1 the same without fog
+node tests/balance/make.mjs ffa --armies 4 --rounds 20 --seed 25 --x 3   # 80 battles, four Macedonian armies, each starts 20 times from every place
+node tests/balance/make.mjs ffa --armies 6 --rounds 15 --seed 25 --x 3   # 90 battles, six Macedonian armies, 15 times from every place
+node tests/balance/run.mjs <jobs> --out <results> --workers 3
+```
+
+Time: 2 v 2 673 s with fog and 637 s without (1.25 and 1.32 battles a second); four armies 74 and 63 s; six armies 153
+and 138 s. 15 rounds of 2 v 2 (not the December 20) to fit the session: 210 battles a nation gives a 95% range of about
++/-6.5 points; 80 or 90 battles a start place about +/-9. New in the result lines (`lib.mjs`, `run.mjs`): `c1`, the battle
+time of the first man lost, and `m180`, the men still fighting per army at 3:00 (when the fog lifts); every other field
+is unchanged (9 battles played with the tools of `origin/main` and with these: identical lines once the two fields are
+taken out).
+
+### 2 v 2 round-robin
+
+| Nation | With fog | 95% range | Without fog (same seeds) | Change, paired (95%) | Dec 2026 |
+|---|---|---|---|---|---|
+| Sparta | 61.2% | 54.5-67.6 | 53.3% | +7.6 (+/-6.7) | 50% |
+| Rome | 56.9 | 50.2-63.5 | 56.7 | +0.5 (+/-5.5) | 58 |
+| Persia | 49.0 | 42.4-55.8 | 53.8 | -4.8 (+/-5.1) | 49 |
+| Athens | 48.3 | 41.6-55.1 | 37.6 | +10.5 (+/-5.6) | 44 |
+| Vikings | 48.3 | 41.5-55.1 | 45.7 | +2.9 (+/-6.5) | 51 |
+| India | 47.4 | 40.7-54.1 | 56.2 | -9.0 (+/-5.4) | 50 |
+| Qin | 46.9 | 40.2-53.7 | 51.9 | -4.8 (+/-6.2) | 55 |
+| Macedon | 41.9 | 35.4-48.7 | 44.8 | -2.9 (+/-5.6) | 43 |
+
+"Change, paired": the battles a nation won with fog and lost without, less the reverse, over its 210 battles (the range
+from those battles alone, so tighter than the two runs' ranges side by side).
+
+| | With fog | Without fog |
+|---|---|---|
+| Average length (median, longest) | 216 s (202, 469) | 214 s (206, 391) |
+| Still being fought at 3:00 | 531 of 840 (63.2%) | 555 (66.1%) |
+| The team leading at 3:00 wins | 81.9% of 531 | 86.5% of 554 |
+| South / north wins | 49.8 / 50.2% | 50.4 / 49.6% |
+| First man lost | 9.4 s on average, at the same moment in all 840 pairs | the same |
+| Same winner with and without fog | 681 of 840 (81.1%) | |
+| By field, fog / no fog: length, still on at 3:00 | plain 213 / 211 s, 158 / 180; river 223 / 221 s, 196 / 195; hills 213 / 209 s, 177 / 180 | |
+
+Every battle ended (no draw, none past the limit). Before the `scout` fix below, Sparta was the one nation above 60% with fog: 61.2%, but its range
+(54.5-67.6) reaches well inside 40-60, and the same seeds without fog gave it 53.3% (the pooled no-fog figure of issue 19
+was 54.8%). The fog moved it 7.6 +/- 6.7 points up, Athens 10.5 +/- 5.6 up and India 9.0 +/- 5.4 down: the fog changes
+which enemy a unit may pick (`nearestEnemy` only takes seen enemies; behind a hill only within 450), and one unit's choice
+decides a battle in 19% of the pairs. By field the fog's gains are on the plain and in the hills (Sparta 47 / 81 / 55%
+on plain / river / hills with fog, 37 / 80 / 43% without; Athens 26 / 90 / 29% against 14 / 89 / 10%). `NK` is not changed
+here (issue 25's rule); with every nation's range reaching into 40-60, no nation was clearly outside it, and with
+the fix (below) Sparta is at 56.7%.
+
+### All against all on Crossroads, start places (six or four Macedonian armies)
+
+| | Four, with fog | Four, without | Six, with fog | Six, without |
+|---|---|---|---|---|
+| Wins by place 0 / 1 / ... | 19 / 21 / 18 / 22 (23.8 / 26.3 / 22.5 / 27.5%) | 22 / 21 / 19 / 18 (27.5 / 26.3 / 23.8 / 22.5%) | 20 / 13 / 13 / 13 / 18 / 13 (14.4-22.2%) | 17 / 17 / 19 / 14 / 10 / 13 (11.1-21.1%) |
+| Average length (median, longest) | 318 s (313, 466) | 294 s (294, 397) | **537 s (544, 688)** | 370 s (366, 463) |
+| Past 8:00 | 0 | 0 | **71 of 90** | 0 |
+| Still being fought at 3:00 | 80 of 80 | 80 | 90 of 90 | 90 |
+| Armies above a quarter of their men at 3:00 (average) | 3.25 | 3.24 | 5.73 | 5.37 |
+| The army leading at 3:00 wins | 46.3% | 74.7% | 47.7% | 68.9% |
+| The leader at half time wins (`sum.mjs`) | 38 of 79, 48.1% | 51 of 79, 64.6% | 51 of 90, 56.7% | 58 of 90, 64.4% |
+| Fog longer than no fog (pairs) | 47 of 80 | | 88 of 90 | |
+
+No start place wins clearly more than another (each place's range is about +/-9 points). The fog makes six-army battles
+45% longer: **fault, issue #81**. Seed: six Macedonians, `sw` 5, seed 1935947617 (641 s with fog, 342 s without). Without
+fog one army is broken by 3:00 and the rest fall one after another; with fog every army fights only its two neighbours
+(the far armies are out of sight), all six still had 47-56% of their men fighting at 3:00, and from 225 s to about 525 s the last
+four armies stand as two pairs of three phalanxes locked front to front, losing under half a man a second, with no unit
+free to take a flank. With the 8-minute clock most of these battles would end by the clock.
+
+### Looking for faults the fog reveals
+
+- **`scout` hardly runs in these battles.** In both field sizes the armies see an enemy from the start (the first man
+  falls at 7-9 s, at the same moment with fog as without, in all 840 team pairs; in 75 river battles about 29 s, as the
+  computer holds its bank for the first 90 s). Counted by wrapping `scout` in 20 fog battles of the 2 v 2 list (every 7th job from job 1): 12 had no
+  call, the other 8 had 1 to 30 calls, all in the first 3 s (archers before the enemy is in sight, about 2 s each) or a single
+  call in the battle's last moment; in the six-army battle above, none.
+- No army stood idle or wandered until the fog lifted: no army in any run had every man still fighting at 3:00 (all
+  2,124 army records with fog in 2 v 2, 320 of four, 540 of six), and no army ended any battle without losing a man.
+- `pickMain` (D8) counts only the units its team sees: in six fog battles of six armies it picked a neighbour 388 times
+  and no main enemy 216 times before 3:00 (without fog 271 and 361), so the turn on the leader waits for the fog to lift
+  (noted in #81).
+- **Fault found and fixed in `scout`: both sides march away from each other until the fog lifts.** 3 v 3 on the large
+  field (`make.mjs rr --size 3 --rounds 1 --seed 25 --x 3`, job 27): India against the Vikings on the plain, seed
+  1937484877. At 2:15 one Indian army and two Viking armies are left, 1,100 to 2,200 apart and out of sight. `fogMem` still
+  held the last places of the enemy units that had broken and were running for their own edge (and the deployment points
+  of armies with nothing left), so every unit of both sides `scout`ed after those: the Vikings marched south after the
+  fleeing Indians, the Indians north after the fleeing Vikings, 700 map units each way, and the first blow came at 3:45,
+  after the fog lifted (a Viking jarl's guard scouted without a break from 139 to 180 s, the longest of 30 scouting units).
+  Fix (in `scout` only): skip a remembered place whose unit is routing, and an army's deployment point once that army has
+  nothing standing; when nothing is left, march on the nearest enemy army's present centre (as `updateSight` already does
+  when the memory is empty). The same battle now meets at 2:45 and ends at 245 s instead of 286, same winner. Found by
+  counting `scout` calls in 10 jobs of 3 v 3 and 5 of 4 v 4 (the other 14 scouted only in their first 7 s, or not at all).
+- The one other fault found is #81 (the computer's play in all against all, not `scout`).
+
+### After the `scout` fix
+
+Same job lists, game with the fix (commit after 7588ca9 on this branch); "before" is the fog column above.
+
+| Run | Battles changed | Winner changed | Result with the fix |
+|---|---|---|---|
+| 2 v 2 with fog | 185 of 840 | 28 | Sparta 56.7%, Rome 56.2, India 54.8, Persia 51.0, Vikings 48.6, Athens 46.2, Qin 44.8, Macedon 41.9 (each +/-6.5); average 211 s (was 216), longest 448 (was 469), 529 still on at 3:00 (was 531); team leading at 3:00 wins 86.2% (was 81.9; no fog 86.5); same winner as without fog in 699 of 840 (was 681) |
+| 3 v 3 with fog (`rr --size 3 --rounds 1`, 56 battles, a sample only) | 8 of 56 | 0 | job 27 286 to 245 s, job 39 263 to 243 s; average 263 s (was 264), median 248 (was 263) |
+| Four armies with fog | 0 of 80 | 0 | unchanged |
+| Six armies with fog | 2 of 90 | 1 | average 535 s (was 537), 70 of 90 past 8:00 (was 71), places 20 / 14 / 13 / 13 / 17 / 13: #81 is untouched by this fix |
+
+With the fix every nation is inside 40-60% with fog in 2 v 2 (Macedon lowest at 41.9%, range 35.4-48.7). Paired with
+the same seeds without fog, the fog now moves Athens +8.6 +/- 5.3 and Qin -7.1 +/- 5.7 points; every other nation less
+than 3.5 points (Sparta +3.3 +/- 6.2, India -1.4 +/- 4.3).
+
+| Run | Result |
+|---|---|
+| CRLF check of the game file | 5,812 lines, all CRLF |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | all 53 build tests passed |
+| `npm run test:unit` | 57 checks passed, 0 failed |
+| `node tests/t1.mjs 1.1` | all passed: Classic identical to `classic.html` (13 s before the fix, 15 s after) |
+| `node tests/scenarios.mjs`, then `--update`, then again | 33 of 40 unchanged; 7 fog battles changed, every one with the same winner: `ping-2v2-attack-fog` (266.7 to 254.0 s; the ping checks still pass), `ffa-clock-01` (246.9 to 247.6), `-04` (352.7 to 320.7), `-07` (350.0 to 336.5), `-16` (346.1 to 302.2), `-19` (414.6 to 397.6), `ffa-6-idle-army` (317.2 to 292.2; the idle army still loses). Stored with `--update` on purpose; then all 40 pass |
+| `npm run test:relay-unit` | all 121 checks passed |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | **gate failed, because no browser is installed in this session** (not installed on purpose: the session's rules): build-check, unit-build, unit, relay unit, T1.1 and T1.4, scenarios (40 pass) and T2 short all passed; `e2e chromium` and `online duel` could not start a browser, so the game script counted only 48.6% (Node reports alone; floor 89.6%) and overall 53.2%. The gate has to be run again where Chromium is installed |
+| Not run | browser suites (no browsers installed). GitHub Actions is off, so these session runs stand in for the GitHub checks |
+
+## All against all with fog: lanes kept while the fog lasts (issue 81), 14 Dec 2026, branch issue-81-ffa-fog-length on 41f4f68
+
+Cloud session (Linux, 4 cores shared with another builder's browser tests), Node 22, balance runs on 2 worker threads at
+most. Before = `origin/main` at 73e3c03 (`--game` with a copy of its game file); after = 41f4f68. The issue's job lists,
+six Macedonian armies on Crossroads, objectives off (12-minute clock), 90 battles each, 15 from every start place:
+
+```sh
+node tests/balance/make.mjs ffa --armies 6 --rounds 15 --seed 25 --x 3   # with fog; --x 1 without
+node tests/balance/make.mjs ffa --armies 7 --rounds 3  --seed 81 --x 3   # seven armies, 21 battles (a check, not in the issue)
+node tests/balance/run.mjs <jobs> --out <results> --workers 2 [--game main.html]
+```
+
+**What made the length.** Without fog an infantry unit whose lane (450 to either side) holds no nearer enemy marches on
+one across the field, through the centre (each army's centre phalanx went for the army opposite, 1,500 away): the middle
+fills with fights of three and more armies, some armies break early (0.60 per battle under a quarter of their men at
+3:00) and the rest fall one after another. With fog it sees nobody across the field, so it turns on a neighbour: every
+army fights only its two neighbours, all wear evenly (0.27 per battle under a quarter at 3:00, 366 men standing per army
+against 324), and the last four armies are left with three phalanxes each, which fight front to front at about half a
+man a second (phalanx `def` 0.45) for four minutes or more. Seed 1935947617: 641 s with fog, 342 without. Probes on the
+first 30 battles (fog 522 s, no fog 375): the fog lifting at 1:30 gave 552 s and at 0:30 542 s (so the first half
+minute decides the shape; lifting at 0:00 reproduces the battle without fog exactly), free infantry going for enemies
+already locked with a third army after 3:00 499 s (all 90), the same for every computer target with fog 511-513 s,
+preferring the weakest army 553-566 s. Marching ahead in the lane: 368 s.
+
+**The change** (`laneAhead`, only `KIND === 'ffa'` while `fogLive()`): an infantry unit with no enemy seen in its lane
+marches 400 ahead in it (facing its army's way) instead of turning on the nearest enemy elsewhere, as long as that point
+is 200 or more inside the field; it takes a target in its lane once it sees one. Classic, team battles and all battles
+without fog are unchanged (12 of the no-fog jobs replayed: identical lines).
+
+| Six armies, 90 battles | With fog, before | Without fog | With fog, after |
+|---|---|---|---|
+| Average length (median, longest) | 535 s (542, 688) | 370 s (366, 463) | **369 s (368, 477)**, 0.998 of without fog |
+| Past 8:00 | 70 of 90 | 0 | **0** |
+| Longer than the same battle without fog | 87 of 90 | | 38 of 90 |
+| Wins by place 0 / 1 / 2 / 3 / 4 / 5 | 20 / 14 / 13 / 13 / 17 / 13 | 17 / 17 / 19 / 14 / 10 / 13 | 12 / 19 / 11 / 12 / 16 / 20 |
+| 95% range of each place's rate | 14.9-31.8, 9.5-24.4, 8.6-23.2, 8.6-23.2, 12.1-28.2, 8.6-23.2 | 12.1-28.2, 12.1-28.2, 14.0-30.6, 9.5-24.4, 6.1-19.3, 8.6-23.2 | 7.8-21.9, 14.0-30.6, 7.0-20.6, 7.8-21.9, 11.2-26.9, 14.9-31.8 |
+| Men still fighting per army at 3:00 (average; lowest, highest army) | 366 (245, 438) | 324 (144, 451) | 338 (180, 450) |
+| Armies under a quarter at 3:00, per battle | 0.27 | 0.60 | 0.40 |
+| Leader at half time wins | 57.8% | 64.4% | 58.9% |
+
+Start places: every place's range after the change contains the even 16.7%, and the six counts against an even split
+give chi-square 5.1 on 5 degrees of freedom (p about 0.4; before with fog 2.8, without fog 3.6). Against the ranges of
+the runs without the change, place 0 (13.3%) is just under the before-with-fog range (14.9-31.8) and place 2 (12.2%) just
+under the without-fog range (14.0-30.6); each other place is inside both. 90 battles give about +/-9 points a place, so a
+second set was played with fog, before and after (`--seed 26`, 90 battles each): 546 s (median 550, 75 past 8:00) before,
+383 s (383, 1 past 8:00, longest 486) after; places after 15 / 9 / 12 / 19 / 23 / 12. Both sets pooled (180 battles a
+place): before 18.3 / 17.8 / 13.3 / 16.1 / 18.9 / 15.6% (95% ranges 13.4-24.6, 12.9-24.0, 9.1-19.1, 11.5-22.2, 13.8-25.2,
+11.0-21.6), after 15.0 / 15.6 / 12.8 / 17.2 / 21.7 / 17.8%: every place after the change inside its range before it.
+
+Seven armies with fog (21 battles, seed 81): 637 s (median 635, longest 720, 20 of 21 past 8:00) before, 405 s (420,
+473, none past 8:00) after.
+
+| Command (in `site/`) | Result |
+|---|---|
+| CRLF check | 5,826 lines, 5,826 ending in CRLF |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | all 53 build tests passed |
+| `npm run test:unit` | 60 checks passed (new group `laneAhead`, 3 checks: the point ahead and facing; edge, fog lifted, no fog and team battle give false; `aiThink` with every enemy in the lane hidden marches ahead with no target, and takes one without fog) |
+| `node tests/t1.mjs 1.1` | all passed: Classic identical to `classic.html` |
+| `npm run test:relay-unit` | all 121 checks passed |
+| `node tests/scenarios.mjs --workers=2`, then `--update`, then again | 33 of 40 unchanged; the 7 all-against-all battles with fog changed: `ffa-7-crossroads-fog` (winner 4 to 0, 317.0 to 535.6 s), `ffa-clock-01` (247.6 to 259.3), `-04` (winner 5 to 1, 320.7 to 350.1), `-07` (336.5 to 348.0), `-16` (302.2 to 358.7), `-19` (winner 1 to 0, 397.6 to 298.0), `ffa-6-idle-army` (winner 1 to 2, 292.2 to 437.7; the idle army still loses). Single seeds move both ways; the 90- and 21-battle runs above are the measure. Stored with `--update` on purpose; then all 40 pass |
+| `npm run coverage -- --quick` (with the session's Playwright Chromium) | **gate passed**: game script 89.7% (7 Node / 19 browser reports), relay 100%, stand-in 100%, build 97.4%, overall 90.6%. Two timing checks failed on the shared machine (another builder's browser tests ran at the same time), both reported only under `PERF_REPORT_ONLY=1`, and neither touches the computer's play: e2e T6.3 "camera speed the same at every rate (599 / 604 / 694)" and online duel T4.2 "largest move between frames 8 times top speed" (a Classic duel) |
+| Not run | the other browser suites; GitHub Actions is off, so these session runs stand in for the GitHub checks |
+
+## e2e `tablet`: order bar check flaky at 1024 x 768 (issue 83), 14 Dec 2026, branch issue-83-tablet-flake on 73e3c03
+
+Cloud session (Linux, 4 cores shared with another builder's balance runs), Playwright 1.65.2 with the installed Chromium (headless shell 1243 linked under the 1255 name); Firefox and WebKit are not installed, so Chromium only. Actions is off: these session runs stand in for the GitHub checks.
+
+Cause: the tablet group selects a unit by tap, then waited until `#orders` was not hidden and counted its buttons. With abilities on (the group turns them on for the King's button), `updateHud` already shows the bar before any selection, holding only the King's ability button; the unit orders (Charge, Run, Hold, Formation, Halt, Order) appear at the HUD's next refresh, which `frame` runs only every 0.15 s. So the wait passed at once, and when the page's frames lagged (a loaded machine) the count ran before that refresh: 4 buttons (Concede, Keys, Sound and the ability), read as "the order bar's 1 buttons". The game's layout was never at fault. Fix: the test now waits until the bar is shown and its Charge button is no longer hidden (the state the check is about); the check itself is unchanged (at least 9 buttons, each at least 44 px and reached by a tap).
+
+| Run | Result |
+|---|---|
+| `e2e.mjs tablet`, before the fix, unloaded and 3 times with 6 busy loops on the 4 cores | all pass (the race was not hit) |
+| `e2e.mjs tablet`, before the fix, with a temporary probe (not committed): bar state read just before the tap, then `hudT = 1` (the next HUD refresh 1 s late, as on a lagging page) | before the tap: bar shown, only `ability` visible; FAIL "battle: the order bar's 1 buttons" at both 800 x 1100 and 1024 x 768 (the issue's exact message) |
+| the same probe after the fix | pass at both sizes, 7 order-bar buttons |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium --port=8890`, five full runs in a row | all five pass, every check (147 per run, of which 3 to 5 speed targets T3.1 to T3.3 and T6.3 missed and reported only); 246, 244, 250, 252, 250 s; the tablet order-bar check found 7 buttons at both sizes every time |
+| CRLF of `gaugamela-poc/index.html` (unchanged) | 5,812 of 5,812 lines end in CRLF |
+| `node tests/build-check.mjs`, `node tests/unit-build.mjs`, `npm run test:unit`, `node tests/t1.mjs 1.1`, `npm run test:relay-unit` | all build checks; 53 build tests; 57 unit checks; Classic 6 of 6 identical (21 s); 121 relay and stand-in checks |
+| `PERF_REPORT_ONLY=1 xvfb-run -a npm run coverage -- --quick` | gate passed: game 89.8% (3,776 of 4,206), relay 100%, stand-in 100%, build 97.4%, overall 90.6% (4,194 of 4,627) |
+| Not run | `npm run test:scenarios` (game file unchanged); Firefox and WebKit (not installed) |

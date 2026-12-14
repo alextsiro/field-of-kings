@@ -1730,7 +1730,20 @@ function sees(team, o) {
 function scout(r) {
   if (!fogLive() || !fogMem || !fogMem[r.team]) return;
   let best = null, bd = 1e9;
-  for (const p of fogMem[r.team].values()) { const d = Math.hypot(p.x - r.x, p.y - r.y); if (d < bd) { bd = d; best = p; } }
+  const near = p => { const d = Math.hypot(p.x - r.x, p.y - r.y); if (d < bd) { bd = d; best = p; } };
+  // issue 25: a routing enemy's last place, or the deployment point of an army with nothing left standing, is no place to
+  // march on (both teams once chased the other's fleeing men away from each other until the fog lifted)
+  const standing = i => regs.some(o => o.army === i && o.alive && !o.flee && !o.wait);
+  for (const [k, p] of fogMem[r.team]) {
+    if (typeof k === 'number') { const u = byId.get(k); if (u && u.flee) continue; }
+    else if (!standing(+k.slice(1))) continue;
+    near(p);
+  }
+  if (!best) ARMIES.forEach((B, i) => {   // nothing worth a march: the scouts report where the enemy armies are now
+    if (B.team === r.team || !standing(i)) return;
+    const us = regs.filter(o => o.army === i && o.alive && !o.flee && !o.wait);
+    near({ x: us.reduce((a, o) => a + o.x, 0) / us.length, y: us.reduce((a, o) => a + o.y, 0) / us.length });
+  });
   if (best) { r.target = null; r.tx = clamp(best.x, 60, WORLD.w - 60); r.ty = clamp(best.y, 60, WORLD.h - 60); r.tfacing = null; }
 }
 const seen = r => !fogViewOn || r.team === myTeam() || r.vis !== false;
@@ -1958,13 +1971,69 @@ function busy(r) { return !r.flee && (r.target || Math.hypot(r.tx - r.x, r.ty - 
 function rest(r, dt) { r.fatigue = Math.max(0, r.fatigue - dt * 0.03); }
 
 // ---------- computer opponent ----------
+// D8 (issue 23): in all against all each computer army picks a main enemy every MAIN_S seconds of battle time: the enemy
+// army with the highest (share of its men still fighting; with objectives on, its score above the lowest standing
+// enemy's first) divided by the distance between the two armies' centres. With fog on only armies its team sees count.
+// Its units then prefer a target of that army when one is within FOE_K times the nearest enemy's distance (aiFoe).
+// Only a clear choice counts: when the best value is less than MAIN_GAP times the second, there is no main enemy and the
+// units fight the nearest as before (at the start two neighbours stand equally near, and a tie broken by a map unit or
+// two sent both neighbours of the same armies at them: the starts at the top and bottom of six won 3-4% of battles).
+const MAIN_S = 10, FOE_K = 1.5, MAIN_GAP = 1.1;
+const mainFoe = new WeakMap();   // army -> {t: next pick, id: main enemy army or -1}
+function centreOf(us) { return us.length ? { x: us.reduce((a, r) => a + r.x, 0) / us.length, y: us.reduce((a, r) => a + r.y, 0) / us.length } : null; }
+function pickMain(A) {
+  const me = centreOf(regs.filter(r => r.army === A.id && r.alive && !r.flee && !r.wait));
+  if (!me) return -1;
+  const C = [];
+  for (const B of ARMIES) {
+    if (B.team === A.team) continue;
+    const c = centreOf(regs.filter(o => o.army === B.id && o.alive && !o.flee && !o.wait && sees(A.team, o)));
+    if (!c) continue;
+    const [n, n0] = strength(B.id);
+    C.push({ id: B.id, team: B.team, share: n0 ? n / n0 : 0, d: Math.max(1, Math.hypot(c.x - me.x, c.y - me.y)) });
+  }
+  const low = obj && C.length ? Math.min(...C.map(c => obj.score[c.team] || 0)) : 0;
+  let best = -1, bv = -1, v2 = -1;
+  for (const c of C) {
+    const v = ((obj ? (obj.score[c.team] || 0) - low : 0) + c.share) / c.d;
+    if (v > bv) { v2 = bv; bv = v; best = c.id; } else if (v > v2) v2 = v;
+  }
+  return bv >= v2 * MAIN_GAP ? best : -1;
+}
+function mainEnemy(A) {
+  if (KIND !== 'ffa' || !A) return -1;
+  let m = mainFoe.get(A);
+  if (!m || time >= m.t || m.t - time > MAIN_S) { m = { t: time + MAIN_S, id: pickMain(A) }; mainFoe.set(A, m); }
+  return m.id;
+}
+// the computer's target: the nearest enemy (as before), or in all against all one of its main enemy's units within FOE_K
+// times that distance
+function aiFoe(r, maxD, filter) {
+  const e = nearestEnemy(r, maxD, filter);
+  if (!e || KIND !== 'ffa') return e;
+  const m = mainEnemy(ARMIES[r.army]);
+  if (m < 0 || e.army === m) return e;
+  return nearestEnemy(r, dist(r, e) * FOE_K, o => o.army === m && (!filter || filter(o))) || e;
+}
+// issue 81: in all against all an infantry unit with no enemy in its lane marches on one across the field (through the
+// centre: the armies face it). Under fog it saw none there and turned on a neighbour instead, so every army fought only its
+// two neighbours, all wore down evenly and the last ones stood front to front for minutes (six armies: 535 s against 370
+// without fog). While the fog lasts such a unit keeps marching ahead in its lane until it sees an enemy there, while the
+// point 400 ahead is still inside the field.
+function laneAhead(r, fx, fy, face) {
+  if (KIND !== 'ffa' || !fogLive()) return false;
+  const x = r.x + fx * 400, y = r.y + fy * 400;
+  if (x < 200 || y < 200 || x > WORLD.w - 200 || y > WORLD.h - 200) return false;
+  r.tx = x; r.ty = y; r.tfacing = face;
+  return true;
+}
 function aiThink(r) {
   if (r.ping && pingThink(r)) return;   // D7: answering a team-mate's ping (Classic never has one)
   if (r.flee || r.engaged.length) return;
   const A = ARMIES[r.army], [fx, fy] = A.fwd, [rx, ry] = A.rgt, face = A.facing;   // forward (toward the enemy) and right
   if (obj && r.id === A.guard) { guardCamp(r, A); return; }
   if (r.t.chariot) {
-    if (time > 4) { r.target = (r.target && r.target.alive) ? r.target : nearestEnemy(r, 5000, o => !o.flee && !o.t.cav) || nearestEnemy(r, 5000); if (!r.target) scout(r); }
+    if (time > 4) { r.target = (r.target && r.target.alive) ? r.target : aiFoe(r, 5000, o => !o.flee && !o.t.cav) || aiFoe(r, 5000); if (!r.target) scout(r); }
     return;
   }
   if (r.hero && HEROES[r.hero].kind === 'king') {
@@ -2001,7 +2070,7 @@ function aiThink(r) {
     const e = nearestEnemy(r, 420, o => !o.flee && o.t.cav);
     if (e) { r.target = e; return; }
     if (ready || (!king && time > 40)) {
-      r.target = nearestEnemy(r, 5000, o => !o.flee && o.t.cav && !o.hero) || nearestEnemy(r, 5000, o => !o.flee && !o.hero) || king || null;
+      r.target = aiFoe(r, 5000, o => !o.flee && o.t.cav && !o.hero) || aiFoe(r, 5000, o => !o.flee && !o.hero) || king || null;
       if (!r.target) scout(r);
       return;
     }
@@ -2019,7 +2088,7 @@ function aiThink(r) {
       if (!e) { r.tx = r.x; r.ty = riverY(r.x) + ownBank * 170; r.tfacing = face; }
       return;
     }
-    r.target = nearestEnemy(r, 5000, o => !o.flee);
+    r.target = aiFoe(r, 5000, o => !o.flee);
     if (!r.target) scout(r);
     return;
   }
@@ -2042,7 +2111,7 @@ function aiThink(r) {
     if (time < 20) return;
     const cav = nearestEnemy(r, 700, o => !o.flee && o.t.cav);
     if (cav) { r.target = cav; return; }
-    const e = nearestEnemy(r, 5000, o => !o.flee);
+    const e = aiFoe(r, 5000, o => !o.flee);
     if (!e) { scout(r); return; }
     // ride for the flank and rear of the nearest enemy
     const [, hd] = dims(e);
@@ -2058,7 +2127,9 @@ function aiThink(r) {
     r.tx = rx * lat + fx * ahead; r.ty = ry * lat + fy * ahead; r.tfacing = face; return;
   }
   if (obj) { const p = pointToTake(r); if (p) { r.target = null; r.tx = p.x; r.ty = p.y; r.tfacing = face; return; } }
-  r.target =nearestEnemy(r, 5000, o => !o.flee && Math.abs((o.x - r.x) * rx + (o.y - r.y) * ry) < 450) || nearestEnemy(r, 5000, o => !o.flee);
+  r.target =aiFoe(r, 5000, o => !o.flee && Math.abs((o.x - r.x) * rx + (o.y - r.y) * ry) < 450);
+  if (!r.target && laneAhead(r, fx, fy, face)) return;
+  r.target = r.target || aiFoe(r, 5000, o => !o.flee);
   if (!r.target) scout(r);
 }
 
