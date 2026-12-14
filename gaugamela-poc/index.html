@@ -2094,7 +2094,7 @@ function update(dt) {
       const sk = r.engaged[0];
       if (ck && r.moving > (r.chargeOrder ? 0.5 : 1.0) && sk.stakes && (r.t.cav || r.t.chariot) && sideOf(sk, r) === 'front') {
         // stratagem: the stakes break the charge, with men and horses lost on the points
-        sk.stakes = false; hurt(r, r.t.hp * 4); r.morale -= 12;
+        sk.stakes = false; hurt(r, r.t.hp * 4, sk); r.morale -= 12;
         popup(sk.x, sk.y, 'Stakes!', sk.team === myTeam() ? '#bfe39a' : '#ff9b8a', sk);
       } else if (ck && r.moving > (r.chargeOrder ? 0.5 : 1.0)) {
         r.charge = r.t.chariot ? 1.5 : 2.5;
@@ -3935,6 +3935,7 @@ function hostGame() {
 }
 function showJoinList() { if (!net.room) return; net.state = 'browsing'; net.listKey = null; net.listMsg = ''; renderMp(); }
 function joinGame(code, hostPeer, hostSide) {
+  if (KIND !== 'classic') setKind('classic');   // a Classic duel joined from another mode's menu plays by Classic's rules (no clock without objectives)
   net.state = 'joining'; net.role = 'guest'; net.side = other(hostSide === 'per' ? 'per' : 'mac'); net.code = code; net.foe = hostPeer; net.lastSnap = 0; net.orders = new Map(); net.orderSeq = 0;
   net.round = 1; net.startedRound = 0; net.wantRe = false; match.me = match.foe = match.draw = 0;
   setPresence({ g: { code, role: 'guest', nm: pref.nick, o: [] }, snap: null });

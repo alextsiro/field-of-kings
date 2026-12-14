@@ -194,10 +194,10 @@ var runScenario = function (s) {
     if (lost[i] !== gone) __bad.push('army ' + i + ' counted ' + lost[i] + ' lost but its units lost ' + gone);
   });
   if (!over) __bad.push('the battle did not end within ' + max + ' s');
+  else if (!(winner === -1 || ARMIES.some(A => A.team === winner))) __bad.push('winner ' + winner + ' is no team of this battle');
   // issue 20 (D5): a battle of the new modes ends by its clock at the latest (or the flood's end, if sooner)
   const endAt = Math.min(s.kind === 'classic' && !rl.obj ? Infinity : rl.clock * 60, rl.fl ? FLOODS[rl.fl].b : Infinity);
   if (time > endAt + 2 * dt) __bad.push('the battle ran to ' + time.toFixed(1) + ' s, past its end at ' + endAt + ' s');
-  else if (!(winner === -1 || ARMIES.some(A => A.team === winner))) __bad.push('winner ' + winner + ' is no team of this battle');
   const out = {
     w: over ? winner : null, t: __round(time), lost, h: __hash(), units: regs.length, men: men0,
     byClock: !!endByClock, byFlood: !!endByFlood,

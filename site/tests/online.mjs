@@ -1,6 +1,6 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less Chromium, the relay under
 // `wrangler dev`, the room stand-in in every page, friends joining only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [clock] [--obj] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -15,6 +15,8 @@
 //          toast "<army>: on our way" shows. Online 2 v 2 of host + computer against a friend + computer: the friend's
 //          "Attack here" moves two units of the host's computer ally of the friend's team (the friend's page shows the
 //          toast), and the host's "Hold" makes its own computer ally hold.
+// - clock: 2 v 2 with objectives off ended by the 8-minute clock (issue 20): the same clock end on every page.
+// --obj: objectives on in every game (by default the tests switch them off, as before issue 20 made them the new modes' default).
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
 // pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
 // host leaves (D3) on every page, and that it fits at 1366 x 768 and 820 x 600. Every team game reports the host's largest presence.
@@ -51,7 +53,14 @@ const SECONDS = Number(opt('seconds', 40));
 const FOG = args.includes('--fog');
 // --flood: the host picks the fast flood before hosting (rules travel to every page)
 const FLOOD = args.includes('--flood');
+// objectives: off unless --obj (the new modes turn them on by default since issue 20; the tests keep the conditions they were made for)
+const OBJ = args.includes('--obj');
+async function setObj(page) {
+  const b = page.locator(`#objSeg button[data-obj="${OBJ ? 1 : 0}"]`);
+  if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click();
+}
 async function fogOn(host) {
+  await setObj(host);
   if (FLOOD) await host.locator('#floodSeg button[data-fl="3"]').click();
   if (!FOG) return;
   const b = host.locator('#exSeg button[data-ex="2"]');
@@ -667,6 +676,7 @@ async function allyPing() {
   // solo: a 2 v 2 team battle against the computer, with a computer ally
   const solo = await open();
   await solo.click('#modeSeg button[data-kind="team"]');
+  await setObj(solo);
   await E(solo, () => setLobbySize(2));
   await solo.click('#startBtn');
   const t0 = Date.now();
@@ -701,6 +711,7 @@ async function allyPing() {
   // online: host + computer (team 0) against a friend + computer (team 1)
   const host = await open();
   await host.click('#modeSeg button[data-kind="team"]');
+  await setObj(host);
   await E(host, () => setLobbySize(2));
   await host.click('#hostBtn');
   const link = await host.inputValue('#mpLinkTxt');
@@ -769,6 +780,54 @@ async function allyPing() {
   for (const p of [host, f]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
 
+// issue 20 (D5): a 2 v 2 of four people with objectives off ends by the battle clock; the host's battle time is moved to just
+// before the clock, and every page must show the same clock-ended end screen, winner and battle time as the host
+async function clockGame() {
+  const S = 'clock';
+  console.log(`\n${S}: 2 v 2 of four people, objectives off, ended by the 8-minute clock; friends' lines ${NET}`);
+  const host = await open();
+  await host.click('#modeSeg button[data-kind="team"]');
+  const b = host.locator('#objSeg button[data-obj="0"]');
+  if ((await b.getAttribute('aria-pressed')) !== 'true') await b.click();
+  await host.click('#clockSeg button[data-clock="8"]');
+  await E(host, () => setLobbySize(2));
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt');
+  const friends = [];
+  for (let i = 1; i < 4; i++) {
+    const f = await open(roomOf(link));
+    if (!await waitFor(f, () => !!document.querySelector('#mp [data-slot]'), null, 10000)) { check(S, false, `friend ${i} sees an open place`); return; }
+    await f.click('#mp [data-slot]');
+    if (!await waitFor(f, () => net.state === 'lobby', null, 10000)) { check(S, false, `friend ${i} is seated`); return; }
+    friends.push(f);
+  }
+  await waitFor(host, () => !document.getElementById('mpBegin').disabled, null, 5000);
+  await host.click('#mpBegin');
+  const all = [host, ...friends];
+  const ok = await Promise.all(all.map(p => toBattle(p)));
+  check(S, ok.every(Boolean), `all 4 pages start the battle (${ok.filter(Boolean).length})`);
+  if (!ok.every(Boolean)) return;
+  await Promise.all(all.map(p => waitFor(p, () => countdown === 0)));
+  await sleep(3000);
+  const rl = await Promise.all(all.map(p => E(p, () => ({ obj: rules.obj, clock: rules.clock, hud: document.getElementById('time').textContent, left: document.getElementById('speed').textContent }))));
+  check(S, rl.every(r => !r.obj && r.clock === 8 && /^left/.test(r.left)), `objectives off and an 8-minute clock on every page, the clock counts down (${rl.map(r => r.hud).join(', ')})`);
+  // five men of the second team fall (on the host's page, which runs the battle), so the first team ends with the larger share
+  await E(host, () => { const u = regs.find(r => r.team === 1 && r.alive && !r.hero && r.n > 10); for (let i = 0; i < 5; i++) killOne(u); time = rules.clock * 60 - 2; });
+  const ended = await Promise.all(all.map(p => waitFor(p, () => over && !document.getElementById('end').classList.contains('hidden'), null, 30000)));
+  check(S, ended.every(Boolean), `every page shows the end screen (${ended.filter(Boolean).length} of 4)`);
+  await sleep(3000);
+  const ends = await Promise.all(all.map(p => E(p, () => ({ w: winner, byClock: endByClock, byFlood: endByFlood, team: myTeam(), title: document.getElementById('endTitle').textContent,
+    sub: document.getElementById('endSub').textContent, stats: document.getElementById('endStats').textContent, lost: JSON.stringify(stats.lost) }))));
+  const h = ends[0];
+  const sameEnd = ends.every(e => e.byClock && !e.byFlood && e.w === h.w && e.lost === h.lost && e.stats === h.stats);
+  check(S, sameEnd && h.w === 0, `ended by the clock on every page with the same winner (team ${h.w}, expected 0), men lost ${h.lost} and "${h.stats}"`, ends);
+  const want = e => h.w === -1 ? ['A draw', 'Time is up: both sides kept as large a share of their men'] : e.team === h.w ? ['Victory', 'Time is up: your side kept the larger share of its men'] : ['Defeat', 'Time is up: your side kept a smaller share of its men'];
+  const texts = ends.every(e => e.title === want(e)[0] && e.sub === want(e)[1]);
+  check(S, texts && /Battle time 8:00/.test(h.stats), `the clock-ended end screen on every page: ${ends.map(e => e.title + ' / ' + e.sub).join(' | ')}`);
+  await noErrors(S, all);
+  for (const p of all) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
+}
+
 async function main() {
   build({ test: true });
   relay = await startRelay(Number(opt('port', 8795)));
@@ -782,6 +841,7 @@ async function main() {
     if (want('takeback')) await takeback();
     if (want('watch')) await team('watch', 4);
     if (want('allyping')) await allyPing();
+    if (want('clock')) await clockGame();
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
     await browser.close();
