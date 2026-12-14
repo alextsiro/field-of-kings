@@ -59,7 +59,7 @@ Goal: a dropped connection, a needed break or a late friend no longer spoils a g
 |---|---|---|---|
 | 16 | Pause in online battles (D4): built 13 Dec 2026 | M | |
 | 17 | Take back your army after a drop or a refresh (D2): built 13 Dec 2026 | L | |
-| 18 | Watch a battle without playing (D10) | M | 17 |
+| 18 | Watch a battle without playing (D10): built 13 Dec 2026 | M | |
 
 ## M4 A smarter computer and fair nations
 
