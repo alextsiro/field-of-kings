@@ -1,0 +1,142 @@
+# Browser suites on a Linux runner (issue #2): e2e.mjs (solo, input, storage, touch, refresh, perf) and online.mjs
+# (every game: duel, team4, team6, ffa7, team8, takeback, watch, allyping, clock) in Playwright's Chromium, Firefox
+# and WebKit. Runs on pull requests that touch the
+# game file or the site, and by hand. Nothing is deployed.
+# The perf group needs a real window: Playwright's Chromium under xvfb here (Edge on Windows). PERF_REPORT_ONLY=1
+# reports the speed targets that depend on the computer (frames a second, milliseconds of work, load time) without
+# failing the run, since a shared runner without a graphics card is not a player's computer; on Windows they stay strict.
+# In online.mjs the same flag reports the timing targets (T4.1, T4.2 jumps, T4.3, T4.4, T4.7, how soon a pause shows),
+# because one runner here plays every player's page at once; outcomes, moves backwards and script errors still fail.
+name: Browser tests
+
+on:
+  pull_request:
+    paths:
+      - gaugamela-poc/index.html
+      - site/**
+      - .github/workflows/browser.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    name: e2e (Chromium, Firefox, WebKit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci
+
+      - name: Install Playwright's browsers and their system libraries
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: e2e.mjs (perf in a window under xvfb)
+        run: xvfb-run -a --server-args="-screen 0 2560x1440x24" node tests/e2e.mjs
+        env:
+          PERF_REPORT_ONLY: '1'
+
+      - name: Keep the measured numbers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-out
+          path: site/tests/out/
+          if-no-files-found: ignore
+
+  online:
+    name: online (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci
+
+      - name: Install Playwright's ${{ matrix.browser }} and its system libraries
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      - name: online.mjs in ${{ matrix.browser }}
+        run: node tests/online.mjs --browser=${{ matrix.browser }}
+        env:
+          PERF_REPORT_ONLY: '1'
+
+      - name: Keep the measured numbers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: online-${{ matrix.browser }}-out
+          path: site/tests/out/
+          if-no-files-found: ignore
+
+  # Coverage gate (issue #9): coverage.mjs fails (exit code 1) when overall or any part (game, relay, stand-in, build) is
+  # under 70%, or a figure is more than one point below site/tests/coverage-floor.json, and writes the table to the run
+  # summary. In this workflow, so it stays off while the owner keeps Actions off (Dec 2026); run it in the session instead.
+  coverage:
+    name: Coverage (quick form, 70% gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install (npm ci)
+        run: npm ci
+
+      - name: Install Playwright's Chromium and its system libraries
+        run: npx playwright install --with-deps chromium
+
+      - name: npm run coverage -- --quick (fails under the gate)
+        run: npm run coverage -- --quick
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: site/coverage/
+          if-no-files-found: ignore

@@ -15,6 +15,78 @@ GitHub's Linux runner (ubuntu-latest = Ubuntu 26.04, Node 24.22.3). Steps: `npm 
 
 The same trial in the cloud session (Linux, 4 cores) also failed T1.1 with the same two battles different.
 
+## Browser suites on GitHub's Linux runner (issue 2): `.github/workflows/browser.yml`, 13 Dec 2026
+
+GitHub's Linux runner (ubuntu-latest, 4 cores, no graphics card), Node 24, Playwright 1.65.2: **Chromium 159.0.8154.6, Firefox 159.0, WebKit 27.2**, installed in the workflow by `npx playwright install --with-deps`. Jobs: `e2e` (`xvfb-run -a node tests/e2e.mjs`, all groups, perf in Playwright's Chromium in a window on a virtual 2560 × 1440 screen) and `online` once per browser (`node tests/online.mjs --browser=…`), both with `PERF_REPORT_ONLY=1`. First run: [49157605319](https://github.com/alextsiro/field-of-kings/actions/runs/49157605319), commit 41fa086, before the online timing targets were made report-only. Second run (pull request #41): [49159205714](https://github.com/alextsiro/field-of-kings/actions/runs/49159205714), e2e green (all passed, T6.3 camera 649 / 646 / 654, 2 speed targets reported). Third run: [49159718083](https://github.com/alextsiro/field-of-kings/actions/runs/49159718083), commit 9525c5e: **online Chromium green, online Firefox green**, e2e red on one check (T3.2 below), online WebKit red (team8 below). Fourth run: [49161316249](https://github.com/alextsiro/field-of-kings/actions/runs/49161316249), commit 47e701c: **e2e green** (all passed in the three browsers, 1 speed target reported; T6.3 camera 643 / 646 / 651; T3.2 drawing 4.1 ms, no switch needed), **online Chromium green and online Firefox green** (5 timing targets reported each), online WebKit red again on ffa7 (0 of 7 pages at the end screen).
+
+**First Firefox results (T6.1 to T6.4): everything passes.** Firefox has never run on the owner's computer (Smart App Control); here it starts and plays like the others.
+
+| | Test | Chromium | Firefox | WebKit | Target |
+|---|---|---|---|---|---|
+| T6.1 | Every mode from the menu to the end screen and back, the computer playing every army | Classic 139 s, Team 183 s, Friends vs computer 108 s, All against all 310 s, lesson 93 s (all six steps); no errors | Classic 133 s, Team 353 s, Friends vs computer 115 s, All against all 297 s, lesson 87 s; no errors | Classic 137 s, Team 348 s, Friends vs computer 106 s, All against all 294 s, lesson 95 s; no errors | all complete, no script errors |
+| T6.2 | Right-click, right-drag, wheel, Ctrl + wheel, Space, Alt-click, Shift + 1 / 1, double-click | all 9 pass | all 9 pass | all 9 pass | each does its job; the browser does nothing of its own |
+| T6.4 | Storage allowed, blocked, full | all pass | all pass | all pass | kept when allowed; defaults and no errors otherwise |
+| T6.5 | Touch-only phone, 375 × 812 | notice, image, tap does nothing | (Firefox cannot pretend to be a phone) | the same | the notice |
+| T6.3 | Frame timer at 30, 60, 144 a second (Chromium) | battle at 1.005 / 1.001 / 1.000 of real time (pass); **camera 626 / 617 / 698 map units a second, 13% apart** (target within 10%; reported only) | | | same battle and camera speed |
+
+T3 in Playwright's Chromium under xvfb (software drawing, a shared runner): T3.1 57.6 / 58.5 frames a second, battle + drawing 2.2 / 2.0 ms, slowest 1% 29.9 / 30 a second (target 30: missed by 0.1, reported only); T3.5 fog 0.0 ms, minimap 0.3 ms; T3.2 4× slower 22.5 frames a second (reported only), drawing 4.3 ms so no switch to dots needed (pass); T3.3 2560 × 1440 at ratio 2 14.5 frames a second (reported only: no graphics card); T3.4 60 / 60.1 frames a second, no panels overlap; T3.6 menu usable after 0.7 s / 1.2 s, **140 KB with both fonts** (pass, target 150).
+
+**Which targets are reported without failing in CI, and why** (`PERF_REPORT_ONLY=1`, ignored on Windows, where they stay strict): they measure the computer the test runs on, and the runner is a shared 4-core machine without a graphics card that in `online.mjs` also runs every player's page at once (up to eight).
+- `e2e.mjs`: T3.1 to T3.5 frames a second and milliseconds, T3.6 load times, T6.3 camera speed (frames from a replaced timer arrive late and unevenly on a loaded machine). Still failing the run: T6.3 battle speed, T3.2 switch to dots, T3.4 panel overlaps, T3.6 bytes, every T6 check.
+- `online.mjs`: T4.1, T4.2 jumps over 3 times top speed, T4.3, T4.4, T4.7 and "every page shows the pause within 500 ms". Still failing the run: T4.2 moves backwards, every outcome (seating, start, end screen, winner, report, names, lobby, pause and resume, presence size) and script errors.
+
+`online.mjs` in the first run, all three browsers on the good line: every outcome passed in Chromium and Firefox; the failures were timing targets only (Chromium: T4.2 jumps of 3.6-4.7 times top speed once or twice per game, T4.3 95th percentile 250-984 ms against 250; Firefox: T4.2 3.1 once, T4.3 283-284 ms, T4.4 245-521 ms against 240, the pause shown after 549 ms against 500). WebKit was slower throughout (T4.3 up to 653 ms, T4.4 up to 814 ms, the pause shown after 1,004 ms) and, in `ffa7`, **the battle had not reached its end screen on any of the 7 pages** in the time allowed (winner still open after 89 s of battle), so its battle report was empty: a finding, below.
+
+Locally in the cloud session (Linux, 4 shared cores, four other builders' browser tests at the same time): `e2e.mjs solo input storage touch refresh --browsers=chromium` all pass except T6.3 camera 589 / 702 / 681 (same finding); `xvfb-run -a node tests/e2e.mjs perf` (Chromium 158 under xvfb) all non-speed checks pass, 7 speed targets missed under the load (T3.1 42.7 / 22.2 frames a second); `online.mjs` (Chromium) every outcome passes, timing targets missed (T4.3 95th percentile 350-1,311 ms) under the load. Firefox and WebKit are not installed in that session; they ran only on GitHub.
+
+Third run, `online.mjs` (`PERF_REPORT_ONLY=1`): Chromium all checks passed, 7 timing targets reported (T4.2 one jump of 3.6-6.6 times top speed in team4, team6, ffa7, team8; T4.3 95th percentile 251-450 ms against 250); Firefox all checks passed, 6 timing targets reported (T4.3 250-416 ms, T4.4 289 ms against 240 in team8); WebKit: duel, team4 (with the pause), team6 and ffa7 passed every outcome (11 timing targets reported: T4.3 400-718 ms, T4.4 344-1,220 ms, the pause shown after up to 952 ms), team8 failed (below). e2e: every T6 check passed in all three browsers; one T3.2 check failed (below).
+
+Findings (not fixed here; each needs its own issue):
+- **WebKit, `online.mjs team8`** (third run): after one team conceded, **no page of the eight reached the end screen within 30 s** (battle at 88 s, winner still open), then the rematch click timed out and the script stopped with an uncaught error (the test does not return after that failure). Same as ffa7 in the first run. Probably eight window-less WebKit pages on 4 cores running too slowly, but unconfirmed.
+- **T3.2 switch to dots on the runner** (third run, Chromium under xvfb, processor slowed 4 times): drawing averaged 36.5 ms a frame but soldiers did not switch to dots (`dotZoom` still 0.8). Decided and fixed in issue 47, below: the test was wrong, not the game.
+- **WebKit, `online.mjs ffa7`**: seven pages in one WebKit on the runner did not reach the end screen in time; the timing numbers suggest WebKit's window-less pages run slowly together, not a game fault, but it is unconfirmed.
+- **T6.3 camera speed** differs by up to 18% between the 30, 60 and 144 a second timers in two of three GitHub runs (626 / 617 / 698; 592 / 603 / 698) and locally (589 / 702 / 681), but was within 1% in the second run (649 / 646 / 654); Windows had 676 / 672 / 710. Probably late timer frames on a loaded machine; reported only in CI.
+
+### Later runs of the whole browser workflow, 14 Dec 2026
+
+| Run | Head | e2e (three browsers) | online chromium | online firefox | online webkit |
+|---|---|---|---|---|---|
+| [49193537305](https://github.com/alextsiro/field-of-kings/actions/runs/49193537305), pull request #65 (issue 61) | 59d8dd1 | green, 5 min 26 s | green, 12 min 18 s | green, 12 min 44 s | green, 19 min 48 s |
+| [49196409085](https://github.com/alextsiro/field-of-kings/actions/runs/49196409085), pull request #41 after `main` (#62, #63, #64) was merged in | 2d155ca | green, 5 min 39 s | green, 12 min 3 s | green, 13 min 35 s | **red**, 19 min 16 s: `ffa7` and `team8` "the rematch starts on all pages (round 2)", `takeback` "friend 3 sees an open place", then a Playwright timeout, so `watch`, `allyping` and `clock` did not run (issue 68) |
+| [49203054341](https://github.com/alextsiro/field-of-kings/actions/runs/49203054341), pull request #69 (issue 68: `--wait=K`, each game on its own), attempt 1 | 585f3ab | green, 4 min 47 s | green, 12 min 25 s | green, 12 min 49 s | green, 20 min 7 s (147 PASS, 0 FAIL) |
+| [49203054341](https://github.com/alextsiro/field-of-kings/actions/runs/49203054341), attempt 2 | 585f3ab | green | green | green | green, 20 min 16 s (149 PASS, 0 FAIL) |
+| [49207977675](https://github.com/alextsiro/field-of-kings/actions/runs/49207977675), pull request #69 after `main` (#70, issue 48) was merged in | f888f29 | green, 5 min 20 s | green, 12 min 39 s | green, 13 min 27 s | **red**, 24 min 18 s: 2 of 144 checks. `team4` "another friend resumes with the button" (every page went on after 2.8-3.3 s, then 0 unit moves seen in the fixed 3 s watch at 2.6-3.2 frames a second; the check before it passed). `team8`: "page.evaluate: Target page, context or browser has been closed" 92 s after the rematch started on all 8 pages, before the names check; the log did not say which page or why (job 151380754057) |
+| [49216468997](https://github.com/alextsiro/field-of-kings/actions/runs/49216468997) | 17ce93a (team4's watch after a resume waits for a move, up to 3 s x `WAIT_K`; `LOST` lines and the place a game stopped) | cancelled | cancelled | cancelled | cancelled a few minutes in by the next push (the workflow cancels a branch's run in progress) |
+| [49216598945](https://github.com/alextsiro/field-of-kings/actions/runs/49216598945) | 46d60a1 (CLAUDE.md) | cancelled | cancelled | cancelled | cancelled by the next push |
+| [49216962954](https://github.com/alextsiro/field-of-kings/actions/runs/49216962954), attempts 1 and 2 | 8c0a8c2 (no `LOST` line when the test closes the browser) | not started | not started | not started | **not started**: "The job was not started because recent account payments have failed or your spending limit needs to be increased" (GitHub billing, 14 Dec 2026 from about 05:06 UTC; the Checks workflow too). No WebKit evidence for issue 68's changes yet |
+
+Issue 68 on 8c0a8c2, locally (Linux cloud session, 4 shared cores, Chromium headless shell 1243 linked in for 1255, no `PERF_REPORT_ONLY`): `build-check.mjs` passed, `t1.mjs 1.1` 6 of 6 identical (24 s); `online.mjs team4 team8` on 17ce93a: every outcome passed (team4's resume: pages went on after 301-542 ms, 85 unit moves seen in the 3 s watch, 0 jumps, 0 backwards; team8 through the rematch, names, lobby and a new battle on the river), 4 timing targets missed under the load (T4.2 jumps of 3.9 and 5.4 times top speed, T4.3 95th percentile 250 and 670 ms), and a spurious `LOST the browser disconnected` at the test's own close, fixed in 8c0a8c2; `online.mjs duel` on 8c0a8c2: all passed, no `LOST` line. WebKit is not installed here.
+
+Issue 61's fix (the host stopped counting losses after the end) made T4.6 agree on every page in all three browsers on 59d8dd1. Every game of `online.mjs` now runs in each browser job (`takeback`, `watch`, `allyping` and `clock` were added on `main` after the first runs).
+
+### T3.2 switch to dots: the test follows the game's rule (issue 47, 13 Dec 2026)
+
+**Decision: the game is right, the test was wrong.** The game switches soldiers to dots when its running average of drawing time (`renderAvg`: 0.9 of the old value plus 0.1 of each frame's drawing) has stayed over 16 ms for more than 1.5 s of frame time without a break (each frame counting at most 0.05 s). The old check compared the "drawing" number of `measureFrames`, which is `__stats.renderMs`: the mean of only the **last second** before the reading, and it read `dotZoom` from `__stats`, which is also refreshed only once a second. A mean over 16 ms in one second says neither that drawing stayed slow for 1.5 s nor that it was slow on most frames: on a shared runner most frames draw in a few milliseconds and a few stall for hundreds (the 99% of battle + drawing was 257-479 ms locally at 4 times slower against a mean of 31-81 ms). Dots make every frame's drawing cheaper; they do nothing for a stall of the machine, so switching then would only make the battle look worse. Changing the game to switch on such a mean would change what players see on ordinary computers for the sake of a test, so the game is unchanged.
+
+**The new check (a tightening, not a loosening).** For each slowed stretch the test wraps the game's `statFrame()` from outside (in `e2e.mjs`, never in the game file) and records every frame's drawing time and interval exactly as the game measured them, and the `dotZoom` in force. It then replays the rule by itself and requires the switch **on the very frame the rule calls for one** (dots 0.4 higher on the next frame) and no change on any other frame. Before, a run with drawing under 16 ms passed whatever the game did; now every frame is checked, at 4 times **and** 6 times slower (6 was not checked before). A third step makes the switch happen on every computer: `render()` is wrapped from the test to wait 20 ms more each frame for 3 s (processor not slowed), and the soldiers must switch to dots within those 3 s, so the check can never pass only because the runner happened to draw quickly.
+
+| Run (local, Linux cloud session, Chromium 158 under xvfb, 4 shared cores) | 4 times slower | 6 times slower | drawing slowed by 20 ms a frame | Result |
+|---|---|---|---|---|
+| Game as it is | 60 frames, 1 switch due and made (dots below 0.8 -> 1.2) | 78 frames, last second's drawing mean **16.58 ms** but the running average over 16 ms for at most 0.85 s: no switch due, none made (the old check would have failed here) | 50 frames, 1 switch due and made | **pass** |
+| Switch disabled (`dotZoom += 0.4` changed to `+= 0` in a scratch copy of the project outside the repository; the game file in the repository untouched) | **FAIL**: 2 switches due over 102 frames, none made | pass (no switch due) | **FAIL**: 1 due over 71 frames, none made; **FAIL**: still 0.8 after 3 s | **3 checks failed** |
+
+On GitHub (Chromium 159 under xvfb, `PERF_REPORT_ONLY=1`; the switch checks are not speed targets and always fail the run), commit 9d80da3, pull request #58: **T3.2 passed in five consecutive e2e jobs out of five**, and every other e2e check passed too.
+
+| e2e job (run, attempt) | 4 times slower | 6 times slower | drawing slowed by 20 ms | e2e |
+|---|---|---|---|---|
+| [49176731725](https://github.com/alextsiro/field-of-kings/actions/runs/49176731725), 1 | 230 frames, 1 switch due and made | 158 frames, 1 due and made | 106 frames, 1 due and made | all passed |
+| [49176752301](https://github.com/alextsiro/field-of-kings/actions/runs/49176752301) (by hand), 1 | 172 frames, average over 16 ms for at most 0.6 s, none due | 116 frames, at most 0.8 s, none due | 95 frames, 1 due and made | all passed |
+| 49176731725, 2 | 256 frames, none due (at most 0.8 s) | 156 frames, none due | 110 frames, 2 due and made (0.8 -> 1.6) | all passed |
+| 49176731725, 3 | 198 frames, none due (0.83 s) | 134 frames, none due | 100 frames, 1 due and made | all passed |
+| 49176752301, 2 | 201 frames, none due (0.73 s) | 164 frames, 1 due and made | 102 frames, 1 due and made | all passed |
+
+The forced step switched in all five, so the switch was really exercised in every run; at 4 and 6 times slower the runner's drawing was sometimes slow enough for the rule and sometimes not, and the game matched the replayed rule on every frame either way. Not part of this issue: online WebKit failed in every run (#46), and online Firefox failed once (run 49176752301: team4, one jump of 3.19 times top speed after a resume, the game is unchanged here).
+
 ## Seeded scenarios (issue 5): `npm run test:scenarios`, 13 Dec 2026
 
 Linux cloud session (4 shared cores, Node 22.23), game file unchanged (as at 598ce19). 15 seeded computer-only battles on 3 worker threads, compared with `tests/scenarios.json`. Runs in a row: 31 s, 43 s, 29 s (inside the coverage run), and 46 s with `--workers=1`: all 15 passed every time with identical results. A deliberately altered stored hash made the run fail (exit 1, the field named with both values). Windows not checked (no Windows machine in this session).
@@ -40,6 +112,20 @@ Linux cloud session (4 shared cores, Node 22.23), game file unchanged (as at 598
 Finding: in 14 seeded computer battles with the Fast flood (all against all of 6, 7 and 8 armies, 4 v 4, with and without objectives and fog) none lasted to 8:00, so a battle the waters close needs idle armies. One trial (all against all of 6 at Fast, seed 302, not kept) had a Persian chariot that was not routing drive off the north edge to y = -127 at 44-47 s and come back: the "no unit leaves the field" check caught it. Not fixed here (outside this issue).
 
 Coverage, `npm run coverage -- --quick`, same session, before (the scenarios suite left out) and after: game script 80.8% to 83.9% (3,226 to 3,348 of 3,991 lines), overall 79.4% to 82.1%; stand-in 96.4% and build 97.4% unchanged. Lines of the cover list reached only by the scenarios: `flankArrive`, `applyStratagem` veterans and stakes, the stakes breaking a charge, `floodDrown`, `updateObjectives`, `updateSight`. Both runs: e2e failed only T6.3 camera speed (the known busy-machine timing check).
+
+## The clock rule (issue 20, D5), 14 Dec 2026
+
+Linux cloud session (4 shared cores), branch `issue-20-clock-rule` from a7defe1. `npm run test:scenarios` on 3 worker threads: all 36 passed (75 s; 80 s for the `--update` run). The 15 stored battles came out identical (winner, length, losses, position hash, counters); 21 were added. `ffa-clock-01` to `-20` (all against all of 3 to 6 armies on Crossroads, objectives off, 8-minute clock, fog in 7 of them): every one ended by 8:00, 19 by a rout between 3:04 and 7:01 and `ffa-clock-16` (six armies) by the clock at 8:00. `ffa-6-idle-army`: the Athenians give no orders; the others came for them and they broke, the Persians won at 5:22. In probes with seeds 401-406 (six armies) and 401-404 (eight armies) the waiting army never lasted to the clock. The rule itself (an untouched army with every man against one that fought) is checked in `unit-game.mjs`'s `clock` group: 49 checks passed (44 before). `node tests/t1.mjs 1.1`: 6 of 6 identical. `build-check.mjs` passed, `unit-build.mjs` 53 passed. e2e `storage` in Chromium (headless shell 1243 through `PLAYWRIGHT_BROWSERS_PATH`, the installed Playwright wants 1255): 3 of 3 passed; Firefox and WebKit are not installed here. After merging main with issues 55 and 22 (14 Dec 2026): `npm run test:scenarios` all 40 passed (70 s), the 19 stored results of main (with `ffa-6-crossroads-fast-flood-edge` and the three ping battles) and these 21 all identical, nothing rewritten; T1.1 6 of 6 identical, `test:unit` 49 passed, build checks passed.
+
+Review round 1 (14 Dec 2026). `online.mjs` now switches objectives off in every game it hosts (or on with `--obj`), as before issue 20 made them the new modes' default. `online.mjs team4`, one run at a time on the same machine:
+- PR, objectives off: at load average 10 (other builders' runs), FAIL T4.2 (one move 26.4 times top speed) and T4.3 (95 in 100 at 336 ms), 2,411 friend frames.
+- main's game right after, at load 5: T4.3 150 ms, 4,805 frames, all passed.
+- PR again at load 4.6: T4.3 150 ms, 4,807 frames, all passed.
+- PR `--obj` at load 3.8: T4.3 150 ms, 4,825 frames, all passed (largest presence 2,473 bytes, 2,423 with objectives off).
+
+So the half frame rate was the machine's load, not the change. Nothing the change adds runs per frame: the HUD, the only place `clockOn()` is drawn, updates every 0.15 s.
+
+New `online.mjs clock` (2 v 2 of four people, objectives off, 8-minute clock, the host's time moved to 7:58 after five men of the second team fall): all 6 checks passed. Every page ended by the clock with winner team 0, men lost [0,0,5,0] and "Battle time 8:00". Victory on both pages of team 0 and Defeat on both of team 1, each with its "Time is up: ..." line. `online.mjs duel` passed (T4.3 183 ms), with `joinGame` now switching the menu to Classic.
 
 ## Build tests (issue 8): `node tests/unit-build.mjs`, 13 Dec 2026
 
@@ -187,7 +273,7 @@ Opened with `?debug=1` through `tests/serve.mjs` in the built-in browser (1024 �
 
 Playwright 1.65.2: Chromium 159 (window-less), WebKit 27.2; the speed tests (T3) in **Microsoft Edge 158** in real windows. The screen of this computer runs at about 175 frames a second.
 
-**Firefox did not run.** Windows' Smart App Control is on and blocks Playwright's own Firefox build (not signed; `spawn UNKNOWN`, Code Integrity events in the Windows log). It also blocks Playwright's full Chromium (the one with a window); its window-less Chromium and its WebKit run. Turning Smart App Control off is the owner's choice and cannot be undone without resetting Windows; not recommended for this. Firefox stays untested until another way is found (Phase 2 needs it for T6.1 mixed browsers).
+**Firefox did not run.** Windows' Smart App Control is on and blocks Playwright's own Firefox build (not signed; `spawn UNKNOWN`, Code Integrity events in the Windows log). It also blocks Playwright's full Chromium (the one with a window); its window-less Chromium and its WebKit run. Turning Smart App Control off is the owner's choice and cannot be undone without resetting Windows; not recommended for this. Firefox stays untested on this computer; it runs on GitHub's Linux runner since 13 Dec 2026 (issue 2, above): T6.1 to T6.4 pass.
 
 | | Test | Chromium | WebKit | Target |
 |---|---|---|---|---|
@@ -404,13 +490,13 @@ The host's page sends its snapshots once, about 25 KB a second (0.2 Mbit/s), and
 | `npm run test:trouble` at full length (60 s hidden, 30 s for the friend, 60 s asleep) | all passed. T5.1: 98.1% of true speed with the host's tab covered 60 s, 99% minimised 60 s; T5.10 taken over after 26.7 s; T3.2 6× slower: 100% |
 | `npm run test:soak` (30 minutes, Edge) | memory 3.75 to 3.77 MB, page nodes 1,254 steady, no errors; **processor 26.4% of one core against 15%** (32.6% in Phase 1; the end screen keeps drawing the field every frame, for the owner to decide) |
 
-Open after the full run: T3.6 (9 KB over), the soak's processor use, Firefox untested. Everything else in the plan that can be tested on this computer passes.
+Open after the full run: T3.6 (9 KB over), the soak's processor use, Firefox not yet run (first run on Linux 13 Dec 2026, issue 2). Everything else in the plan that can be tested on this computer passes.
 
 **Both fixed the same evening (owner's yes):**
 - **Soak processor:** behind an open end screen the field is drawn 15 times a second instead of at the screen's rate (`frame()`, drawing only; T1.1 identical). A 5-minute soak in Edge: **8.3% of one core** (was 26.4%), memory 3.71 to 3.73 MB, page nodes steady, no errors.
 - **T3.6:** the fonts trimmed (see Fonts above): **128 KB with both fonts** (was 159), menu 85 KB, usable after 1.4 s on a fast line and 1.8 s at 1.6 Mbit/s. The perf group of `e2e.mjs` passes in full (T3.1 to T3.6).
 
-Still open: Firefox (blocked by Smart App Control on this computer).
+Still open then: Firefox (blocked by Smart App Control on this computer). Since 13 Dec 2026 it runs on GitHub's Linux runner (issue 2, top of this file).
 
 ## Pause online (D4, issue 16), 13 Dec 2026, branch issue-16-online-pause on 08062dc
 
@@ -446,3 +532,34 @@ What changed in `tests/lib/relay.mjs`: each run claims its relay ports in `<tmp>
 Before these changes, side by side (strict restarts but no claims yet): two runs started at the same moment both reported their relay up on 8893 (the second wrangler could not bind, and the page the first one served is the same checkout's), and one run then failed its strict restart with "port 8893 is claimed by another test run". One earlier pair under load average 8 also had a T2.6 restart (4.4 s) whose pages were not back within 10 s; not seen again in the 8 runs after the inspector-port change.
 
 Not run: `online.mjs` and `trouble.mjs` (no Playwright browsers in this session; their change is only the `--port=` option and the pretend-full relay asking for `relay.port + 1`), and the coverage report (it needs the browser suites). Coverage cannot change: no measured file (game script, `worker.js`, `room-shim.js`, `build.mjs`) was touched.
+
+## Computer allies answer pings (D7, issue 22), 14 Dec 2026, branch issue-22-ally-pings
+
+Cloud session (Linux, 4 cores shared with other builders), window-less Chromium (headless shell 1243), local relay under `wrangler dev`, good line.
+
+| Run | Result |
+|---|---|
+| `node tests/build-check.mjs` | all checks pass |
+| `node tests/t1.mjs 1.1` | Classic 6 of 6 battles identical to `classic.html` |
+| `npm run test:unit` | 44 checks pass |
+| `node tests/scenarios.mjs` | all 18 pass; the 15 earlier results unchanged (`--update` only added the three new ones). `ping-2v2-attack-fog`: 2 units answer, 0 targets unseen by their team, both nearer the point or fighting there after 12 s, back to the plan after 32 s. `ping-2v2-help`: 1 cavalry unit. `ping-2v2-hold`: 9 units within 400 hold, largest move while not fighting 11 |
+| `node tests/online.mjs allyping` | all 10 checks pass. Solo 2 v 2: "Attack here" sends 2 units of the computer ally, toast "Macedonian 2: on our way", 1066/1000 -> 970/689 from the point after 4 s. Online: a friend's "Attack here" sends 2 units of the host's computer ally of the friend's team (army 3), the friend's page shows the toast, both at their targets by the point after 4 s; the host's own ally does not answer; the host's "Hold" holds 8 units and the friend's page draws them holding |
+
+After merging main with issue 55 (field-edge clamp, 14 Dec 2026): build-check, unit-build (53), unit (44), T1.1 6 of 6 identical, scenarios all 19 pass with no stored result changed (the three ping battles give the same results as before the merge).
+
+Review round 1: the host now answers a friend's message only when the army's place is 'p' with that peer (as for orders), not by the page's own `g.slot`. `online.mjs allyping` adds forged messages (the friend naming the host's army and the 2 computer armies; a watcher dressed as the friend naming the friend's army): 0 units answered; with the old `B.slot === g.slot` test the same check failed (1 answered). Also the friend's page draws exactly the host's 8 holding units. All 11 checks pass; build-check, unit (44), T1.1 6 of 6 identical.
+
+## Touch controls for tablets (D9, issue 26), 14 Dec 2026, branch issue-26-touch
+
+Cloud session (Linux, 4 cores shared with other builders), Playwright 1.65.2 with the installed Chromium (headless shell 1243, linked under the 1255 name Playwright asks for); WebKit and Firefox are not installed in this session.
+
+| Run | Result |
+|---|---|
+| Line endings of `gaugamela-poc/index.html` | 0 of 5,753 lines without CRLF |
+| `node tests/e2e.mjs tablet` | all 43 checks pass (40 s). A touch-only phone on its side (812 x 375) gets the notice. At 800 x 1100 and 1024 x 768 (Chromium tablet emulation, `isMobile` + `hasTouch`): the game, not the notice; menu 52 buttons, muster 19, deploy 7, battle 9-10 (order bar with Halt and Order, Concede, Keys, Sound), end screen 3, every one at least 44 px and reached by a tap at its middle; a unit dragged 173 / 135 by finger while deploying; a second finger ends that drag and zooms; tap selects, a tap on open ground clears, a drag box selects 9 / 10 units; pinch to twice the spread zooms 0.60 to 1.20 about the fingers' middle; two fingers moved (100, 80) pan the view (100, 80); minimap tap to (0.25, 0.50) and drag to (0.75, 0.30); Order on: a tap moves the unit 100 away, a tap on an enemy attacks, a drag lines up 3 units 220 long facing the drag (0 degrees); Halt, Charge and the King's ability by button; 0 mouse events on the field from touches; Concede in two taps, "Defeat" with the report, Main menu by tap; no errors |
+| `node tests/e2e.mjs --browsers=chromium` (perf under `xvfb-run -a`, `PERF_REPORT_ONLY=1`) | all 140 checks pass, 3 speed targets missed and reported only (T6.3 camera 639 / 609 / 714, T3.2 4 times slower 17.5 frames/s, T3.3 14.7 frames/s), 219 s; T6.5 phone notice passes in Chromium; every earlier input and orders check passes |
+| `node tests/online.mjs` (Chromium, `PERF_REPORT_ONLY=1`) | all online checks pass (163), 2 timing targets missed and reported only (team8 T4.2 one move of 15.8 times top speed; watch T4.3 267 ms for 95 in 100), about 10 minutes |
+| `node tests/build-check.mjs`, `node tests/unit-build.mjs`, `npm run test:unit`, `node tests/t1.mjs 1.1`, `npm run test:relay-unit`, `npm run test:scenarios` | all build checks; 53 build tests; 49 unit checks; Classic 6 of 6 battles identical to `classic.html`; 121 relay and stand-in checks; all 40 scenarios with no stored result changed |
+| `npm run coverage -- --quick` (with the `tablet` group added to it) | gate passed: game 89.6% (3,731 of 4,165), relay 100%, stand-in 100%, build 97.4%, overall 90.5% (4,149 of 4,586); floor raised from 89.5 / 90.4 |
+
+Review round 1 (Order could lock a touch player out): Order now turns itself off when nothing of yours is selected (the selected unit routed or died) and is reset at every battle start. Two new `tablet` checks per size: Order on, the selected unit routs, Order turns off and a tap selects another unit; a new battle starts with Order off although it was on at the end of the last. Runs after the fix: CRLF 0 of 5,755 lines without CR; build-check passed; unit-build 53; unit 49; T1.1 6 of 6 identical; relay-unit 121; scenarios all 40 unchanged; `e2e.mjs tablet` 47 checks pass (45 s); `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium` all 144 checks pass, 3 speed targets reported only (T6.3 camera 612 / 625 / 698, T3.2 16.5 frames/s, T3.3 13.9 frames/s), 226 s.

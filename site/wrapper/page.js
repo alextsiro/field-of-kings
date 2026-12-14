@@ -1,17 +1,21 @@
 // Runs after the game's HTML and before the game's script.
 (function () {
-  // ---- 1.7 Phones and small windows: the game needs a mouse, a keyboard and room on the screen ----
+  // ---- 1.7 Phones and small windows: the game needs room on the screen ----
+  // With a mouse: a window at least 800 by 500. Touch only (issue 26, a proposal put to the owner): a tablet, a screen
+  // whose shorter side is at least 700 pixels and longer side at least 1000 (an iPad mini upright, 744 x 1133, plays;
+  // every phone, upright or turned, gets the notice).
   var notice = document.getElementById('siteNotice');
   var noticeText = document.getElementById('siteNoticeText');
   var fine = matchMedia('(any-pointer: fine)'), hover = matchMedia('(any-hover: hover)');
   var blocked = false;
   function check() {
     var touchOnly = !fine.matches && !hover.matches;
-    var small = innerWidth < 800 || innerHeight < 500;
-    blocked = touchOnly || small;
+    var small = touchOnly ? Math.min(innerWidth, innerHeight) < 700 || Math.max(innerWidth, innerHeight) < 1000
+      : innerWidth < 800 || innerHeight < 500;
+    blocked = small;
     notice.hidden = !blocked;
     noticeText.textContent = touchOnly
-      ? 'This game needs a mouse and keyboard. Open this page on a computer to play.'
+      ? 'This screen is too small for the game. Open this page on a tablet or a computer to play.'
       : 'This game needs a mouse and keyboard, and a window at least 800 by 500 pixels. Make the window larger to play.';
     // Nothing behind the notice can be clicked, focused or read out while it shows.
     for (var el = document.body.firstElementChild; el; el = el.nextElementSibling) {

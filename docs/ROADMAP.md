@@ -8,7 +8,7 @@ Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/
 
 Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, play tests with real people, and most of Parts C and D of the improvements plan.
 
-Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), the flood (4 Dec 2026) answers part of D5 (the rest is #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18. D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
+Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), D5 is built (the flood 4 Dec 2026, the clock rule 14 Dec 2026, #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18 (D7, #22, built 14 Dec 2026; D9, #26, built 14 Dec 2026). D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
 
 ## Order
 
@@ -22,19 +22,19 @@ M2 ready for real players (owner) ───────────────�
 
 ## M1 Test foundation and 70% coverage
 
-Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 78-79% overall; game script 80%, relay 0%, stand-in 96%, build 97%.
+Goal: automatic checks on every change, and line coverage of at least 70% overall and for each part (game, relay, stand-in, build), enforced on pull requests. Coverage baseline (#3, 13 Dec 2026, `npm run coverage -- --quick`): 78-79% overall; game script 80%, relay 0%, stand-in 96%, build 97%. After #9 (14 Dec 2026): 90.4% overall; game 89.5%, relay 100%, stand-in 100%, build 97.4%, enforced by the gate in `npm run coverage`.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
 | 1 | Run the standing checks automatically on every push and pull request (done 13 Dec 2026) | S | |
-| 2 | Make the browser test suites run on Linux and in CI (first Firefox run) | M | 1 |
+| 2 | Make the browser test suites run on Linux and in CI (first Firefox run) (done 13 Dec 2026) | M | 1 |
 | 3 | Build the coverage report and measure the baseline (done 13 Dec 2026) | M | |
 | 4 | Unit tests for the game's pure helpers (done 13 Dec 2026) | M | 3 |
 | 5 | Seeded battle scenarios for every mode and every extra (done 13 Dec 2026) | M | 3 |
-| 6 | Browser tests for the menu, muster, deploy, orders and end screen | M | 2, 3 |
+| 6 | Browser tests for the menu, muster, deploy, orders and end screen (done 14 Dec 2026, Chromium) | M | 2, 3 |
 | 7 | Unit tests for the relay and the stand-in (done 13 Dec 2026: relay and stand-in 100% line coverage) | M | 3 |
 | 8 | Tests for the site build (done 13 Dec 2026) | S | 3 |
-| 9 | Reach 70% coverage and enforce it on every pull request | M | 3 to 8 |
+| 9 | Reach 70% coverage and enforce it on every pull request (done 14 Dec 2026: overall 90.4%, game 89.5%, relay 100%, stand-in 100%, build 97.4%; `npm run coverage` fails under 70% or one point below `site/tests/coverage-floor.json`; the workflow is ready but Actions is off) | M | 3 to 8 |
 | 10 | Bring the plans up to date with what is built (done 13 Dec 2026) | S | |
 
 Start with 1, 3 and 10 (no dependencies). Then 2, 4, 5, 7, 8 can run side by side. 9 closes the milestone.
@@ -59,6 +59,7 @@ Goal: a dropped connection, a needed break or a late friend no longer spoils a g
 |---|---|---|---|
 | 16 | Pause in online battles (D4): built 13 Dec 2026 | M | |
 | 17 | Take back your army after a drop or a refresh (D2): built 13 Dec 2026 | L | |
+| 48 | Take back an army without a reload, and tell a page whose claim lapsed: built 14 Dec 2026 | S | 17 |
 | 18 | Watch a battle without playing (D10): built 13 Dec 2026 | M | |
 
 ## M4 A smarter computer and fair nations
@@ -68,9 +69,9 @@ Goal: computer armies that surprise and cooperate, battles that always end, and 
 | # | Issue | Size | Needs |
 |---|---|---|---|
 | 19 | Put the balance tools into the repository: built 14 Dec 2026 | M | |
-| 20 | No sitting back when objectives are off (D5): owner chooses flood or clock | M | 5 |
+| 20 | No sitting back when objectives are off (D5): clock rule built 14 Dec 2026 | M | |
 | 21 | Computer armies with varied formations and stratagems (D6) | M | 5, 19 |
-| 22 | Computer allies that answer pings (D7) | M | 5 |
+| 22 | Computer allies that answer pings (D7): built 14 Dec 2026 | M | |
 | 23 | All against all: the computer turns on the leader (D8) | M | 5, 19 |
 | 24 | Measure the balance cases never measured with the final values | L | 19 |
 | 25 | Measure and tune balance with fog of war on | M | 19 |
@@ -83,7 +84,7 @@ Goal: more people can play. All optional; most need the owner's yes.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 26 | Touch controls for tablets (D9) | L | 6 |
+| 26 | Touch controls for tablets (D9) (built 14 Dec 2026, Chromium; WebKit and the owner's size rule open) | L | 6 |
 | 27 | All against all: a view turned toward the centre for every player | M | owner |
 | 28 | Own domain for the site | S | 13 |
 | 29 | A list of open games anyone can join | L | 7, 11 |

@@ -264,6 +264,25 @@
   /* pause in online battles of the new modes: under Concede; the quick messages move down below it */
   #pauseBtn{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));top:calc(84px + env(safe-area-inset-top,0px));font:12px Georgia,serif;padding:4px 10px;background:#221c14dd;color:#e8c77a;border:1px solid #6b5634;border-radius:3px;font-weight:normal;z-index:5}
   body.pz #chat{top:calc(120px + env(safe-area-inset-top,0px))!important}
+  /* touch (issue 26): the field takes no browser gestures; buttons at least 44 px; touch-only buttons in the order bar */
+  #c,#mini{touch-action:none}
+  #orders .tonly,#help .tonly{display:none}
+  body.touch #orders .tonly{display:flex}
+  body.touch #help .tonly{display:inline}
+  body.touch button{min-height:44px;min-width:44px}
+  body.touch #concedeBtn,body.touch #pauseBtn,body.touch #helpBtn,body.touch #sndBtn,body.touch #chat button{font-size:14px;padding:6px 12px}
+  body.touch #pauseBtn{top:calc(106px + env(safe-area-inset-top,0px))}
+  body.touch #chat{top:calc(108px + env(safe-area-inset-top,0px))!important}
+  body.touch.pz #chat{top:calc(160px + env(safe-area-inset-top,0px))!important}
+  body.touch #orders button{min-width:52px;min-height:44px}
+  body.touch #orders{left:calc(16px + env(safe-area-inset-left,0px));transform:none}
+  body.touch.battle #panel{bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+  body.touch.mm #sndBtn,body.touch.mm #helpBtn{bottom:calc(var(--mmh,0px) + 26px + env(safe-area-inset-bottom,0px))}
+  body.touch #help{display:none;background:#1b1712f2;border:1px solid #6b5634;border-radius:4px;padding:8px 12px;opacity:1;z-index:6}
+  body.touch #help.show{display:block}
+  body.touch #helpBtn{display:block}
+  body.touch.battle #helpBtn{right:calc(128px + env(safe-area-inset-right,0px))}
+  body.touch.mm #help{bottom:calc(var(--mmh,0px) + 82px + env(safe-area-inset-bottom,0px))}
   #chat{top:calc(90px + env(safe-area-inset-top,0px))!important}
   .float{position:fixed;left:50%;transform:translateX(-50%);background:#221c14f2;border:1px solid #9c7f48;border-radius:6px;box-shadow:0 8px 30px #000a;padding:14px 20px;text-align:center;z-index:7;max-width:min(560px,calc(100vw - 32px));box-sizing:border-box}
   .float p{margin:0 0 10px;font-size:15px}
@@ -312,6 +331,8 @@
   <button data-order="hold" aria-pressed="false" title="Stand firm: no chasing, and 20% less damage from the front."><span>Hold ground</span><kbd>G</kbd></button>
   <button data-order="form" title="Change formation: Loose for infantry and archers, Wedge for cavalry."><span id="formLbl">Formation</span><kbd>F</kbd></button>
   <button data-order="ability" id="abBtn" class="hidden" title="Your commander's ability."><span id="abLbl">Ability</span><kbd>Q</kbd></button>
+  <button data-order="halt" class="tonly" title="Stop where you stand."><span>Halt</span><kbd>H</kbd></button>
+  <button data-order="order" id="orderBtn" class="tonly" aria-pressed="false" title="While on, a tap moves or attacks and a drag forms a line."><span>Order</span><kbd>tap</kbd></button>
 </div>
 <div id="help">
   Left-click / drag: select &nbsp;·&nbsp; Right-click: move or attack<br>
@@ -322,6 +343,7 @@
   <kbd>C</kbd> charge &nbsp;·&nbsp; <kbd>R</kbd> run &nbsp;·&nbsp; <kbd>G</kbd> hold ground &nbsp;·&nbsp; <kbd>F</kbd> formation<br>
   <kbd>W A S D</kbd> / arrows / middle-drag: pan &nbsp;·&nbsp; wheel: zoom<br>
   <kbd>Q</kbd> commander's ability (with extras) &nbsp;·&nbsp; <kbd>Alt</kbd>+click: ping for your team (online)
+  <span class="tonly"><br>Touch: tap or drag to select &nbsp;·&nbsp; two fingers: pan and pinch to zoom &nbsp;·&nbsp; Order on: tap to move or attack, drag to form a line</span>
 </div>
 
 <div class="overlay" id="intro">
@@ -780,9 +802,10 @@ function cleanRules(ru) {   // rules sent by another page, checked
 }
 // the main menu's choices; the handicaps follow the players, so they are placed by position when a battle is set up
 // xc / xn: the extras chosen for Classic and for the new modes (abilities and rally start on in the new modes)
-const pref = { obj: false, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1, fl: 0, nick: '' };
+// obj / objN: objectives for Classic (off by default) and for the new modes (on by default, D5)
+const pref = { obj: false, objN: true, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1, fl: 0, nick: '' };
 function rulesFor(side) { rules = { obj: pref.obj, clock: pref.clock, hc: { [side]: pref.hcMe, [side === 'mac' ? 'per' : 'mac']: pref.hcFoe }, x: pref.xc, fl: pref.fl }; }
-const rulesN = () => { rules = { obj: pref.obj, clock: pref.clock, hc: { mac: 100, per: 100 }, x: pref.xn, fl: pref.fl }; };
+const rulesN = () => { rules = { obj: pref.objN, clock: pref.clock, hc: { mac: 100, per: 100 }, x: pref.xn, fl: pref.fl }; };
 const ROSTER = {
   macedon: [
     { type: 'phalanx',    cost: 100, role: 'inf',     note: 'Pike block. Nothing breaks it from the front, but it turns slowly.' },
@@ -1101,7 +1124,7 @@ function setupBattle(macSpec, perSpec) {
   lastArmies = { mac: ms, per: ps };
   setFactions(ms.faction, ps.faction);
   classicArmies();
-  stats = { lost: ARMIES.map(() => 0) };
+  stats = { lost: ARMIES.map(() => 0), hit: ARMIES.map(() => 0) };
   collapsed = {};
   for (const [side, spec] of [['mac', ms], ['per', ps]]) {
     for (const u of layoutArmy(side, spec)) mkReg(POS[side], u.type, u.x, u.y, { name: u.name, hero: u.hero, role: u.role });
@@ -1118,7 +1141,7 @@ function setupBattleN(armies, specs) {
   ARMIES = armies; myArmy = Math.max(0, armies.findIndex(A => A.owner === 'local'));
   const sp = armies.map((A, i) => validateSpec(A, specs[i]));
   lastArmies = sp;
-  stats = { lost: ARMIES.map(() => 0) };
+  stats = { lost: ARMIES.map(() => 0), hit: ARMIES.map(() => 0) };
   collapsed = {};
   armies.forEach((A, i) => {
     for (const u of layoutArmy(A, sp[i])) mkReg(A.id, u.type, u.x, u.y, { name: u.name, hero: u.hero, role: u.role });
@@ -1398,12 +1421,24 @@ function commanderPoints(B) {
   popup(B.x, B.y, '+' + pts, by.team === myTeam() ? '#bfe39a' : '#ff9b8a', B);
 }
 // at the clock: highest score among the teams still in the field, then the larger share of men fighting; -1 is a draw
+// new modes (D5): in all against all an army that has routed or killed no enemy man ranks below every army that has,
+// so waiting does not win; a tie on share goes to the side that routed or killed more enemy men (stats.hit)
 function clockWinner(up) {
-  const share = t => { const [n, n0] = teamStrength(t); return n0 ? n / n0 : 0; };
-  const sc = t => obj ? obj.score[t] : 0;
-  const c = [...up].sort((a, b) => sc(b) - sc(a) || share(b) - share(a));
-  return c.length > 1 && sc(c[0]) === sc(c[1]) && share(c[0]) === share(c[1]) ? -1 : c[0];
+  const N = KIND !== 'classic';
+  return clockPick([...up].map(t => {
+    const [n, n0] = teamStrength(t);
+    return { team: t, sc: obj ? obj.score[t] : 0, share: n0 ? n / n0 : 0, hit: N && stats.hit ? ARMIES.reduce((s, A) => s + (A.team === t ? stats.hit[A.id] || 0 : 0), 0) : 0 };
+  }), N && KIND === 'ffa');
 }
+// c: [{team, sc points, share of men still fighting, hit enemy men routed or killed}]; ffa: an army that never fought ranks last
+function clockPick(c, ffa) {
+  const fought = x => ffa && x.hit > 0 ? 1 : 0;
+  const cmp = (a, b) => b.sc - a.sc || fought(b) - fought(a) || b.share - a.share || b.hit - a.hit;
+  const s = [...c].sort(cmp);
+  return !s.length || (s.length > 1 && cmp(s[0], s[1]) === 0) ? -1 : s[0].team;
+}
+// the battle clock: with objectives on, or always in the new modes (D5); Classic without objectives has none
+const clockOn = () => !!obj || KIND !== 'classic';
 // computer: an idle foot unit near a point its team does not hold goes to take it (at most two per point)
 function pointToTake(r) {
   if (nearestEnemy(r, 400, o => !o.flee)) return null;
@@ -1743,24 +1778,31 @@ function banner(text) {
   clearTimeout(banner.tm); banner.tm = setTimeout(() => b.style.opacity = 0, 3500);
 }
 
-function killOne(B) {
+function killOne(B, by) {
   const ce = Math.min(B.t.cols, B.n);
   const idx = Math.floor(Math.random() * ce);
   const s = B.soldiers.splice(idx, 1)[0];
   if (s) { corpses.push({ x: s.x, y: s.y, c: armyPal(B).dark + '73' }); if (corpses.length > 7000) corpses.shift(); }
   B.n--;
-  stats.lost[B.army]++;
+  // an online battle of the new modes counts its losses until it ends: the host's field runs on behind the end screen,
+  // where the winners keep cutting down fleeing men, and each friend's page would show those later numbers at its own
+  // moment, so the pages' reports never settled on the same numbers (issue 61). Classic and solo battles count on.
+  if (!over || mode !== 'host' || KIND === 'classic') stats.lost[B.army]++;
+  if (by && stats.hit && !B.broken) stats.hit[by.army]++;   // D5: enemy men killed, by army
   B.morale -= 105 / B.n0;
   if (B.n <= 0) { B.alive = false; selected.delete(B); breakUnit(B, true); }
 }
-function hurt(B, dmg) {
+function hurt(B, dmg, by) {
   if (!B.alive) return;
+  if (by && by.team === B.team) by = null;
+  if (by) B.hitBy = by.army;   // D5: the last enemy army to strike it is credited with its rout
   B.dmg += dmg;
-  while (B.dmg >= B.t.hp && B.alive) { B.dmg -= B.t.hp; killOne(B); }
+  while (B.dmg >= B.t.hp && B.alive) { B.dmg -= B.t.hp; killOne(B, by); }
 }
 
 function breakUnit(B, destroyed) {
   if (B.broken) return;
+  if (stats.hit && B.hitBy !== undefined) stats.hit[B.hitBy] += B.n;   // D5: the men it had left when it routed
   B.broken = true;
   if (!destroyed) popup(B.x, B.y, 'Routing!', B.team === myTeam() ? '#ff9b8a' : '#f1d48a', B);
   // a broken unit shakes its neighbours in its own army (expendable chariots don't)
@@ -1805,7 +1847,7 @@ function fight(A, dt) {
   if (waterAt(B.x, B.y) === 1) m *= 1.3;
   if (aiHandicap(A.army)) m *= aiLevel(A.army).damage; // the computer fights a little below (or, as General, above) full strength
   const front = A.form === 'wedge' ? Math.min(A.n, Math.ceil(A.t.cols * 0.75)) : Math.min(A.t.cols, A.n);
-  hurt(B, front * A.t.atk * (1 - 0.4 * A.fatigue) * m * dt * 0.5);
+  hurt(B, front * A.t.atk * (1 - 0.4 * A.fatigue) * m * dt * 0.5, A);
 }
 
 function shoot(r, dt) {
@@ -1892,6 +1934,8 @@ function move(r, dt) {
     r.x += dx / d * step; r.y += dy / d * step;
     r.moving = diff < 0.7 ? r.moving + dt : 0;
   }
+  // new modes: a unit not routing stops at the field's edge, even when it chases a routed enemy over it (issue 55)
+  if (KIND !== 'classic') { r.x = clamp(r.x, 0, WORLD.w); r.y = clamp(r.y, 0, WORLD.h); }
   r.fatigue = Math.min(1, r.fatigue + dt * (r.t.cav ? 0.006 : 0.004) * (hurry > 1 ? 3 : 1));
 }
 function busy(r) { return !r.flee && (r.target || Math.hypot(r.tx - r.x, r.ty - r.y) > 5); }
@@ -1899,6 +1943,7 @@ function rest(r, dt) { r.fatigue = Math.max(0, r.fatigue - dt * 0.03); }
 
 // ---------- computer opponent ----------
 function aiThink(r) {
+  if (r.ping && pingThink(r)) return;   // D7: answering a team-mate's ping (Classic never has one)
   if (r.flee || r.engaged.length) return;
   const A = ARMIES[r.army], [fx, fy] = A.fwd, [rx, ry] = A.rgt, face = A.facing;   // forward (toward the enemy) and right
   if (obj && r.id === A.guard) { guardCamp(r, A); return; }
@@ -2001,6 +2046,38 @@ function aiThink(r) {
   if (!r.target) scout(r);
 }
 
+// D7: computer allies answer "Attack here", "Help me" and "Hold" for 30 s of battle time, on the page that runs the
+// battle (solo or the host). r.ping = {m, x, y, until}; aiThink hands such a unit to pingThink, then the normal plan resumes.
+const PING_S = 30;
+function allyPing(army, m, x, y) {
+  const S = ARMIES[army];
+  if (KIND === 'classic' || mode === 'guest' || !S || !(m >= 0 && m <= 2)) return [];
+  const al = new Set(ARMIES.filter(A => A.team === S.team && A.id !== army && A.owner === 'ai').map(A => A.id));
+  if (!al.size) return [];
+  x = clamp(Number(x) || 0, 60, WORLD.w - 60); y = clamp(Number(y) || 0, 60, WORLD.h - 60);
+  const ok = r => al.has(r.army) && r.alive && !r.flee && !r.wait && !r.hero && !(obj && r.id === ARMIES[r.army].guard);
+  const d = r => Math.hypot(r.x - x, r.y - y);
+  const got = m === 2 ? regs.filter(r => ok(r) && d(r) < 400)   // hold: every unit of the allies within 400
+    : regs.filter(r => ok(r) && !r.engaged.length && (m === 0 || r.t.cav || r.role === 'reserve')).sort((a, b) => d(a) - d(b)).slice(0, m === 0 ? 2 : 1);
+  for (const r of got) {
+    r.ping = { m, x, y, until: time + PING_S };
+    r.target = null; r.chargeOrder = false; r.hold = m === 2; r.aiT = 0;
+    if (m === 2) { r.tx = r.x; r.ty = r.y; }
+  }
+  return [...new Set(got.map(r => r.army))];
+}
+function pingThink(r) {
+  const p = r.ping;
+  if (time >= p.until || r.flee) { if (p.m === 2) r.hold = false; r.ping = null; return false; }
+  if (r.engaged.length) return true;
+  if (p.m === 2) { r.target = r.t.range && canShoot(r) ? nearestEnemy(r, rangeOf(r), o => !o.flee) : null; return true; }
+  // go to the point (or the middle of the sender's army) and fight what you find there, if your team can see it
+  const e = nearestEnemy(r, 5000, o => !o.flee && Math.hypot(o.x - p.x, o.y - p.y) < 300);
+  if (e) r.target = e;
+  else { r.target = null; r.tx = p.x; r.ty = p.y; r.tfacing = null; }
+  return true;
+}
+
 // ---------- update ----------
 function update(dt) {
   time += dt;
@@ -2030,6 +2107,8 @@ function update(dt) {
       }
     }
   }
+  // new modes: being pushed apart never moves a unit that is not routing off the field either (issue 55)
+  if (KIND !== 'classic') for (const r of live) if (!r.flee) { r.x = clamp(r.x, 0, WORLD.w); r.y = clamp(r.y, 0, WORLD.h); }
 
   for (const r of live) {
     if (!r.alive) continue;
@@ -2040,7 +2119,7 @@ function update(dt) {
       const sk = r.engaged[0];
       if (ck && r.moving > (r.chargeOrder ? 0.5 : 1.0) && sk.stakes && (r.t.cav || r.t.chariot) && sideOf(sk, r) === 'front') {
         // stratagem: the stakes break the charge, with men and horses lost on the points
-        sk.stakes = false; hurt(r, r.t.hp * 4); r.morale -= 12;
+        sk.stakes = false; hurt(r, r.t.hp * 4, sk); r.morale -= 12;
         popup(sk.x, sk.y, 'Stakes!', sk.team === myTeam() ? '#bfe39a' : '#ff9b8a', sk);
       } else if (ck && r.moving > (r.chargeOrder ? 0.5 : 1.0)) {
         r.charge = r.t.chariot ? 1.5 : 2.5;
@@ -2135,7 +2214,7 @@ function animate(dt) {
     a.t += dt;
     if (a.t >= a.T && !a.done) {
       a.done = true;
-      if (a.tgt && a.dmg) { if (Math.random() < 0.5) hurt(a.tgt, a.dmg * 2 * (a.tgt.form === 'loose' ? 0.55 : 1) * (a.tgt.t.bigTarget ? 1.5 : 1)); a.tgt.morale -= 0.15; }
+      if (a.tgt && a.dmg) { if (Math.random() < 0.5) hurt(a.tgt, a.dmg * 2 * (a.tgt.form === 'loose' ? 0.55 : 1) * (a.tgt.t.bigTarget ? 1.5 : 1), a.src); a.tgt.morale -= 0.15; }
     }
   }
   arrows = arrows.filter(a => !a.done);
@@ -2162,8 +2241,8 @@ function checkEnd() {
   const up = new Set();
   for (const r of regs) if (r.alive && !r.flee && !r.wait) up.add(r.team);
   if (up.size > 1) {
-    // with objectives on, the battle clock ends it too; with the flood, its end time
-    const Fl = floodOf(), byClock = !!obj && time >= rules.clock * 60, byFlood = !!Fl && time >= Fl.b;
+    // with objectives on (and always in the new modes), the battle clock ends it too; with the flood, its end time
+    const Fl = floodOf(), byClock = clockOn() && time >= rules.clock * 60, byFlood = !!Fl && time >= Fl.b;
     if (!byClock && !byFlood) return;
     over = true; endByClock = byClock; endByFlood = byFlood && !byClock;
     winner = clockWinner(up);
@@ -2190,6 +2269,11 @@ function showEnd(win, title, sub) {
     const my = obj.score[myTeam()] || 0, best = Math.max(0, ...obj.score.filter((v, i) => i !== myTeam()));
     t = draw ? 'A draw' : win ? 'Victory on points' : 'Defeat on points';
     s = 'Time is up: ' + (my !== best ? `${pl(my, 'point')} to ${best}` : draw ? `${pl(my, 'point')} each, and as many men left` : `${pl(my, 'point')} each, and ${win ? 'you have' : 'the enemy has'} more men left`);
+  }
+  if (!title && !obj && endByClock) {   // D5: the new modes' clock without objectives
+    t = draw ? 'A draw' : win ? 'Victory' : 'Defeat';
+    s = 'Time is up: ' + (KIND === 'ffa' ? (draw ? 'no army came out ahead' : win ? 'of the armies that fought, yours kept the largest share of its men' : 'another army came out ahead')
+      : draw ? 'both sides kept as large a share of their men' : win ? 'your side kept the larger share of its men' : 'your side kept a smaller share of its men');
   }
   if (!title && endByFlood) {
     t = draw ? 'A draw' : win ? 'Victory' : 'Defeat';
@@ -2853,14 +2937,14 @@ function updateHud() {
   document.getElementById('macBar').style.background = N ? teamPal(0).bar : PAL.mac.bar; document.getElementById('perBar').style.background = N ? teamPal(1).bar : PAL.per.bar;
   document.querySelectorAll('#hud .army').forEach(e => e.classList.toggle('invisible', KIND === 'ffa'));
   renderFfaList();
-  document.getElementById('chat').classList.toggle('hidden', !(started && !over && (mode === 'host' || mode === 'guest') && !net.watch));
+  document.getElementById('chat').classList.toggle('hidden', !(!over && pingsOn()));
   document.getElementById('macBar').style.width = (100 * mn / m0) + '%';
   document.getElementById('perBar').style.width = (100 * pn / p0) + '%';
   document.getElementById('macN').textContent = mn;
   document.getElementById('perN').textContent = pn;
   // with objectives on: the time left on the battle clock and each team's score
   // with the flood, the time left until its end time (whichever end comes first)
-  const fl = floodOf(), timed = !!obj || !!fl, endAt = Math.min(obj ? rules.clock * 60 : Infinity, fl ? fl.b : Infinity);
+  const fl = floodOf(), timed = clockOn() || !!fl, endAt = Math.min(clockOn() ? rules.clock * 60 : Infinity, fl ? fl.b : Infinity);
   const left = timed ? Math.max(0, endAt - time) : 0;
   document.getElementById('time').textContent = timed ? fmtTime(Math.ceil(left)) : fmtTime(time);
   document.getElementById('time').style.color = timed && left < 60 && !over ? '#ff9b8a' : '';
@@ -2884,6 +2968,7 @@ function updateHud() {
   const own = sel.filter(r => mine(r) && !r.flee);
   // the commander's ability (extras): its button shows even with nothing selected
   const myHero = started && ex(EX.ab) && regs.find(r => r.hero && mine(r) && r.alive && !r.flee && ABILITIES[r.hero]);
+  if (started && !own.length && tch.order) tch.order = false;   // touch: nothing of yours selected, so taps select again
   bar.classList.toggle('hidden', !started || over || (!own.length && !myHero));
   bar.querySelectorAll('button[data-order]').forEach(b => { if (b.dataset.order !== 'ability') b.classList.toggle('hidden', !own.length); });
   const abBtn = document.getElementById('abBtn');
@@ -2894,6 +2979,7 @@ function updateHud() {
     document.getElementById('abLbl').textContent = left > 0 ? (mode === 'guest' ? `${S.name} · resting` : `${S.name} · ${Math.ceil(left)} s`) : S.name;
     abBtn.title = `${HEROES[myHero.hero].name}: ${S.note} 90 seconds to recover.`;
   }
+  if (started) bar.querySelector('[data-order="order"]').setAttribute('aria-pressed', String(tch.order));
   if (own.length) {
     bar.querySelector('[data-order="run"]').setAttribute('aria-pressed', String(own.every(r => r.run)));
     bar.querySelector('[data-order="hold"]').setAttribute('aria-pressed', String(own.every(r => r.hold)));
@@ -2928,7 +3014,7 @@ const mouse = { x: 0, y: 0, down: null, rdown: null, pan: null, dragging: false,
 const keys = {};
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 let deploying = false, deployDrag = null;
-cvs.addEventListener('mousedown', e => {
+function ptrDown(e) {
   if (deploying && e.button === 0) {
     if (setup.ready) return;
     const [wx, wy] = toWorld(e.clientX, e.clientY);
@@ -2937,15 +3023,16 @@ cvs.addEventListener('mousedown', e => {
     return;
   }
   if (deploying && e.button === 2) return;
-  if (e.button === 0 && e.altKey && started && (mode === 'host' || mode === 'guest')) {   // a ping for your team
+  if (e.button === 0 && e.altKey && pingsOn()) {   // a ping for your team
     const [wx, wy] = toWorld(e.clientX, e.clientY);
     net.lastPing = { x: wx, y: wy, t: performance.now() }; sendPing(wx, wy, -1); return;
   }
   if (e.button === 0) { mouse.down = { x: e.clientX, y: e.clientY }; mouse.dragging = false; }
   else if (e.button === 2) { mouse.rdown = { x: e.clientX, y: e.clientY }; mouse.rdragging = false; }
   else if (e.button === 1) { mouse.pan = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y }; e.preventDefault(); }
-});
-addEventListener('mousemove', e => {
+}
+cvs.addEventListener('mousedown', ptrDown);
+function ptrMove(e) {
   mouse.x = e.clientX; mouse.y = e.clientY;
   if (deployDrag) {
     const [wx, wy] = toWorld(e.clientX, e.clientY), r = deployDrag.r;
@@ -2956,8 +3043,9 @@ addEventListener('mousemove', e => {
   if (mouse.down && Math.hypot(mouse.x - mouse.down.x, mouse.y - mouse.down.y) > 6) mouse.dragging = true;
   if (mouse.rdown && Math.hypot(mouse.x - mouse.rdown.x, mouse.y - mouse.rdown.y) > 18) mouse.rdragging = true;
   if (mouse.pan) { cam.x = mouse.pan.cx - (e.clientX - mouse.pan.x) / cam.z; cam.y = mouse.pan.cy - (e.clientY - mouse.pan.y) / cam.z; clampCam(); }
-});
-addEventListener('mouseup', e => {
+}
+addEventListener('mousemove', ptrMove);
+function ptrUp(e) {
   if (deployDrag) { if (deployDrag.moved) setup.spec = validateSpec(setup.side, { faction: setup.faction, f: 'custom', c: setup.spec.c, st: setup.spec.st, pos: deployPositions() }); deployDrag = null; renderDeploy(); return; }
   if (e.button === 0 && mouse.down) {
     if (!e.shiftKey) selected.clear();
@@ -2975,7 +3063,57 @@ addEventListener('mouseup', e => {
     orders(e);
     mouse.rdown = null; mouse.rdragging = false;
   } else if (e.button === 1) mouse.pan = null;
+}
+addEventListener('mouseup', ptrUp);
+// ---------- touch (issue 26): one finger taps to select and drags the selection box (or moves a unit while deploying);
+// with "Order" on (#orderBtn) a tap moves or attacks and a drag forms a line, as the mouse's right button does; two
+// fingers pan and pinch to zoom. Touch goes through the mouse's own functions; the browser's mouse events for a touch
+// are stopped (preventDefault on pointerdown), so nothing happens twice. ----------
+const tch = { pts: new Map(), order: false, multi: false, two: null, btn: 0, t: 0 };
+function touchOn() { if (!document.body.classList.contains('touch')) document.body.classList.add('touch'); }
+try { if (matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) touchOn(); } catch (e) { /* no media queries: wait for a touch */ }
+const tEv = (e, button) => ({ button, clientX: e.clientX, clientY: e.clientY, altKey: false, shiftKey: false, preventDefault() {} });
+function twoStart() {
+  const [a, b] = [...tch.pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  const [vx, vy] = toView(mx, my);
+  tch.two = { d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z: cam.z, vx, vy };
+}
+cvs.addEventListener('pointerdown', e => {
+  if (e.pointerType !== 'touch') return;
+  e.preventDefault(); touchOn(); tch.t = performance.now();
+  tch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (tch.pts.size === 1) {
+    if (tch.order && ![...selected].some(r => r.alive && !r.flee && mine(r))) tch.order = false;   // nothing to order: a tap selects
+    tch.multi = false; tch.btn = tch.order && !deploying ? 2 : 0; mouse.x = e.clientX; mouse.y = e.clientY;   // a tap has no move
+    ptrDown(tEv(e, tch.btn));
+  } else if (tch.pts.size === 2) {   // a second finger: no selection or order from this touch, the view follows the fingers
+    if (deployDrag) ptrUp(tEv(e, 0));   // a unit being placed stays where the first finger left it
+    tch.multi = true; mouse.down = null; mouse.rdown = null; mouse.dragging = mouse.rdragging = false;
+    twoStart();
+  }
+}, { passive: false });
+addEventListener('pointermove', e => {
+  if (e.pointerType !== 'touch') return;
+  if (miniDrag) { miniLook(e); return; }
+  const p = tch.pts.get(e.pointerId); if (!p) return;
+  p.x = e.clientX; p.y = e.clientY;
+  if (!tch.multi) { ptrMove(tEv(e, tch.btn)); return; }
+  if (tch.pts.size < 2 || !tch.two) return;
+  const [a, b] = [...tch.pts.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+  cam.z = tch.two.z * Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) / tch.two.d; clampCam();
+  cam.x = tch.two.vx - (mx - W / 2) / cam.z; cam.y = tch.two.vy - (my - H / 2) / cam.z; clampCam();
 });
+function touchEnd(e) {
+  if (e.pointerType !== 'touch') return;
+  if (miniDrag) { miniDrag = false; return; }
+  if (!tch.pts.has(e.pointerId)) return;
+  tch.pts.delete(e.pointerId);
+  if (!tch.multi) { if (e.type === 'pointercancel') { mouse.down = mouse.rdown = null; mouse.dragging = mouse.rdragging = false; } ptrUp(tEv(e, tch.btn)); }
+  else if (tch.pts.size === 2) twoStart(); else tch.two = null;
+  if (!tch.pts.size) tch.multi = false;
+}
+addEventListener('pointerup', touchEnd);
+addEventListener('pointercancel', touchEnd);
 cvs.addEventListener('wheel', e => {
   e.preventDefault();
   const [wx, wy] = toView(e.clientX, e.clientY);
@@ -2993,7 +3131,7 @@ addEventListener('keydown', e => {
   if (dg && !e.altKey) { e.preventDefault(); if (e.shiftKey || e.ctrlKey || e.metaKey) setGroup(+dg[1]); else recallGroup(+dg[1]); }
   if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMini();
   if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) toggleSound();
-  if (e.key.toLowerCase() === 'h') for (const r of selected) { r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null; r.chargeOrder = false; sendOrder(r); }
+  if (e.key.toLowerCase() === 'h') halt();
   const order = { c: 'charge', r: 'run', g: 'hold', f: 'form', q: 'ability' }[e.key.toLowerCase()];
   if (order && !e.ctrlKey && !e.metaKey && !e.altKey) giveOrder(order);
   if (e.key.toLowerCase() === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); selected.clear(); for (const r of regs) if (r.alive && !r.flee && !r.wait && mine(r)) selected.add(r); }
@@ -3004,11 +3142,14 @@ addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 function enemyAhead(r) {
   return nearestEnemy(r, 900, o => !o.flee && Math.abs(angDiff(Math.atan2(o.y - r.y, o.x - r.x), r.a)) < 1.2) || nearestEnemy(r, 1400, o => !o.flee);
 }
+function halt() { for (const r of selected) { r.target = null; r.tx = r.x; r.ty = r.y; r.tfacing = null; r.chargeOrder = false; sendOrder(r); } }
 const canForm = r => !r.t.chariot;
 const altForm = r => r.t.cav ? 'wedge' : 'loose';
 function giveOrder(kind) {
   if (!started || over) return;
   if (kind === 'ability') { useMyAbility(); return; }
+  if (kind === 'order') { tch.order = !tch.order; updateHud(); return; }   // touch: taps and drags give orders while on
+  if (kind === 'halt') { halt(); return; }
   const sel = [...selected].filter(r => r.alive && !r.flee && mine(r));
   if (!sel.length) return;
   if (kind === 'charge') {
@@ -3184,7 +3325,7 @@ function step(real, full = real) {
   const n = mode === 'host' && started && !deploying ? Math.min(5, Math.max(1, Math.ceil(full / 0.05 - 1e-9))) : 1;
   const dt = n > 1 ? Math.min(full, 0.25) / n : real;
   for (let k = 0; k < n; k++) stepOnce(dt);
-  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { sampleHist(true); histFinal = true; if (mode === 'host') endTime(); } }
+  if (started && !deploying) { if (!over) sampleHist(false); else if (!histFinal) { if (mode === 'host' && KIND !== 'classic') endRep = reportNow(); sampleHist(true); histFinal = true; if (mode === 'host') endTime(); } }
 }
 // the host's end time, kept to the millisecond as its snapshots send it, so every page's report ends at the same moment
 function endTime() { net.endT = Math.round(time * 1000) / 1000; if (hist.t.length) hist.t[hist.t.length - 1] = net.endT; }
@@ -3270,7 +3411,7 @@ function startBattleN(m, armies, specs) {
   const A = ARMIES[myArmy], H = HEROES[A.hero], allies = ARMIES.filter(B => B.team === A.team && B !== A).length, foes = ARMIES.filter(B => B.team !== A.team).length;
   banner(`You command the ${FACTIONS[A.faction].name} under ${H.name}` +
     (KIND === 'ffa' ? `, against ${foes} other armies. ` : `, with ${allies} allied ${allies === 1 ? 'army' : 'armies'} against ${foes}. `) +
-    (obj ? `Hold the standards and guard your camp: ${rules.clock} minutes.` : KIND === 'ffa' ? 'Be the last army standing!' : 'Break the enemy team!'));
+    (obj ? `Hold the standards and guard your camp: ${rules.clock} minutes.` : (KIND === 'ffa' ? 'Be the last army standing' : 'Break the enemy team') + ` within ${rules.clock} minutes!`));
   updateFog();
   return sp;
 }
@@ -3360,7 +3501,8 @@ document.getElementById('startBtn').onclick = () => {
 // objectives, battle clock and handicaps on the main menu (online, the host's choices apply to both players)
 function renderRulesPrefs() {
   const press = (sel, attr, v) => document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(b.dataset[attr] === String(v))));
-  press('#objSeg button', 'obj', pref.obj ? 1 : 0);
+  const ok = KIND === 'classic' ? 'obj' : 'objN', on = pref[ok];
+  press('#objSeg button', 'obj', on ? 1 : 0);
   press('#clockSeg button', 'clock', pref.clock);
   press('#hcMeSeg button', 'hc', pref.hcMe);
   press('#hcFoeSeg button', 'hc', pref.hcFoe);
@@ -3373,13 +3515,14 @@ function renderRulesPrefs() {
   const Fd = FLOODS[pref.fl];
   document.getElementById('floodNote').textContent = Fd
     ? `Water rises from the corners at ${fmtTime(Fd.a)} and covers all but the dashed ring in the centre by ${fmtTime(Fd.b)}, when the battle ends: the side that kept the larger share of its men wins. Troops in the water wade slowly and drown.`
-    : 'Off: no end time' + (pref.obj ? ' but the battle clock.' : '.');
-  document.querySelectorAll('#clockSeg button').forEach(b => { b.disabled = !pref.obj || lock; });
+    : 'Off: no end time' + (on || KIND !== 'classic' ? ' but the battle clock.' : '.');
+  document.querySelectorAll('#clockSeg button').forEach(b => { b.disabled = !(on || KIND !== 'classic') || lock; });
   const m = KIND === 'classic' ? prefMap : LINEUP ? LINEUP.map : 'plain';
   const dbl = m === 'hills' ? '; the great hill counts double' : m === 'crossroads' ? '; the centre counts double' : '';
-  document.getElementById('objNote').textContent = pref.obj
+  document.getElementById('objNote').textContent = on
     ? `Take and hold the standards (each scores 1 point every 5 seconds${dbl}), sack an enemy camp for 40, break an enemy King for 60 (a lieutenant for 25). A total rout still wins at once; otherwise the higher score wins when the clock runs out.`
-    : KIND === 'ffa' ? 'Off: the last army that has not fled wins, with no clock.' : 'Off: rout the enemy to win, with no clock.';
+    : KIND === 'ffa' ? 'Off: the last army that has not fled wins; when the clock runs out, the army with the largest share of its men still fighting wins, but only if it has routed or killed enemy men.'
+    : KIND !== 'classic' ? 'Off: rout the enemy to win; when the clock runs out, the side with the larger share of its men still fighting wins.' : 'Off: rout the enemy to win, with no clock.';
   const notes = [];
   if (x & EX.ab) notes.push('each King has an ability (key Q), and a routing unit that reaches its commander can rally once');
   if (x & EX.fog) notes.push('enemies far from your troops are hidden until the fog lifts at 3 minutes, and the computer sees only what its own troops see; once your army is out you see the whole field (between friends this is on trust: every page still receives every position)');
@@ -3409,7 +3552,7 @@ document.getElementById('partyBtn').addEventListener('click', e => {
   setRulePref(xk, on ? (KIND === 'classic' ? 0 : EX.ab) : PARTY_X);
 });
 document.getElementById('floodSeg').addEventListener('click', e => { const b = e.target.closest('button[data-fl]'); if (b && !b.disabled) setRulePref('fl', Number(b.dataset.fl)); });
-document.getElementById('objSeg').addEventListener('click', e => { const b = e.target.closest('button[data-obj]'); if (b) setRulePref('obj', b.dataset.obj === '1'); });
+document.getElementById('objSeg').addEventListener('click', e => { const b = e.target.closest('button[data-obj]'); if (b) setRulePref(KIND === 'classic' ? 'obj' : 'objN', b.dataset.obj === '1'); });
 document.getElementById('clockSeg').addEventListener('click', e => { const b = e.target.closest('button[data-clock]'); if (b) setRulePref('clock', Number(b.dataset.clock)); });
 document.getElementById('hcMeSeg').addEventListener('click', e => { const b = e.target.closest('button[data-hc]'); if (b) setRulePref('hcMe', Number(b.dataset.hc)); });
 document.getElementById('hcFoeSeg').addEventListener('click', e => { const b = e.target.closest('button[data-hc]'); if (b) setRulePref('hcFoe', Number(b.dataset.hc)); });
@@ -3874,6 +4017,7 @@ function hostGame() {
 }
 function showJoinList() { if (!net.room) return; net.state = 'browsing'; net.listKey = null; net.listMsg = ''; renderMp(); }
 function joinGame(code, hostPeer, hostSide) {
+  if (KIND !== 'classic') setKind('classic');   // a Classic duel joined from another mode's menu plays by Classic's rules (no clock without objectives)
   net.state = 'joining'; net.role = 'guest'; net.side = other(hostSide === 'per' ? 'per' : 'mac'); net.code = code; net.foe = hostPeer; net.lastSnap = 0; net.orders = new Map(); net.orderSeq = 0;
   net.round = 1; net.startedRound = 0; net.wantRe = false; match.me = match.foe = match.draw = 0;
   setPresence({ g: { code, role: 'guest', nm: pref.nick, o: [] }, snap: null });
@@ -3886,8 +4030,10 @@ function leaveGame() {
     else for (const x of LINEUP.sl) if (x.k === 'o' || x.k === 'p') { x.k = 'a'; x.peer = 0; }
   }
   net.state = 'idle'; net.code = null; net.foe = null; net.v2 = false; net.ph = null; net.readyArmy = null; net.startPending = false; net.startData = null;
-  net.tb = false; net.free = []; net.rejoin = null; net.listMsg = ''; net.watch = false; net.wWait = false; net.wSeen = 0;
+  net.tb = false; net.tbSeat = false; net.tbBack = false; net.free = []; net.rejoin = null; net.listMsg = ''; net.watch = false; net.wWait = false; net.wSeen = 0;
 }
+// issue 48: a friend's page whose army the computer now plays goes back to the join list, where it can take it back
+function backToList(msg) { backToMenu(); showJoinList(); renderMp(net.listMsg = msg); }
 
 function onPeersChange(change) {
   const peers = change.peers;
@@ -3967,6 +4113,7 @@ function sendSnap() {
     if (countdown > 0) h.k = Math.ceil(countdown * 10);
     if (net.pz) h.z = [net.pz.by, net.pz.n, Math.max(0, Math.ceil((net.pz.until - performance.now()) / 1000))];   // paused: by which place, which pause, seconds left
     if (over && net.endT != null) h.E = Math.round(net.endT * 1000);   // when the battle ended, in milliseconds, for the report's chart
+    if (over && endRep) h.R = endRep.flat();   // issue 67: the report's Standing and Units broken per army, as they were at the end
     return h;
   };
   if (net.wWait && net.v2) watchLapse();   // D10: a watcher that never builds the battle is not waited for past 15 s
@@ -4059,6 +4206,11 @@ function applySnap(sn) {
     while (hist.t.length > 1 && hist.t[hist.t.length - 2] >= E) { hist.t.splice(-2, 1); hist.v.splice(-2, 1); }
     hist.t[hist.t.length - 1] = E;
   }
+  // issue 67: the host's report as it stood at the end; the field behind the end screen runs on, the report does not
+  if (sn.o && Array.isArray(sn.R) && KIND !== 'classic') {
+    endRep = ARMIES.map((A, i) => [Math.max(0, Number(sn.R[i * 2]) | 0), Math.max(0, Number(sn.R[i * 2 + 1]) | 0)]);
+    if (histFinal && hist.v.length) hist.v[hist.v.length - 1] = endRep.map(e => e[0]);
+  }
   countdown = clamp(Number(sn.k) / 10 || 0, 0, 3);
   pauseFrom(Array.isArray(sn.z) ? sn.z : null);
   const now = performance.now();
@@ -4117,7 +4269,7 @@ function applySnap(sn) {
   }
   if (sn.o && !over) {
     over = true; winner = Number(sn.o) < 0 ? -1 : Number(sn.o) - 1;
-    endByClock = !!obj && time >= rules.clock * 60;
+    endByClock = clockOn() && time >= rules.clock * 60;
     endByFlood = !endByClock && !!floodOf() && time >= floodOf().b - 1;
     setTimeout(() => net.watch ? showEnd(false, ...watchEnd()) : showEnd(winner === myTeam()), 1500);
   }
@@ -4463,7 +4615,7 @@ function hostBegin() {
   openSetupN();
 }
 function joinLobby(code, hostPeer, slot, tb) {
-  Object.assign(net, { v2: true, watch: false, state: 'joining', role: 'guest', code, foe: hostPeer, slot, tb: !!tb, catchUp: 0, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, readyArmy: null, lobbyKey: null });
+  Object.assign(net, { v2: true, watch: false, state: 'joining', role: 'guest', code, foe: hostPeer, slot, tb: !!tb, tbSeat: false, tbBack: false, catchUp: 0, lastSnap: 0, orderSeq: 0, round: 0, startedRound: 0, wantRe: false, abReq: 0, readyArmy: null, lobbyKey: null });
   net.orders = new Map();
   match.me = match.foe = match.draw = 0;
   setPresence({ g: guestNG(), snap: null });
@@ -4616,11 +4768,14 @@ function onPeersN(peers) {
   if (net.state === 'joining' && net.tb) {
     // D2: taking an army back: wait for the host to seat this page and send the battle's start again
     if (mine >= 0) {
+      net.tbSeat = true;
       if (hg.ph === 'battle' && hg.start && (Number(hg.start.n) | 0) === (Number(hg.n) | 0)) {
         net.slot = mine; net.catchUp = performance.now() + 2000; net.tb = false; guestLaunchN(hg); net.slSeen = { n: Number(hg.n) | 0, sl };
-        banner('You have your army back.');
+        if (net.state !== 'playing') net.tb = true;   // not built yet: still asking
+        else { net.tbBack = performance.now() + 20000; banner('You have your army back.'); }   // until the host's rejoin is over (issue 71)
       }
-    } else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
+    } else if (net.tbSeat) { backToList(LAPSED); return; }   // seated, then the claim lapsed (15 s): the computer plays the army again
+    else if (hg.ph !== 'battle' || !(Array.isArray(hg.fr) && hg.fr.includes(net.slot))) { leaveGame(); setKind(KIND); net.state = 'browsing'; net.listKey = null; renderMp(net.listMsg = 'That army can no longer be taken back.'); }
     return;
   }
   if (net.state === 'joining') {
@@ -4632,17 +4787,20 @@ function onPeersN(peers) {
   if (net.state === 'lobby') {
     KIND = KINDS[hg.kind] && hg.kind !== 'classic' ? hg.kind : 'team'; rules = cleanRules(hg.ru);
     LINEUP = { kind: KIND, map: MAPS[hg.map] ? hg.map : 'plain', sl, sw: Number(hg.sw) | 0 }; net.slot = mine;
-    pref.obj = rules.obj; pref.clock = rules.clock; pref.xn = rules.x; pref.fl = rules.fl;
+    pref.objN = rules.obj; pref.clock = rules.clock; pref.xn = rules.x; pref.fl = rules.fl;
     if (hg.ph === 'muster' || hg.ph === 'battle') { net.state = 'setup'; openSetupN(); return; }
     const key = JSON.stringify([hg.sl, hg.map, hg.ru, hg.kind]);
     if (key !== net.lobbyKey) { net.lobbyKey = key; previewN(); applyKindUI(); renderMp(); }
     return;
   }
   if (net.state === 'setup') { if (hg.start && Number(hg.start.n) > net.startedRound) guestLaunchN(hg); return; }
+  // issue 71: the host's rejoin for this page is over once its start is gone (it has seen this page's started) or past its 15 s;
+  // after that, losing the place again means away too long, not a lapsed claim
+  if (net.tbBack && net.state === 'playing' && (mine >= 0 && !hg.start || performance.now() > net.tbBack)) net.tbBack = false;
   if (net.state === 'playing' && mine < 0 && !over) {
-    // back after too long away: the host has already given this army to the computer
-    net.state = 'idle'; setPresence({ g: null, snap: null, pg: null });
-    over = true; showEnd(false, 'Connection lost', 'You were away too long: the computer has taken over your army.');
+    // back after too long away, or a take-back that lapsed as this page built the battle: the host has given this army to
+    // the computer; the page goes back to the join list, which offers the army back while the battle runs (issue 48)
+    backToList(net.tbBack ? LAPSED : 'You were away too long: the computer took over your army. You can take it back below.');
     return;
   }
   if (net.state === 'playing') {
@@ -4678,6 +4836,7 @@ function watchPeers(peers, h, hg, sl) {
   if (over && hg.start && Number(hg.start.n) > net.round) guestLaunchN(hg);
   else if (over && !document.getElementById('end').classList.contains('hidden')) renderEnd();
 }
+const LAPSED = 'Your army could not be taken back in time: the computer plays it. You can try again below.';
 // host: give army A back to the friend on peer; the battle's start goes out again until that page has built it
 function takeBack(peer, g, i, x, A) {
   x.k = 'p'; x.peer = peer; x.nm = cleanNick(g.nm);
@@ -4734,19 +4893,29 @@ document.getElementById('chat').addEventListener('click', e => {
   sendPing(x, y, m);
 });
 // pg: [seq, x, y, message (-1 a ping only), 0, army, round]; pings and messages go to your team, "Well fought" to everyone
+// online, or (D7) in a solo battle of the new modes with computer allies on your team
+function pingsOn() {
+  return started && !net.watch && (mode === 'host' || mode === 'guest' ||
+    (mode === 'solo' && KIND !== 'classic' && !tut && ARMIES.some(A => A.team === myTeam() && A.id !== myArmy && A.owner === 'ai')));
+}
 function sendPing(x, y, m) {
-  if (!started || !(mode === 'host' || mode === 'guest') || net.watch) return;
+  if (!pingsOn()) return;
   net.pingSeq = (net.pingSeq || 0) + 1;
   const pg = [net.pingSeq, Math.round(x), Math.round(y), m, 0, myArmy, net.round];
-  setPresence({ pg });
-  showPing(pg, true);
+  if (mode !== 'solo') setPresence({ pg });
+  showPing(pg, true, mode === 'guest' ? null : allyPing(myArmy, m, pg[1], pg[2]));
 }
-function showPing(pg, own) {
+// ans: the computer allies that answered (from allyPing on the page that runs the battle); a friend's page names the
+// allies of the sender that still stand, since the host's allies answer every such message
+function showPing(pg, own, ans) {
   const A = ARMIES[Number(pg[5]) | 0], m = clamp(Number(pg[3]) | 0, -1, 3);
   if (!A || ((A.team !== myTeam() || net.watch) && m !== 3)) return;   // a watcher sees only "Well fought"
   const x = clamp(Number(pg[1]) || 0, 0, WORLD.w), y = clamp(Number(pg[2]) || 0, 0, WORLD.h);
   if (m <= 1) pings.push({ x, y, t: 0, col: A.pal.bar, text: m >= 0 ? QUICK[m] : '' });
   if (m >= 0) toast(`${armyWho(A)}${own ? ' (you)' : ''}: ${QUICK[m]}`, A.pal.plate);
+  if (m < 0 || m > 2 || KIND === 'classic') return;
+  const ids = ans || ARMIES.filter(B => B.team === A.team && B.id !== A.id && B.owner === 'ai' && regs.some(r => r.army === B.id && r.alive && !r.flee)).map(B => B.id);
+  for (const id of ids) toast(`${armyWho(ARMIES[id])}: on our way`, ARMIES[id].pal.plate);
 }
 function readPings(peers) {
   if (!started || !(mode === 'host' || mode === 'guest')) return;
@@ -4756,7 +4925,10 @@ function readPings(peers) {
     const sq = Number(pg[0]) | 0;
     if (sq <= (net.pingSeen.get(p.peer) || 0)) continue;
     net.pingSeen.set(p.peer, sq);
-    showPing(pg, false);
+    // D7: the host's computer allies answer a friend's message (only about the army of the place this peer holds)
+    const B = ARMIES[Number(pg[5]) | 0], x = B && LINEUP && LINEUP.sl[B.slot];
+    const ans = mode === 'host' && g.role === 'guest' && B && B.owner === 'peer' && x && x.k === 'p' && x.peer === p.peer ? allyPing(B.id, Number(pg[3]) | 0, pg[1], pg[2]) : null;
+    showPing(pg, false, mode === 'host' ? ans || [] : null);
   }
 }
 function toast(text, col) {
@@ -4884,6 +5056,7 @@ mini.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(
 mini.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('mousemove', e => { if (miniDrag) miniLook(e); });
 addEventListener('mouseup', () => { miniDrag = false; });
+mini.addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; e.preventDefault(); e.stopPropagation(); touchOn(); miniDrag = true; miniLook(e); }, { passive: false });
 function toggleMini() { showMini = !showMini; savePrefs(); }
 
 // ---------- unit groups: Shift (or Ctrl) + 1-9 makes a group, 1-9 selects it, twice looks at it; double-click selects every unit of a kind ----------
@@ -4906,7 +5079,7 @@ function recallGroup(g) {
   updateHud();
 }
 cvs.addEventListener('dblclick', e => {
-  if (!started || deploying) return;
+  if (!started || deploying || (tch.order && performance.now() - tch.t < 1000)) return;
   const [wx, wy] = toWorld(e.clientX, e.clientY), r = regAt(wx, wy, mine, 10 / cam.z);
   if (!r || r.flee) return;
   selected.clear();
@@ -5037,11 +5210,15 @@ document.getElementById('outBtns').addEventListener('click', e => {
 });
 
 // ---------- battle report: men still fighting, sampled every 5 s of battle time on every page ----------
-let hist = { t: [], v: [] }, histNext = 0, histFinal = false, reportT = 0;
+// endRep: in an online battle of the new modes, each army's [men still fighting, units broken] when the host's battle ended
+// (issue 67). The host's field runs on behind the end screen (the flood drowns, the winners cut down fleeing men), so
+// the host keeps the numbers of the end and sends them in its snapshots, and every page's report shows those.
+let hist = { t: [], v: [] }, histNext = 0, histFinal = false, reportT = 0, endRep = null;
+const reportNow = () => ARMIES.map(A => [strength(A.id)[0], regs.filter(r => r.army === A.id && (!r.alive || r.flee)).length]);
 function sampleHist(force) {
   if (!regs || !ARMIES.length) return;
   if (!force && time < histNext) return;
-  const v = ARMIES.map(A => strength(A.id)[0]);
+  const v = endRep ? endRep.map(e => e[0]) : ARMIES.map(A => strength(A.id)[0]);
   // after the end the last sample keeps the battle's end time and only takes the final numbers
   if (histFinal && hist.t.length) { hist.v[hist.v.length - 1] = v; return; }
   if (hist.t.length && hist.t[hist.t.length - 1] >= time) { hist.v[hist.v.length - 1] = v; return; }
@@ -5057,8 +5234,8 @@ function renderReport() {
   if (!regs || !ARMIES.length) { el.innerHTML = ''; return; }
   const teamFirst = new Set([...new Set(ARMIES.map(A => A.team))].map(t => ARMIES.find(A => A.team === t).id));
   const rows = ARMIES.map(A => {
-    const units = regs.filter(r => r.army === A.id), [n, n0] = strength(A.id), h = units.find(r => r.hero);
-    const broke = units.filter(r => !r.alive || r.flee).length;
+    const units = regs.filter(r => r.army === A.id), [n1, n0] = strength(A.id), h = units.find(r => r.hero), e = endRep && endRep[A.id];
+    const n = e ? e[0] : n1, broke = e ? e[1] : units.filter(r => !r.alive || r.flee).length;
     return `<tr><td><i style="background:${A.pal.bar}"></i>${esc(armyWho(A))}${A.id === myArmy ? ' (you)' : ''}</td><td>${h ? esc(HEROES[h.hero].name) : ''}</td>` +
       `<td class="n">${n0.toLocaleString()}</td><td class="n">${(stats.lost[A.id] || 0).toLocaleString()}</td><td class="n">${n.toLocaleString()}</td><td class="n">${broke} of ${units.length}</td>` +
       (obj ? `<td class="n">${teamFirst.has(A.id) ? obj.score[A.team] || 0 : ''}</td>` : '') + '</tr>';
@@ -5136,10 +5313,10 @@ function updateTut() {
 }
 // a new battle: no groups, no concession, an empty report, no lesson (the lesson sets itself up after)
 function resetBattleExtras() {
-  groups = {}; lastRecall = { g: 0, t: 0 };
+  groups = {}; lastRecall = { g: 0, t: 0 }; tch.order = false;
   myConcede = false; concedeArmT = 0; outDismissed = false; outKey = ''; net.cdReq = 0;
   Object.assign(net, { pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzReq: null });
-  hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null;
+  hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null; endRep = null;
   tut = null; document.getElementById('tutBox').classList.add('hidden'); document.getElementById('outBox').classList.add('hidden');
 }
 
@@ -5542,7 +5719,7 @@ function savePrefs() {
   if (!prefsLoaded) return;
   try {
     localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
-      obj: pref.obj, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, fl: pref.fl, mm: showMini, snd: pref.snd, nick: pref.nick }));
+      obj: pref.obj, objN: pref.objN, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, fl: pref.fl, mm: showMini, snd: pref.snd, nick: pref.nick }));
   } catch (e) { /* storage blocked or full: nothing to do */ }
 }
 // read the saved choices into the menu's variables; returns the saved mode, or null
@@ -5556,6 +5733,7 @@ function loadPrefs() {
   if (MAPS[d.map] && !MAPS[d.map].ffa) prefMap = d.map;
   if (LEVELS[d.lvl]) level = d.lvl;
   if (typeof d.obj === 'boolean') pref.obj = d.obj;
+  if (typeof d.objN === 'boolean') pref.objN = d.objN;
   if (CLOCKS.includes(d.clock)) pref.clock = d.clock;
   if (HANDICAPS.includes(d.hcMe)) pref.hcMe = d.hcMe;
   if (HANDICAPS.includes(d.hcFoe)) pref.hcFoe = d.hcFoe;

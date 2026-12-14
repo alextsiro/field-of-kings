@@ -78,10 +78,10 @@ group('rules', () => {
     assert.deepEqual(G.rules, { obj: true, clock: 16, hc: { per: 90, mac: 80 }, x: 6, fl: 3 });
   });
   check('rulesN: no Classic handicaps, the new modes\' extras', () => {
-    Object.assign(G.pref, { obj: false, clock: 8, hcMe: 80, hcFoe: 90, xc: 0, xn: 5, fl: 1 });
+    Object.assign(G.pref, { obj: true, objN: false, clock: 8, hcMe: 80, hcFoe: 90, xc: 0, xn: 5, fl: 1 });
     G.rulesN();
     assert.deepEqual(G.rules, { obj: false, clock: 8, hc: { mac: 100, per: 100 }, x: 5, fl: 1 });
-    Object.assign(G.pref, { obj: false, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1, fl: 0 });
+    Object.assign(G.pref, { obj: false, objN: true, clock: 12, hcMe: 100, hcFoe: 100, xc: 0, xn: 1, fl: 0 });
   });
   check('budgetOf: Classic positions follow rules.hc, army objects their share and handicap', () => {
     set('rules', { obj: false, clock: 12, hc: { mac: 80, per: 90 }, x: 0, fl: 0 });
@@ -674,6 +674,59 @@ group('lineups', () => {
     assert.deepEqual(junk[1], { k: 'x', team: 0, fac: 'macedon', lvl: 'major', hc: 100, peer: 0, nm: '' });
     assert.deepEqual(junk[2], { k: 'x', team: 0, fac: 'rome', lvl: 'major', hc: 80, peer: 0, nm: 'Ann' });
     assert.deepEqual(G.cleanSlots(null).map(x => x.k), Array(8).fill('x'));
+  });
+});
+
+// issue 20 (D5): who wins when the clock runs out, and the credit for enemy men routed or killed
+group('clock', () => {
+  const P = G.clockPick, c = (team, sc, share, hit) => ({ team, sc, share, hit });
+  check('clockPick: points first, then share, then enemy men routed or killed; a full tie is a draw', () => {
+    assert.equal(P([c(0, 10, 0.2, 0), c(1, 5, 0.9, 500)], false), 0);
+    assert.equal(P([c(0, 0, 0.6, 0), c(1, 0, 0.7, 0)], false), 1);
+    assert.equal(P([c(0, 0, 0.7, 100), c(1, 0, 0.7, 300)], false), 1);
+    assert.equal(P([c(0, 0, 0.7, 100), c(1, 0, 0.7, 100)], false), -1);
+    assert.equal(P([c(3, 0, 0.1, 0)], true), 3);
+    assert.equal(P([], true), -1);
+  });
+  check('clockPick, all against all: an army that never fought ranks below every army that did', () => {
+    assert.equal(P([c(0, 0, 1, 0), c(1, 0, 0.4, 250), c(2, 0, 0.5, 20)], true), 2);
+    assert.equal(P([c(0, 0, 1, 0), c(1, 0, 0.9, 0)], true), 0);   // nobody fought: share decides
+    assert.equal(P([c(0, 0, 1, 0), c(1, 0, 1, 0)], true), -1);
+    assert.equal(P([c(0, 0, 1, 0), c(1, 0, 0.4, 250)], false), 0);   // team battles: share alone
+    assert.equal(P([c(0, 12, 1, 0), c(1, 4, 0.4, 250)], true), 0);   // points still come first
+  });
+  check('menu defaults: objectives off in Classic, on in the new modes; rulesN takes them', () => {
+    assert.equal(G.pref.obj, false);
+    assert.equal(G.pref.objN, true);
+    E('rulesN()');
+    assert.equal(G.rules.obj, true);
+    E('rulesFor("mac")');
+    assert.equal(G.rules.obj, false);
+  });
+  check('clockWinner in a battle of four: the waiting army loses to one that fought; credit goes to the striker', () => {
+    E(`KIND = 'ffa'; rules = { obj: false, clock: 8, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }`);
+    const L = lineup('ffa', [[0, 'a', 0, 'athens'], [1, 'a', 1, 'rome'], [2, 'a', 2, 'persia'], [3, 'a', 3, 'qin']], 'crossroads');
+    globalThis.__unitV = L;
+    E(`setField('crossroads', 4); (() => { const A = buildArmies(globalThis.__unitV, -1); setupBattleN(A, A.map(a => defaultSpec(a))); })()`);
+    assert.deepEqual(G.stats.hit, [0, 0, 0, 0]);
+    // a Roman unit cuts down 3 Persians: Rome is credited, a blow from its own army is not
+    E(`(() => { const a = regs.find(r => r.army === 1), b = regs.find(r => r.army === 2 && !r.hero); hurt(b, b.t.hp * 3 + 0.1, a); hurt(b, b.t.hp * 2, regs.find(r => r.army === 2 && r !== b)); })()`);
+    assert.deepEqual(G.stats.hit, [0, 3, 0, 0]);
+    assert.deepEqual(G.stats.lost, [0, 0, 5, 0]);
+    // its rout credits the men it had left to Rome
+    const left = E(`(() => { const b = regs.find(r => r.army === 2 && !r.hero && r.n < r.n0); const n = b.n; breakUnit(b); return n; })()`);
+    assert.equal(G.stats.hit[1], 3 + left);
+    // Athens never fought and keeps every man; Rome and Persia lost some: Rome wins, Athens does not
+    E(`for (const r of regs) if (r.army >= 1) r.n = Math.ceil(r.n * 0.6)`);
+    assert.equal(E('clockWinner(new Set([0, 1, 2, 3]))'), 1);
+    // with Classic's rule (nobody's credit counted) the untouched army would have won
+    E(`KIND = 'team'`);
+    assert.equal(E('clockWinner(new Set([0, 1, 2, 3]))'), 0);
+    E(`KIND = 'ffa'`);
+  });
+  check('the clock runs in the new modes without objectives, and not in Classic', () => {
+    E(`obj = null; KIND = 'ffa'`); assert.equal(E('clockOn()'), true);
+    E(`KIND = 'classic'`); assert.equal(E('clockOn()'), false);
   });
 });
 

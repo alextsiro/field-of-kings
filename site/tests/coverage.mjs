@@ -1,11 +1,15 @@
 // npm run coverage: line coverage of the four parts (game script, relay, stand-in, build), measured while the tests run.
 //   npm run coverage -- --quick    the short suites only (about 4 minutes): build-check, unit-build, the unit tests, T1.1 and T1.4/T1.5, the
 //                                  seeded scenarios (issue 5), the short
-//                                  T2 relay checks, the browser groups solo/input/storage/touch/refresh in Chromium and
+//                                  T2 relay checks, the browser groups solo/input/storage/touch/refresh, menu/muster/orders/endscreen/lesson (issue 6) and tablet (issue 26) in Chromium and
 //                                  the online duel
 //   npm run coverage               the full form: npm test (all of T1), the unit tests, the scenarios, all of T2 (25 minutes), every e2e group and every
 //                                  online game
 //   npm run coverage -- --report   no tests: the report again from the last run's raw coverage
+//   npm run coverage -- --raise-floor   also raise tests/coverage-floor.json to this run's figures (never lowers one)
+// The gate (issue 9): the run exits with code 1 when overall or any of the four parts is under 70%, or when a figure is more than
+// one point below the stored floor (tests/coverage-floor.json). With GITHUB_STEP_SUMMARY set (a GitHub Actions job) the table
+// and the gate's verdict are also written to the run summary.
 // How it is measured:
 // - Node tests run with NODE_V8_COVERAGE (V8's own block coverage). The game's script and the stand-in run there through
 //   new Function; tests/lib/load.mjs and tests/lib/players.mjs give them a source name (//# sourceURL=...) so V8 reports
@@ -20,7 +24,8 @@ import { spawn, execSync } from 'node:child_process';
 import { SITE, ROOT, parts, codeLines, hitLines, alignDelta, functionSpans } from './lib/cover.mjs';
 
 const args = process.argv.slice(2);
-const QUICK = args.includes('--quick'), REPORT_ONLY = args.includes('--report');
+const QUICK = args.includes('--quick'), REPORT_ONLY = args.includes('--report'), RAISE = args.includes('--raise-floor');
+const MIN = 70, SLACK = 1, FLOOR_FILE = path.join(SITE, 'tests', 'coverage-floor.json');
 const OUT = path.join(SITE, 'coverage'), RAW = path.join(OUT, 'raw'), LOGS = path.join(OUT, 'logs');
 const NODE_RAW = path.join(RAW, 'node'), BROWSER_RAW = path.join(RAW, 'browser');
 
@@ -32,7 +37,7 @@ const SUITES = QUICK ? [
   ['t1 1.1 1.4', ['tests/t1.mjs', '1.1', '1.4']],
   ['scenarios', ['tests/scenarios.mjs']],
   ['t2 short', ['--no-warnings', 'tests/t2.mjs', '2.1', '2.4', '2.6', '2.7', '2.8', '2.9']],
-  ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', '--browsers=chromium']],
+  ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', 'menu', 'muster', 'orders', 'endscreen', 'lesson', 'tablet', '--browsers=chromium']],
   ['online duel', ['tests/online.mjs', 'duel']],
 ] : [
   ['build-check', ['tests/build-check.mjs']],
@@ -62,7 +67,7 @@ function run(name, argv) {
   });
 }
 
-let suites = [];
+let suites = [], measured = null; // measured: form, commit and date of the run whose raw coverage this is (for --report)
 if (!REPORT_ONLY) {
   fs.rmSync(RAW, { recursive: true, force: true });
   fs.mkdirSync(NODE_RAW, { recursive: true }); fs.mkdirSync(BROWSER_RAW, { recursive: true }); fs.mkdirSync(LOGS, { recursive: true });
@@ -70,7 +75,7 @@ if (!REPORT_ONLY) {
   for (const [name, argv] of SUITES) suites.push(await run(name, argv));
   console.log('');
 } else {
-  try { suites = JSON.parse(fs.readFileSync(path.join(OUT, 'summary.json'), 'utf8')).suites || []; } catch { /* none */ }
+  try { const prev = JSON.parse(fs.readFileSync(path.join(OUT, 'summary.json'), 'utf8')); suites = prev.suites || []; measured = prev.measured || prev; } catch { /* none */ }
 }
 
 // ---------- join every report ----------
@@ -134,6 +139,7 @@ const summary = {
   overall: { lines: total.lines, covered: total.covered, percent: pct(total.covered, total.lines) },
   largestGaps: gaps,
 };
+summary.measured = measured ? { date: measured.date, commit: measured.commit, form: measured.form } : { date: summary.date, commit, form: summary.form };
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 1));
 // lcov, with the lines of the files as they are (the game's script starts inside index.html)
@@ -155,3 +161,37 @@ if (gb !== sb) console.log(`\nWARNING: browser reports differ (game ${gb}, stand
 const failed = suites.filter(s => s.code !== 0);
 if (failed.length) console.log(`\nSuites with failed checks (their coverage still counts; see the logs): ${failed.map(s => s.name).join(', ')}`);
 console.log(`\nWritten: coverage/summary.json, coverage/lcov.info`);
+
+// ---------- the gate (issue 9) ----------
+let floor = null;
+try { floor = JSON.parse(fs.readFileSync(FLOOR_FILE, 'utf8')); } catch { console.log(`\nNo floor in ${path.relative(SITE, FLOOR_FILE)}: only the ${MIN}% rule is checked.`); }
+const figures = [...rows.map(r => [r.id, r.part, r.percent]), ['overall', 'Overall', summary.overall.percent]];
+const problems = [];
+for (const [id, name, p] of figures) {
+  if (p < MIN) problems.push(`${name} ${p.toFixed(1)}% is under ${MIN}%`);
+  const f = floor && (id === 'overall' ? floor.overall : floor.parts && floor.parts[id]);
+  if (typeof f === 'number' && p < f - SLACK) problems.push(`${name} ${p.toFixed(1)}% is more than ${SLACK} point below its floor ${f.toFixed(1)}%`);
+}
+const verdict = problems.length ? `Coverage gate FAILED:\n${problems.map(x => '  - ' + x).join('\n')}`
+  : `Coverage gate passed: overall and every part at ${MIN}% or more, none more than ${SLACK} point below ${floor ? 'the floor' : 'the rule'}.`;
+console.log('\n' + verdict);
+if (RAISE && !problems.length) {
+  const next = { note: 'Coverage floor (issue 9): npm run coverage fails when a figure is more than one point below these. Raise with npm run coverage -- --quick --raise-floor when coverage rises; never lower by hand.',
+    date: summary.measured.date.slice(0, 10), commit: summary.measured.commit, form: summary.measured.form, parts: {}, overall: 0 };
+  for (const [id, , p] of figures) {
+    const old = floor ? (id === 'overall' ? floor.overall : floor.parts && floor.parts[id]) : undefined;
+    const v = typeof old === 'number' ? Math.max(old, p) : p;
+    if (id === 'overall') next.overall = v; else next.parts[id] = v;
+  }
+  fs.writeFileSync(FLOOR_FILE, JSON.stringify(next, null, 1) + '\n');
+  console.log(`Floor written: ${path.relative(SITE, FLOOR_FILE)}`);
+}
+if (process.env.GITHUB_STEP_SUMMARY) {
+  const md = ['## Coverage (' + summary.measured.form + ' form, ' + summary.measured.commit + ')', '', '| Part | Lines | Covered | Percent | Floor |', '|---|---:|---:|---:|---:|',
+    ...rows.map(r => `| ${r.part} | ${r.lines} | ${r.covered} | ${r.percent.toFixed(1)}% | ${floor && floor.parts && typeof floor.parts[r.id] === 'number' ? floor.parts[r.id].toFixed(1) + '%' : ''} |`),
+    `| **Overall** | ${total.lines} | ${total.covered} | **${summary.overall.percent.toFixed(1)}%** | ${floor && typeof floor.overall === 'number' ? floor.overall.toFixed(1) + '%' : ''} |`,
+    '', problems.length ? '**Gate failed:**\n\n' + problems.map(x => '- ' + x).join('\n') : '**Gate passed.**',
+    failed.length ? `\nSuites with failed checks: ${failed.map(s => s.name).join(', ')}` : '', ''].join('\n');
+  try { fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n'); } catch (e) { console.log('Could not write the run summary: ' + e.message); }
+}
+if (problems.length) process.exitCode = 1;
