@@ -36,6 +36,7 @@ Goal: automatic checks on every change, and line coverage of at least 70% overal
 | 8 | Tests for the site build (done 13 Dec 2026) | S | 3 |
 | 9 | Reach 70% coverage and enforce it on every pull request (done 14 Dec 2026: overall 90.4%, game 89.5%, relay 100%, stand-in 100%, build 97.4%; `npm run coverage` fails under 70% or one point below `site/tests/coverage-floor.json`; the workflow is ready but Actions is off) | M | 3 to 8 |
 | 10 | Bring the plans up to date with what is built (done 13 Dec 2026) | S | |
+| 83 | e2e `tablet` group: order bar check flaky at 1024 x 768 (done 14 Dec 2026: the test waited for the bar, already shown with only the King's button; it now waits for the unit orders) | S | 26 |
 
 Start with 1, 3 and 10 (no dependencies). Then 2, 4, 5, 7, 8 can run side by side. 9 closes the milestone.
 
