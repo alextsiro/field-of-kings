@@ -21,7 +21,7 @@ const ok = rows.filter(r => !r.err);
 const pct = v => (100 * v).toFixed(1).padStart(5);
 const groupOf = r => r.kind === 'ffa' ? `all against all of ${r.facs.length}` : (() => {
   const n0 = r.teams.filter(t => t === 0).length, n1 = r.teams.length - n0;
-  return `${r.kind === 'bots' ? 'friends vs computer' : 'team'} ${n0}v${n1}`;
+  return `${r.kind === 'bots' ? 'friends vs computer' : 'team'} ${n0}v${n1}${r.kind === 'bots' ? ' at ' + (r.lvl || 'major') : ''}`;
 })();
 
 // one record per nation and side of every battle: score 1 a win, 0 a loss, a share for a draw
@@ -52,6 +52,7 @@ for (const [g, rs] of groups) {
   const notOver = rs.filter(r => r.w === -2).length, draws = rs.filter(r => r.w === -1).length;
   const avgT = rs.reduce((s, r) => s + r.t, 0) / rs.length;
   console.log(`\n== ${g}: ${rs.length} battles, average length ${(avgT / 60).toFixed(1)} min, ${draws} draws, ${notOver} not over by the time limit`);
+  if (rs[0].kind === 'ffa') console.log(`(all against all: an army wins ${pct(1 / rs[0].facs.length).trim()}% by chance alone)`);
   const ref = a.ref && REF[a.ref];
   console.log(`\nnation      battles   wins  draws   rate   95% range${ref ? '      Dec 2026  diff' : ''}`);
   const nat = table(recs, x => x.nation, [...NATIONS].sort());
@@ -77,6 +78,13 @@ for (const [g, rs] of groups) {
   for (const v of table(recs, x => x.start)) {
     const [lo, hi] = wilson(v.w, v.n);
     console.log(`${v.k.padEnd(10)} ${String(v.n).padStart(8)} ${v.w.toFixed(1).padStart(6)}  ${pct(v.w / v.n)}%  ${pct(lo)}-${pct(hi).trim()}%`);
+  }
+  // issue 24: uneven teams, the smaller team's rate; Friends vs computer, the friends' (team 0) rate
+  const side = t => { const v = { n: 0, w: 0 }; for (const r of rs) { v.n++; v.w += r.w === t ? 1 : r.w < 0 ? 0.5 : 0; } return v; };
+  const team0 = rs[0].teams && rs[0].teams.filter(t => t === 0).length, team1 = rs[0].teams && rs[0].teams.length - team0;
+  if (rs[0].kind !== 'ffa' && (team0 !== team1 || rs[0].kind === 'bots')) {
+    const t = rs[0].kind === 'bots' ? 0 : team0 < team1 ? 0 : 1, v = side(t), [lo, hi] = wilson(v.w, v.n);
+    console.log(`\n${rs[0].kind === 'bots' ? 'the friends' : 'the smaller team'} won ${v.w} of ${v.n}: ${pct(v.w / v.n).trim()}%  (95% ${pct(lo).trim()}-${pct(hi).trim()}%)`);
   }
   // the army with the most men still fighting at half the battle's length (results with 'half', issue 23)
   const hr = rs.filter(r => r.kind === 'ffa' && r.half != null && r.half >= 0);

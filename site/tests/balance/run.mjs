@@ -54,9 +54,9 @@ if (!isMainThread) {
   const todo = jobs.map((job, i) => ({ i, job })).slice(have.length);
   // the line written for a battle: what was played and how it ended (ms, the time it took, goes to the screen only)
   const lineOf = (i, job, r) => {
-    const { kind, map, facs, teams, sw, seed, nk, force, presetN, x, obj, full } = job;
+    const { kind, map, facs, teams, sw, seed, nk, force, presetN, x, obj, full, lvl } = job;
     return { i, kind, map, facs, teams, sw: sw || 0, seed, ...(nk ? { nk } : {}), ...(force ? { force } : {}), ...(presetN ? { presetN } : {}),
-      ...(x != null ? { x } : {}), ...(obj ? { obj } : {}), ...(full ? { full } : {}),
+      ...(x != null ? { x } : {}), ...(obj ? { obj } : {}), ...(full ? { full } : {}), ...(lvl ? { lvl } : {}),
       w: r.w, ...(r.half != null ? { half: r.half } : {}), t: r.t, lostBy: r.lostBy, men0: r.men0, comps: r.comps, h: r.h, ...(r.c1 != null ? { c1: r.c1 } : {}), ...(r.m180 ? { m180: r.m180 } : {}) };
   };
   const t0 = Date.now();

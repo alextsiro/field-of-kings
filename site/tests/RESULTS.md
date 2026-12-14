@@ -811,3 +811,121 @@ Cause: the tablet group selects a unit by tap, then waited until `#orders` was n
 | `node tests/build-check.mjs`, `node tests/unit-build.mjs`, `npm run test:unit`, `node tests/t1.mjs 1.1`, `npm run test:relay-unit` | all build checks; 53 build tests; 57 unit checks; Classic 6 of 6 identical (21 s); 121 relay and stand-in checks |
 | `PERF_REPORT_ONLY=1 xvfb-run -a npm run coverage -- --quick` | gate passed: game 89.8% (3,776 of 4,206), relay 100%, stand-in 100%, build 97.4%, overall 90.6% (4,194 of 4,627) |
 | Not run | `npm run test:scenarios` (game file unchanged); Firefox and WebKit (not installed) |
+
+## Balance cases never measured with the final values (issue 24), 14 Dec 2026, branch issue-24-balance-cases on bf2119d
+
+Report only: no balance value changed (the game file is untouched). Every battle computer against computer through
+`site/tests/balance/` (`make.mjs`, `run.mjs`, `sum.mjs`), the game's own `buildArmies`, `defaultSpec`, `NK` and
+`PRESET_N`, Historical picks, abilities on, objectives, fog and flood off, 1/30 s steps, 3 worker threads on a 4-core
+Linux session. New makers (issue 24): `rr --against M` (uneven teams, ends swapped every other battle), `bots --level`
+(the friends as unhandicapped `'peer'` armies, the computer as `'ai'` at its level with its budget factor `bud`),
+`ffamix --armies N` (all against all with different nations, each nation equally often, the start circle turned one
+place per battle). The existing makers write byte-identical job lists (four lists compared with the makers of
+`bf2119d`) and the runner byte-identical result lines (8 battles of `rr --size 2 --seed 4242` and `ffa --armies 3`,
+old against new `run.mjs`/`lib.mjs`, `cmp` equal).
+
+The counts are smaller than December's so that every case fits one sprint (1,536 battles in 24 minutes, then 168 more 4 v 4 battles in 3); with 28 to
+42 battles a nation a rate's 95% range is about +/-15 points, so only large gaps are read as misses. Seeds and commands:
+
+```sh
+node tests/balance/make.mjs bots --size 2 --level major   --rounds 2 --seed 241 --out botsM.jsonl   # 112
+node tests/balance/make.mjs bots --size 2 --level general --rounds 2 --seed 242 --out botsG.jsonl   # 112
+node tests/balance/make.mjs ffamix --armies 3 --count 240 --seed 243 --out f3.jsonl                 # 240
+node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 244 --out u21.jsonl           # 168
+node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 245 --out u32.jsonl           # 168
+node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 246 --out u43.jsonl           # 168
+node tests/balance/make.mjs ffamix --armies 4 --count 240 --seed 247 --out f4.jsonl                 # 240
+node tests/balance/make.mjs ffamix --armies 6 --count 160 --seed 248 --out f6.jsonl                 # 160
+node tests/balance/make.mjs rr --size 4 --rounds 3 --seed 249 --out rr4.jsonl                       # 168
+node tests/balance/run.mjs <list> --out <results> --workers 3; node tests/balance/sum.mjs <results>
+```
+
+No battle failed, none was a draw, none ran to the time limit.
+
+### Summary against the targets
+
+| Case | Battles | Result | Target | Verdict |
+|---|---|---|---|---|
+| Friends vs computer 2 v 2, Major | 112 | friends win 72.3% (95% 63.4-79.8) | beat Major (Dec: 7 of 8) | met |
+| Friends vs computer 2 v 2, General | 112 | friends win 6.3% (3.1-12.3) | lose to General (Dec: 1 of 8 won) | met |
+| Uneven 2 v 1 | 168 | smaller team 36.3% (29.4-43.8) | 40-60% | missed (just) |
+| Uneven 3 v 2 | 168 | smaller team 38.7% (31.7-46.2) | 40-60% | missed (just) |
+| Uneven 4 v 3 | 168 | smaller team 15.5% (10.8-21.7) | 40-60% | clearly missed |
+| All against all of 3, by nation | 240 (90 a nation) | 1.1% to 57.8% (chance 33.3) | each nation near chance | clearly missed |
+| All against all of 4, by nation | 240 (120 a nation) | 4.2% to 44.2% (chance 25.0) | each nation near chance | clearly missed |
+| All against all of 6, by nation | 160 (120 a nation) | 2.5% to 53.3% (chance 16.7) | each nation near chance | clearly missed |
+| 4 v 4 round-robin | 336 (84 a nation) | 34.5% to 66.7% | 43-57% | missed (as in December: 42-61) |
+
+Start places are even everywhere (all against all 24.6-25.8% of four, 15.6-18.8% of six, 30.4-35.4% of three; team
+battles south/north 44-56%, Friends vs computer always has the friends south).
+
+### Friends vs computer (2 friends of one nation against 2 computer armies of another, every ordered pair, 3 fields)
+
+Friends' win rate by the friends' nation (14 battles each):
+
+| Level | All | Persia | India | Rome | Vikings | Athens | Qin | Sparta | Macedon |
+|---|---|---|---|---|---|---|---|---|---|
+| Major (computer 1,626 men on average, same as the friends) | 72.3% | 86 | 86 | 79 | 79 | 71 | 71 | 64 | 43 |
+| General (computer 1,925 men, `bud` 1.2) | 6.3% | 7 | 0 | 0 | 7 | 7 | 0 | 7 | 21 |
+
+The December result was 7 of 8 against Major and 1 of 8 against General; these runs agree. Unhandicapped stand-ins are
+the computer itself without the level's damage, morale and think, so a person who outplays the computer should do
+better than these figures.
+
+### Uneven teams (same-nation teams, every ordered pair, 3 rounds, 3 fields)
+
+The smaller team's win rate, all battles and by the smaller team's nation (21 battles each):
+
+| Case | All | By the smaller team's nation |
+|---|---|---|
+| 2 v 1 | 36.3% | Vikings 86, Rome 52, Qin 38, Sparta 33, Athens 29, Persia 24, Macedon 24, India 5 |
+| 3 v 2 | 38.7% | Persia 86, Athens 62, Rome 62, India 43, Vikings 29, Macedon 14, Sparta 10, Qin 5 |
+| 4 v 3 | 15.5% | Rome 48, Vikings 29, Qin 19, Sparta 19, Persia 10, Athens 0, India 0, Macedon 0 |
+
+The team-size equalising in `buildArmies` (a smaller team's armies get `big / size` more budget and cap) leaves the
+smaller team short, most at 4 v 3 (seven armies, the large field, `NK[8]`, caps of 7 to 9 units binding). The
+equalising is code, not an `NK`/`PRESET_N` value, so it is outside this issue's files: left for the next agent.
+
+### All against all by nation (Crossroads, mixed nations)
+
+| Nation | 3 armies (90 each) | 4 armies (120 each) | 6 armies (120 each) |
+|---|---|---|---|
+| chance alone | 33.3 | 25.0 | 16.7 |
+| Vikings | 57.8% | 27.5% | 53.3% |
+| Macedon | 56.7 | 44.2 | 18.3 |
+| Sparta | 52.2 | 35.0 | 10.0 |
+| Athens | 46.7 | 35.0 | 18.3 |
+| Rome | 31.1 | 26.7 | 24.2 |
+| Persia | 14.4 | 4.2 | 2.5 |
+| Qin | 6.7 | 17.5 | 3.3 |
+| India | 1.1 | 10.0 | 3.3 |
+
+Average length 3.9, 4.6 and 5.8 minutes; the army leading at half time won 65.5%, 60.5% and 60.4%. The three nations
+whose armies lean on archers, crossbows and chariots (Persia, Qin, India) win far below chance in every size, and the
+Vikings (most men: 1,152 a three-army share against India's 690) far above at three and six. `NK` was tuned on team
+battles; all against all shares `NK[4]`, `NK[6]`, `NK[8]` with 2 v 2, 3 v 3 and 4 v 4, so no value can be moved for
+all against all without moving a team size. A fix needs either a separate correction for all against all (code in
+`nkOf`/`buildArmies`) or changes to the computer's play there; left for the next agent.
+
+### 4 v 4 again (same-nation round-robin, two runs of 3 rounds: seeds 249 and 250, 336 battles, 84 a nation)
+
+| Nation | Seed 249 (42) | Seed 250 (42) | Pooled (84) | 95% range | Dec 2026 |
+|---|---|---|---|---|---|
+| Rome | 69.0% | 64.3 | 66.7 | 56.1-75.8 | 60 |
+| India | 66.7 | 61.9 | 64.3 | 53.6-73.7 | 61 |
+| Qin | 52.4 | 57.1 | 54.8 | 44.1-65.0 | 60 |
+| Macedon | 47.6 | 47.6 | 47.6 | 37.3-58.2 | 47 |
+| Athens | 38.1 | 54.8 | 46.4 | 36.2-57.0 | 42 |
+| Persia | 45.2 | 42.9 | 44.0 | 33.9-54.7 | 44 |
+| Vikings | 42.9 | 40.5 | 41.7 | 31.7-52.3 | 43 |
+| Sparta | 38.1 | 31.0 | 34.5 | 25.2-45.2 | 44 |
+
+Same shape as December (Rome and India high, Sparta low). Rome's and India's ranges lie wholly above 50 and Sparta's
+wholly below; Rome, India and Sparta miss 43-57%.
+
+### Why no value was changed
+
+Every clear miss either sits in code outside `NK`/`PRESET_N` (the uneven-team equalising) or in a value shared with
+a team size that is in range (all against all uses the team battles' `NK` keys). 4 v 4 could be tuned through `NK[8]`
+alone (only seven- or eight-army battles use it, which includes 4 v 3 and all against all of seven or eight), but a
+screening plus a confirming round-robin at the December size (672 battles), and the browser suites a game change needs, did not fit before this sprint's deadline.

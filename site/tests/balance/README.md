@@ -41,6 +41,9 @@ Keep job and result files outside the repository (or delete them); they are not 
 | `rr --size 2\|3\|4 [--rounds R]` | Same-nation teams, every ordered pair of different nations (so each pair both ways: the first nation in the south), the three team fields in turn | 2 v 2: 20 rounds = 1,120; 3 v 3: 15 = 840; 4 v 4: 12 = 672 (the December counts) |
 | `mixed --size N [--count C]` | Random mixed-nation teams: every army's nation and the field drawn at random | 400 |
 | `ffa --armies N [--nation F\|all] [--rounds R]` | All against all on Crossroads, N identical armies, one battle for every turn of the start circle in each round, so every army starts once from every place | 5 rounds x N |
+| `rr --size N --against M [--rounds R]` (issue 24) | Uneven teams: as `rr`, but the second team has M armies (for example `--size 3 --against 2`); the ends swap every other battle (`sw`), so the smaller team starts south and north equally. `sum.mjs` prints the smaller team's win rate | 1 round = 56 |
+| `bots --size N --level major\|general\|captain [--rounds R] [--same]` (issue 24) | Friends vs computer: N unhandicapped `'peer'` armies of one nation (the friends, team 0) against N computer armies of another, owner `'ai'` at that level (its damage, morale and think, and its budget factor `bud` through `buildArmies`), every ordered pair of different nations (`--same`: also each nation against itself), the three team fields in turn. `sum.mjs` prints the friends' win rate | 1 round = 56 |
+| `ffamix --armies N [--count C]` (issue 24) | All against all by nation on Crossroads: each battle takes N different nations from a shuffled bag of the eight (so every nation plays equally often), the start circle turned one place per battle. `sum.mjs` prints each nation's rate beside the chance rate 1/N | 120 |
 
 Options for every maker: `--seed S` (the list's seeds follow from it), `--nations a,b` (only these nations),
 `--vs nation` (rr: only pairs with this nation, to screen one nation against the other seven), `--maps plain,river`,
@@ -57,6 +60,7 @@ NK keys are the share of the budget: `4` for three or four armies, `6` for five 
 - `--workers`: threads (default: the number of cores less one). Use at most the free cores.
 - `--resume`: keep the lines already in `--out` and play the rest (after a stop).
 - `--game`: another copy of the game file (for example an older commit, to compare before and after a change).
+- A `bots` job carries `lvl` (the computer's level) into its line.
 - Each line: the job, plus `w` (winning team; all against all: winning army; `-1` draw, `-2` not over by `max`),
   `t` (battle seconds), `lostBy` and `men0` (men lost and men at the start, per army), `comps` (each army's units in
   roster order, e.g. `2-2-1-2-1`), `h` (hash of every unit's final position), `half` (the army with the most men still
