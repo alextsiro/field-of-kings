@@ -823,6 +823,30 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       await tapEl('#abBtn');
       const ab = await page.evaluate(() => { const h = regs.find(r => r.hero && mine(r)); return (h.abT || 0) > time; });
       R.check(halted && charged && ab, `buttons: Halt stops the units, Charge orders a charge, the King's ability is used`);
+      // Order on, then the selected unit routs: the selection is empty, so Order turns off and a tap selects again
+      const lock = await page.evaluate(() => {
+        const a = regs.filter(r => r.alive && mine(r) && !r.wait && !r.hero && !r.flee);
+        const u = a[0], v = a[a.length - 1];
+        cam.x = flipped() ? WORLD.w - v.x : v.x; cam.y = flipped() ? WORLD.h - v.y : v.y; cam.z = 1.2; clampCam();
+        const [sx, sy] = toScreen(v.x, v.y); return { u: u.id, v: v.id, sx, sy };
+      });
+      if (await page.evaluate(() => tch.order)) await tapEl('#orderBtn');   // Order off: taps select
+      await tap(lock.sx, lock.sy - 260); await page.evaluate(id => { const r = byId.get(id); cam.x = flipped() ? WORLD.w - r.x : r.x; cam.y = flipped() ? WORLD.h - r.y : r.y; clampCam(); }, lock.u);
+      await tap(vw / 2, vh / 2);
+      const uSel = await page.evaluate(id => selected.size === 1 && selected.has(byId.get(id)), lock.u);
+      if (!(await page.evaluate(() => tch.order))) await tapEl('#orderBtn');
+      const onNow = await page.evaluate(() => tch.order && document.getElementById('orderBtn').getAttribute('aria-pressed') === 'true');
+      await page.evaluate(id => { const r = byId.get(id); r.flee = true; r.morale = 0; updateHud(); }, lock.u);
+      await page.waitForTimeout(200);
+      const offNow = await page.evaluate(() => !tch.order);
+      const vs = await page.evaluate(id => { const r = byId.get(id); cam.x = flipped() ? WORLD.w - r.x : r.x; cam.y = flipped() ? WORLD.h - r.y : r.y; clampCam(); const [sx, sy] = toScreen(r.x, r.y); return { sx, sy }; }, lock.v);
+      await tap(vs.sx, vs.sy);
+      const reSel = await page.evaluate(id => selected.size === 1 && selected.has(byId.get(id)) && document.getElementById('orderBtn').getAttribute('aria-pressed') === 'false', lock.v);
+      res.orderLock = { uSel, onNow, offNow, reSel };
+      R.check(uSel && onNow && offNow && reSel, `Order on and the selected unit routs: Order turns off by itself and a tap selects another unit` + (uSel && onNow && offNow && reSel ? "" : " " + JSON.stringify(res.orderLock)));
+      // Order left on at the end of the battle (checked in the next battle)
+      if (!(await page.evaluate(() => tch.order))) await tapEl('#orderBtn');
+      const orderAtEnd = await page.evaluate(() => tch.order);
       const fm = await fieldMouse(); res.fieldMouse = fm;
       R.check(fm === 0, `no mouse event reached the field from a touch (${fm})`);
       // Concede in two taps: the end screen, then the menu
@@ -835,6 +859,13 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       const back = await page.waitForSelector('#intro:not(.hidden)', { timeout: 10000 }).then(() => true, () => false);
       res.end = { ...end, back };
       R.check(end.over && end.winner === 1 && end.report > 0 && back, `Concede by two taps ends the battle ("${end.title}", report shown), Main menu by tap`);
+      // a new battle starts with Order off, even though it was on when the last one ended
+      await tapEl('#startBtn'); await page.waitForSelector('#setup:not(.hidden)', { timeout: 5000 });
+      await tapEl('#nextBtn'); await page.waitForFunction(() => deploying, null, { timeout: 5000 });
+      await tapEl('#readyBtn'); await page.waitForFunction(() => started && !deploying, null, { timeout: 15000 });
+      const fresh = await page.evaluate(() => { paused = true; const r = regs.find(r => mine(r) && r.alive && !r.wait); selected.clear(); selected.add(r); updateHud(); return { order: tch.order, pressed: document.getElementById('orderBtn').getAttribute('aria-pressed') }; });
+      res.nextBattle = { orderAtEnd, ...fresh };
+      R.check(orderAtEnd && !fresh.order && fresh.pressed === 'false', `a new battle starts with Order off (it was on when the last one ended)`);
     } catch (e) { R.check(false, `tablet ${vw} x ${vh} stopped: ${e.message.split('\n')[0]}`); }
     const h = await pageHealth(page).catch(() => ({ errors: 1, lastError: 'page gone' }));
     R.check(!errors.length && !h.errors && !h.errorBox, `tablet ${vw} x ${vh}: no console or script errors` + (errors.length || h.errors ? ': ' + errors.concat(h.lastError || []).join(' | ') : ''));

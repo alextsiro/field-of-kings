@@ -2968,6 +2968,7 @@ function updateHud() {
   const own = sel.filter(r => mine(r) && !r.flee);
   // the commander's ability (extras): its button shows even with nothing selected
   const myHero = started && ex(EX.ab) && regs.find(r => r.hero && mine(r) && r.alive && !r.flee && ABILITIES[r.hero]);
+  if (started && !own.length && tch.order) tch.order = false;   // touch: nothing of yours selected, so taps select again
   bar.classList.toggle('hidden', !started || over || (!own.length && !myHero));
   bar.querySelectorAll('button[data-order]').forEach(b => { if (b.dataset.order !== 'ability') b.classList.toggle('hidden', !own.length); });
   const abBtn = document.getElementById('abBtn');
@@ -2978,10 +2979,10 @@ function updateHud() {
     document.getElementById('abLbl').textContent = left > 0 ? (mode === 'guest' ? `${S.name} · resting` : `${S.name} · ${Math.ceil(left)} s`) : S.name;
     abBtn.title = `${HEROES[myHero.hero].name}: ${S.note} 90 seconds to recover.`;
   }
+  if (started) bar.querySelector('[data-order="order"]').setAttribute('aria-pressed', String(tch.order));
   if (own.length) {
     bar.querySelector('[data-order="run"]').setAttribute('aria-pressed', String(own.every(r => r.run)));
     bar.querySelector('[data-order="hold"]').setAttribute('aria-pressed', String(own.every(r => r.hold)));
-    bar.querySelector('[data-order="order"]').setAttribute('aria-pressed', String(tch.order));
     const able = own.filter(canForm), fb = bar.querySelector('[data-order="form"]');
     fb.disabled = !able.length;
     const toAlt = able.some(r => (r.form || 'tight') === 'tight');
@@ -3082,6 +3083,7 @@ cvs.addEventListener('pointerdown', e => {
   e.preventDefault(); touchOn(); tch.t = performance.now();
   tch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (tch.pts.size === 1) {
+    if (tch.order && ![...selected].some(r => r.alive && !r.flee && mine(r))) tch.order = false;   // nothing to order: a tap selects
     tch.multi = false; tch.btn = tch.order && !deploying ? 2 : 0; mouse.x = e.clientX; mouse.y = e.clientY;   // a tap has no move
     ptrDown(tEv(e, tch.btn));
   } else if (tch.pts.size === 2) {   // a second finger: no selection or order from this touch, the view follows the fingers
@@ -5311,7 +5313,7 @@ function updateTut() {
 }
 // a new battle: no groups, no concession, an empty report, no lesson (the lesson sets itself up after)
 function resetBattleExtras() {
-  groups = {}; lastRecall = { g: 0, t: 0 };
+  groups = {}; lastRecall = { g: 0, t: 0 }; tch.order = false;
   myConcede = false; concedeArmT = 0; outDismissed = false; outKey = ''; net.cdReq = 0;
   Object.assign(net, { pz: null, pzUsed: [], pzN: 0, pzMine: 0, pzLast: 0, pzOn: false, pzReq: null });
   hist = { t: [], v: [] }; histNext = 0; histFinal = false; net.endT = null; endRep = null;
