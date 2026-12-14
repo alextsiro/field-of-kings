@@ -86,13 +86,19 @@ var balanceBattle = function (job) {
   mode = 'none'; paused = true; started = true; countdown = 0;
   const dt = job.dt || 1 / 30, max = job.max || 1200;
   // men still fighting per army every 5 s of battle time (only read), for the army leading at half time (issue 23)
-  const hist = []; let nextS = 0;
-  while (!over && time < max) { if (time >= nextS) { hist.push([time, A.map(a => strength(a.id)[0])]); nextS += 5; } update(dt); }
+  // issue 25: c1 = battle time of the first man lost (-1 none), m180 = men still fighting per army at 3:00 (fog lift; null if over)
+  const hist = []; let nextS = 0, c1 = -1, m180 = null;
+  while (!over && time < max) {
+    if (time >= nextS) { hist.push([time, A.map(a => strength(a.id)[0])]); nextS += 5; }
+    if (m180 === null && time >= 180) m180 = A.map(a => strength(a.id)[0]);
+    update(dt);
+    if (c1 < 0 && stats.lost.some(v => v > 0)) c1 = +time.toFixed(3);
+  }
   let hs = hist[0];
   for (const h of hist) if (h[0] <= time / 2) hs = h;
   const top = Math.max(...hs[1]), half = hs[1].filter(v => v === top).length === 1 ? hs[1].indexOf(top) : -1;
   const res = { w: over ? winner : -2, half, t: +time.toFixed(3), lostBy: stats.lost.slice(), men0: A.map(a => regs.filter(r => r.army === a.id).reduce((s, r) => s + r.n0, 0)),
-    comps: specs.map((s, i) => compOf(A[i].faction, s.c)), h: __hash() };
+    comps: specs.map((s, i) => compOf(A[i].faction, s.c)), h: __hash(), c1, m180 };
   __resetBalance();
   return res;
 };

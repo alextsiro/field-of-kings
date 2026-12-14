@@ -1714,7 +1714,20 @@ function sees(team, o) {
 function scout(r) {
   if (!fogLive() || !fogMem || !fogMem[r.team]) return;
   let best = null, bd = 1e9;
-  for (const p of fogMem[r.team].values()) { const d = Math.hypot(p.x - r.x, p.y - r.y); if (d < bd) { bd = d; best = p; } }
+  const near = p => { const d = Math.hypot(p.x - r.x, p.y - r.y); if (d < bd) { bd = d; best = p; } };
+  // issue 25: a routing enemy's last place, or the deployment point of an army with nothing left standing, is no place to
+  // march on (both teams once chased the other's fleeing men away from each other until the fog lifted)
+  const standing = i => regs.some(o => o.army === i && o.alive && !o.flee && !o.wait);
+  for (const [k, p] of fogMem[r.team]) {
+    if (typeof k === 'number') { const u = byId.get(k); if (u && u.flee) continue; }
+    else if (!standing(+k.slice(1))) continue;
+    near(p);
+  }
+  if (!best) ARMIES.forEach((B, i) => {   // nothing worth a march: the scouts report where the enemy armies are now
+    if (B.team === r.team || !standing(i)) return;
+    const us = regs.filter(o => o.army === i && o.alive && !o.flee && !o.wait);
+    near({ x: us.reduce((a, o) => a + o.x, 0) / us.length, y: us.reduce((a, o) => a + o.y, 0) / us.length });
+  });
   if (best) { r.target = null; r.tx = clamp(best.x, 60, WORLD.w - 60); r.ty = clamp(best.y, 60, WORLD.h - 60); r.tfacing = null; }
 }
 const seen = r => !fogViewOn || r.team === myTeam() || r.vis !== false;

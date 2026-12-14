@@ -5,6 +5,8 @@
 // over by job.max; t = battle time in seconds; lostBy = men lost per army; men0 = men per army at the start;
 // comps = each army's units in roster order ('2-2-1-2-1'); h = a hash of every unit's final position; half = the army
 // with the most men still fighting at half the battle's length (-1 a tie).
+// Issue 25: c1 = battle time of the first man lost (-1 none); m180 = men still fighting per army at 3:00 (only when the
+// battle lasted that long).
 // Same jobs, same seeds, same game file: the same lines, whatever the number of workers.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -55,7 +57,7 @@ if (!isMainThread) {
     const { kind, map, facs, teams, sw, seed, nk, force, presetN, x, obj, full } = job;
     return { i, kind, map, facs, teams, sw: sw || 0, seed, ...(nk ? { nk } : {}), ...(force ? { force } : {}), ...(presetN ? { presetN } : {}),
       ...(x != null ? { x } : {}), ...(obj ? { obj } : {}), ...(full ? { full } : {}),
-      w: r.w, ...(r.half != null ? { half: r.half } : {}), t: r.t, lostBy: r.lostBy, men0: r.men0, comps: r.comps, h: r.h };
+      w: r.w, ...(r.half != null ? { half: r.half } : {}), t: r.t, lostBy: r.lostBy, men0: r.men0, comps: r.comps, h: r.h, ...(r.c1 != null ? { c1: r.c1 } : {}), ...(r.m180 ? { m180: r.m180 } : {}) };
   };
   const t0 = Date.now();
   const ready = new Map();
