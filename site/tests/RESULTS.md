@@ -1117,6 +1117,64 @@ Next: the other nations at three and four armies (Sparta and Macedon high, Persi
 and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
 needs a larger run (80 a nation here).
 
+## 4 v 4: Macedon with allied hoplites for the second phalanx, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-macedon-hoplites on 61510af
+
+The step after "4 v 4: one unit more from the budget a pick leaves" below: a Macedon pick between its two 4 v 4 steps,
+**1-1-1-0-1-1-1** (allied hoplites, 75 points, in the second phalanx's place: phalanx, hypaspists, allied hoplites,
+Thessalians, archers, javelins; 475 points) as `PRESET_N[8]` macedon with `NK[8]` macedon 1.00 (budget 476). **Not kept:
+Macedon fell from 63.7% to 36.3% and Sparta rose to 57.1%, so two nations are still outside 43-57%, as on `main`. The game
+file is unchanged.** Linux cloud session, 2 worker threads on a machine shared with another builder.
+
+**What it fields** (no battles: `buildArmies` + `defaultSpec`, the edited copy against `main`): in every 4 v 4
+same-nation pairing (both ends, three fields) Macedon fields exactly 1-1-1-0-1-1-1 (budget 476, cap 7 or 8) where `main`
+fields 2-1-0-0-1-1-1 (500); the 126 pairings without Macedon are identical. 4,000 seeded lineups (team, Friends vs
+computer and all against all of 2 to 8 armies, random nations, levels, handicaps and extras, seed 2424): every team and
+Friends vs computer lineup of 2 to 6 armies (1,905) and every all against all lineup of 2 to 8 (1,324, of which 360 of
+seven or eight) identical; of team and Friends vs computer of seven or eight armies, 511 of 771 differ (those with a
+Macedonian army), as meant. So 2 v 2, 3 v 3 and all against all could not change.
+
+**Screening** (`make.mjs rr --size 4 --rounds 2 --vs macedon --force 'macedon=1-1-1-0-1-1-1' --seed 2460`, 28 battles,
+the other seven nations with `main`): Macedon 35.7% (20.7-54.2); plain / river / hills 22 / 30 / 56%. Below the 40-60
+asked for, but screenings of 28 have misread by 10-25 points here, and only Macedon's battles change, so the round-robin
+was cheap and was run.
+
+**Round-robin, the seeds of #95** (`make.mjs rr --size 4 --rounds 6`, seeds 2441 and 2442, 672 battles, 168 a nation).
+Only Macedon's 168 battles were played, with `main` and with the edited copy (`run.mjs --game`); `main` on them gave
+Macedon exactly #95's 107 wins. 24 of the 504 battles without Macedon (every 21st) played with both files gave
+byte-identical lines. The table is `main`'s 672-battle table with Macedon's battles replaced:
+
+| Nation | `main` (#95) | **Macedon 1-1-1-0-1-1-1** (95% range) |
+|---|---|---|
+| Macedon | 63.7% | **36.3** (29.4-43.8) |
+| Sparta | 50.0 | **57.1** (49.6-64.4; 96 of 168, just over the line) |
+| Vikings | 54.2 | 56.5 (49.0-63.8) |
+| Persia | 53.6 | 56.5 (49.0-63.8) |
+| India | 48.2 | 51.2 (43.7-58.6) |
+| Qin | 45.8 | 50.0 (42.5-57.5) |
+| Rome | 41.1 | 48.2 (40.8-55.7) |
+| Athens | 43.5 | 44.0 (36.8-51.6) |
+| Outside 43-57 | 2 (Macedon, Rome) | **2** (Macedon, Sparta) |
+
+Macedon's wins by opponent (of 24 each; Persia, Athens, India, Qin, Sparta, Rome, Vikings): `main` 11, 17, 11, 20, 16,
+15, 17; the hoplite army 6, 16, 6, 13, 4, 3, 13. By field (plain / river / hills): `main` 69.6 / 55.4 / 66.1%, the hoplite
+army 37.5 / 30.4 / 41.1. Same winner in 108 of the 168 battles. Average length 4.8 minutes with `main`, 4.5 with the
+hoplite army; none drawn or unfinished.
+
+What it shows: the hoplites (a reserve unit, which waits) are worth far less than the second phalanx and less than a
+60-point missile unit: Macedon 16.7% with nothing in that place (#98), 36.3% with allied hoplites, 63.7% with the
+phalanx (`main`), 82.7% with an archer or javelin (#100). The hoplite army is the closest to even of these, and lifts Rome
+into the band (41.1 to 48.2, mostly from beating Macedon 21 of 24 against 9), but Sparta's 20 wins against Macedon (8 on
+`main`) put it 0.1 over 57. By the rule asked for (fewer than two nations out) it is not kept; it is a candidate for a
+later set with a Spartan step down.
+
+For the next agent: with this Macedon pick, Sparta (57.1%) is the only other nation out; screen a Spartan step down
+against a set that includes it, confirmed on these seeds (only Macedon's and Sparta's battles change). The larger unit
+cap for eight armies (owner, #15) is the other way.
+
+Checked (game file unchanged, `61510af`): CRLF 5,872 of 5,872 lines; `node tests/build-check.mjs` passed; `node
+tests/unit-build.mjs` 53/53; `npm run test:unit` 65/65; `node tests/t1.mjs 1.1` all passed (24 s); `npm run
+test:relay-unit` 121/121. Scenarios not run (no game change).
+
 ## 4 v 4: one unit more from the budget a pick leaves, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-leftover on 1c97065
 
 The step after "4 v 4: `NK[8]` steps that keep the picks" below: let `presetFor` spend the budget left after scaling the
