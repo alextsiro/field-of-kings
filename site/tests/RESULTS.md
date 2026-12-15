@@ -1030,6 +1030,93 @@ What was learned:
 - A run of 60 battles a nation cannot show +/- 8 for all eight nations even when the values are right; confirming
   the target needs about 200 battles a nation per size (1,600 battles at four armies, roughly an hour on 2 threads).
 
+## All against all: India's own pick (issue 88, second step), 15 Dec 2026, branch issue-88-ffa-india on 865d576 (game change 3e56fb8)
+
+India stayed lowest at three and four armies after the first step (15.6% and 10.0%), and a larger budget hardly moved
+it. The reason is its pick, not its budget: the Historical pick's chariots (two at three armies, two at four) charge
+alone and die, and every chariot bought is a unit of swordsmen less. New: `PRESET_F` (keyed like `NKF`: 3 and 4), read
+by `presetFor` only for armies of all against all (`buildArmies` sets the new army field `nf` = the `NKF` key only when
+`L.kind === 'ffa'`). India fields **3-7-4-3-1** at three armies and **3-6-3-2-0** at four (elephants, swordsmen,
+longbowmen, cavalry, chariots); `NKF` india 1.47 to **1.42** (three) and 1.48 to **1.31** (four) puts its budget (1,386
+and 1,132) just above the pick's cost (1,360 and 1,115), so `presetFor` fields it as written. Five to eight armies,
+every other nation's pick, `NK`, `PRESET_N`, team battles and Classic unchanged.
+
+**Screening** (forced compositions with `make.mjs ffamix --force india=...`, only the battles with India kept, 40-41
+each, so +/- 15 points; the other nations' armies as in the game):
+
+| Armies | India's army | India won | Seed |
+|---|---|---|---|
+| 3 | 3-7-4-3-2 (the game's before) | 7.3% | 5202 |
+| 3 | 5-6-3-2-0 | 7.3% | 5202 |
+| 3 | 4-6-4-3-0 | 48.8% | 5202 |
+| 3 | 3-8-5-3-0 | 58.5% | 5202 |
+| 3 | 2-10-5-2-1 | 58.5% | 5202 |
+| 3 | 3-9-4-3-0 | 80.5% | 5202 |
+| 3 | 3-7-4-3-0 | 63.4% | 5303 |
+| 3 | 3-8-4-3-0 | 70.7% | 5303 |
+| 3 | 2-9-4-3-0 | 87.8% | 5303 |
+| 3 | **3-7-4-3-1** (chosen) | 31.7% | 5303 |
+| 4 | 3-8-3-2-0 | 42.5% | 5404 |
+| 4 | 3-7-3-2-0 | 37.5% | 5404 |
+| 4 | 2-8-4-2-0 | 55.0% | 5404 |
+| 4 | **3-6-3-2-0** (chosen) | 30.0% | 5404 |
+
+Two chariots swapped for two units of swordsmen took India from 7% to 81% at three armies; one chariot of the pick
+is worth about 30 points there.
+
+**Confirmation** on fresh seeds (`ffamix`, the game file as committed, 2 worker threads, machine shared with another
+builder):
+
+```sh
+node tests/balance/make.mjs ffamix --armies 3 --count 540 --seed 8803 --out c3.jsonl
+node tests/balance/make.mjs ffamix --armies 4 --count 240 --seed 8804 --out c4.jsonl   # first 160 jobs played
+node tests/balance/run.mjs <list> --out <results> --workers 2; node tests/balance/sum.mjs <results>
+```
+
+| Nation | 3 armies (540 battles, 202-203 each; chance 33.3) | first step | 4 armies (160 battles, 80 each; chance 25.0) | first step |
+|---|---|---|---|---|
+| Macedon | **53.0%** (46.1-59.7) | 40.0 | **42.5%** (32.3-53.4) | 36.7 |
+| Persia | **18.2** (13.5-24.1) | 24.4 | 17.5 (10.7-27.3) | 21.7 |
+| Athens | **25.2** (19.8-31.7) | 42.2 | 31.3 (22.2-42.1) | 33.3 |
+| India | 27.1 (21.4-33.6) | 15.6 | **33.8** (24.3-44.6) | 10.0 |
+| Qin | 28.1 (22.3-34.6) | 24.4 | **7.5** (3.5-15.4) | 15.0 |
+| Sparta | **53.5** (46.6-60.2) | 48.9 | 20.0 (12.7-30.0) | 25.0 |
+| Rome | **21.8** (16.6-28.0) | 33.3 | 25.0 (16.8-35.5) | 30.0 |
+| Vikings | 39.9 (33.4-46.8) | 37.8 | 22.5 (14.7-32.8) | 28.3 |
+| Largest gap from chance | 20.2 | 17.8 | 17.5 | 15.0 |
+
+Bold: more than 8 points from chance. **India is now near chance at both sizes** (27.1% against 33.3 at three armies
+with 203 battles, inside +/- 8; 33.8% against 25 at four with 80 battles, 8.8 over, range 24.3-44.6; it was 15.6% and
+10.0%). **The target is not met for the
+other nations**: at three armies Sparta and Macedon win about 53% and Persia 18%, Rome 22%, Athens 25%; at four Macedon
+42.5% and Qin 7.5%. These nations' values are the first step's, untouched here; its tuning run (45-60 battles a nation)
+read most of them nearer chance, so the gap is partly that run's small samples and partly India's wins taken from
+the others (not separated here).
+Start places even (three armies 30.6-35.2%, four 20.6-31.3%). Six armies: unchanged by this step (every army
+identical); its figures stay those of the first step and the reviewer's run.
+
+**Unchanged elsewhere.** 4,000 seeded random lineups (`same.mjs`, armies as faction, team, `bk`, cap, King, owner and
+the fielded pick, `origin/main` against this branch): team 2,000 of 2,000 identical, Friends vs computer 970 of 970,
+all against all of 5, 6, 7 and 8 armies 178, 160, 174 and 172 all identical; all against all of 3 and 4 63 of 182 and
+73 of 164 different (the lineups with India, and at four the other armies' caps, which share 72 by weight: Macedon's
+15 to 16 in the unit check; no other pick changed in the checks).
+
+**Checks** (Linux cloud session, 4 shared cores): CRLF 5,848 of 5,848 lines; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 63 passed (new check: `PRESET_F` exact, India's armies at 3, 4, 6 and
+8 armies, three Indian armies alone, no `nf` and the same picks with `PRESET_F` emptied in five team and Friends vs
+computer lineups; the 4-army want line now India 20 3-6-3-2-0 and Macedon cap 16); `t1.mjs 1.1` 6 of 6 identical;
+`test:relay-unit` 121 passed; `test:scenarios` 40 of 40 after `--update` (four all-against-all battles with India
+rewritten on purpose: `ffa-4-crossroads` winner 0 to 1, 134.0 to 290.2 s; `ffa-clock-02` 2 to 0; `ffa-clock-10`
+winner 1 kept, 316.2 to 258.9 s; `ffa-clock-18` 2 to 1; every team, Classic and larger all-against-all battle
+unchanged); `e2e.mjs` in window-less Chromium (headless shell 1243 linked as 1255 through `PLAYWRIGHT_BROWSERS_PATH`)
+141 passed, the only failures Firefox and WebKit not installed here, 6 speed targets reported only;
+`online.mjs ffa7` 17 passed, T4.3 missed under load (reported only); `npm run coverage -- --quick` gate passed:
+overall 90.9%, game 90.1%, relay 100%, stand-in 100%, build 97.4%.
+
+Next: the other nations at three and four armies (Sparta and Macedon high, Persia and Rome low at three; Macedon high
+and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
+needs a larger run (80 a nation here).
+
 ## 4 v 4 tuning through `NK[8]` tried, not reached (issue 24), 15 Dec 2026, branch issue-24-nk8-tuning on 926f3ee
 
 Goal: every nation 43-57% in the 4 v 4 same-nation round-robin (it read Rome 66.7%, India 64.3%, Sparta 34.5% in #86)
