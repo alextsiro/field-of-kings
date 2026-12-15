@@ -399,6 +399,20 @@ group('specs', () => {
     const A4 = G.buildArmies(teams(2, 2, 'rome'), 0);
     assert.notDeepEqual(full('rome', G.presetFor(A4[0], 'rome', 'Historical')), full('rome', PRESET_N[6].rome.Historical));
   });
+  check('presetFor: the PRESET_N picks at seven or eight armies in team battles, never in all against all (issue 24)', () => {
+    const P8 = PRESET_N[8];
+    assert.ok(P8 && Object.keys(P8).length >= 1);
+    for (const f of Object.keys(P8)) {
+      for (const B of G.buildArmies(teams(4, 4, f), 0)) {
+        assert.equal(B.nb, 8);
+        assert.deepEqual(full(f, G.presetFor(B, f, 'Historical')), full(f, P8[f].Historical), `${f} at 4v4`);
+      }
+      // all against all of eight scales the nation's own pick as before
+      const F = G.buildArmies(ffa(8, f), 0), with8 = F.map(B => G.presetFor(B, f, 'Historical'));
+      delete PRESET_N[8];
+      try { assert.deepEqual(with8, F.map(B => G.presetFor(B, f, 'Historical')), `${f} all against all of eight`); } finally { PRESET_N[8] = P8; }
+    }
+  });
   check('validateSpec accepts every preset unchanged, in every formation, Classic and scaled', () => {
     const forms = FORMATIONS.map(x => x.id).filter(x => x !== 'custom');
     for (const f of NATIONS) for (const name of Object.keys(PRESETS[f])) {
