@@ -1160,7 +1160,7 @@ none drawn or unfinished, average 4.7 minutes, south 47.5%, north 52.5%):
 | Qin | 54.8 | 60.7 | 45.2 | 46.4 | 45.8 (38.5-53.4) | 44.6 / 58.9 / 33.9 |
 | Athens | 46.4 | 34.5 | 45.2 | 41.7 | 43.5 (36.2-51.0) | 37.5 / 64.3 / 28.6 |
 | Rome | 66.7 | 56.0 | 40.5 | 41.7 | **41.1** (33.9-48.6) | 28.6 / 53.6 / 41.1 |
-| Outside 43-57 | 4 | 4 | 3 | 3 | **2** (Macedon, Rome) | |
+| Outside 43-57 | 4 | 4 | 2 | 3 | **2** (Macedon, Rome) | |
 
 Macedon's new army overshoots (the screening's 53.6% was against D's armies, one run of 28), Rome fell from 56.0 to 41.1
 (Macedon's and Athens's stronger armies take wins from it; Rome loses most on the plain, 28.6%). Athens sits 0.5 above
