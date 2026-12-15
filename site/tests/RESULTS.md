@@ -1259,3 +1259,75 @@ not installed here and T6.3 battle speed 0.941 at 60 frames a second while two b
 tests shared the 4 cores (passed in the coverage run: 1.003 / 1.002 / 1.001); `npm run coverage -- --quick` (with
 `PERF_REPORT_ONLY=1`): every suite passed, game 90.1%, relay 100%, stand-in 100%, build 97.4%, overall 90.9%; floor
 raised (game 89.6 to 90.1, overall 90.5 to 90.9).
+
+## All against all: three and four armies tuned (issue 88, third step), 15 Dec 2026, branch issue-88-ffa-third on e2c2c63
+
+After the second step (India's own pick) the other nations were still far from chance at three and four armies
+(table in "India's own pick" above). This step changes only `NKF[3]` and `NKF[4]`, one unit at a time, chosen from the
+compositions each value gives (worked out with `buildArmies`/`defaultSpec`, no battles; at three and four armies the
+unit cap never binds, so a nation's army is the same against every opponent):
+
+| Armies | Nation | `NKF` before | after | Army before | Army after (roster order) |
+|---|---|---|---|---|---|
+| 3 | Persia | 1.45 | **1.55** | 4-3-3-3-4 | 4-3-4-3-4 (one cavalry more) |
+| 3 | Sparta | 0.84 | **0.76** | 3-3-2-1-1-0 | 2-3-2-1-1-1 (a Spartiate traded for a hoplite) |
+| 3 | Rome | 1.01 | **1.09** | 3-3-2-3-2 | 4-3-2-3-2 (one hastati more) |
+| 4 | Persia | 1.30 | **1.42** | 3-2-3-2-3 | 4-2-3-3-3 (a levy and a chariot more, the same archers) |
+| 4 | Qin | 1.36 | **1.47** | 4-4-2-2-2 | 5-5-2-2-1 (a halberd and a swordsman more, a chariot less) |
+| 4 | Macedon | 1.08 | **1.05** | 3-1-1-1-2-1-0 | 3-1-1-0-2-1-1 (Companions traded for javelins) |
+| 4 | Sparta | 0.78 | **0.85** | 2-3-2-1-1-0 | 2-3-2-1-1-1 (one hoplite more) |
+| 4 | Rome | 0.98 | **0.96** | 3-3-1-2-2 | 3-3-1-3-1 (equites traded for velites) |
+
+Every other value, India's `PRESET_F`, five to eight armies, `NK`, `PRESET_N`, team battles and Classic unchanged.
+
+**First candidate** (also Macedon 0.98 to 0.93 at three armies, which trades its Companions for javelins; four armies
+without the Sparta and Rome changes; seeds 9903 / 9904, stopped early): three armies (120 battles, 45 a nation)
+Macedon fell from 53.0% to **8.9%** (one unit, the Companions, worth about 40 points), the rest 22.2-42.2%; four armies
+(105 battles, 52-53 a nation) 15.1-36.5% (Qin 23.1, from 7.5). Macedon at three armies was put back to 0.98.
+
+**Confirmation** (the game file as committed, fresh seeds, 2 worker threads, machine shared with another builder):
+
+```sh
+node tests/balance/make.mjs ffamix --armies 3 --count 480 --seed 9913 --out k3.jsonl   # first 433 jobs played
+node tests/balance/make.mjs ffamix --armies 4 --count 320 --seed 9914 --out k4.jsonl
+node tests/balance/run.mjs <list> --out <results> --workers 2; node tests/balance/sum.mjs <results>
+```
+
+| Nation | 3 armies (433 battles, 162-163 each; chance 33.3) | before (second step, 540) | 4 armies (320 battles, 160 each; chance 25.0) | before (second step, 160) |
+|---|---|---|---|---|
+| Macedon | **42.3%** (35.0-50.0) | 53.0 | 21.3% (15.6-28.2) | 42.5 |
+| Persia | 27.0 (20.8-34.3) | 18.2 | 18.1 (12.9-24.8) | 17.5 |
+| Athens | 27.2 (20.9-34.5) | 25.2 | 32.5 (25.7-40.1) | 31.3 |
+| India | **18.5** (13.3-25.2) | 27.1 | 28.1 (21.7-35.5) | 33.8 |
+| Qin | 29.0 (22.6-36.4) | 28.1 | 25.6 (19.5-32.9) | 7.5 |
+| Sparta | **43.8** (36.4-51.5) | 53.5 | 28.1 (21.7-35.5) | 20.0 |
+| Rome | 41.1 (33.8-48.8) | 21.8 | 24.4 (18.4-31.6) | 25.0 |
+| Vikings | 37.7 (30.6-45.3) | 39.9 | 21.9 (16.2-28.9) | 22.5 |
+| Largest gap from chance | 14.8 | 20.2 | 7.5 | 17.5 |
+| Average gap from chance | 7.9 | 11.6 | 3.7 | 8.1 |
+
+Bold: more than 8 points from chance. **Four armies: every nation within chance +/- 8** (18.1-32.5% against 25, 160
+battles a nation, ranges about +/- 7). **Three armies: closer, not yet within the target**: Sparta 43.8% and Macedon
+42.3% still high (10.5 and 9.0 over), India 18.5% low (14.8 under; it read 27.1% with the same values in the second
+step, so India's figure moves 9 points between seed sets of about 200 battles a nation, and India's pick is unchanged
+here). The others 27.0-41.1%. Start places: three armies 28.4-37.9%, four 20.3-30.6%. Leader at half time wins 65.7%
+(three) and 59.6% (four). Six armies unchanged (every army identical to before).
+
+**Unchanged elsewhere.** 4,000 seeded random lineups (armies as faction, team, `bk`, cap, King, owner and the fielded
+pick; `origin/main` against this branch): team 1,285 of 1,285 identical, Friends vs computer 1,361 of 1,361, all against
+all of 5, 6, 7 and 8 armies 233, 221, 217 and 211 all identical; all against all of 3 and 4 armies 62 of 246 and 6 of
+226 identical (the changed nations, and the caps, which share 72 by weight).
+
+**Checks** (Linux cloud session, 4 shared cores): CRLF 5,855 of 5,855 lines; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 64 passed (`NKF[3]` and `NKF[4]` now checked exactly; the want lines
+at three armies Persia cap 32 4-3-4-3-4, at four Macedon 15 3-1-1-0-2-1-1, Persia 21 4-2-3-3-3, India 19; India's caps
+24 and 19 in the mixed lineups); `t1.mjs 1.1` all passed (Classic identical); `test:relay-unit` 121 passed;
+`test:scenarios` 40 of 40 after `--update`: eleven all-against-all battles of three or four armies rewritten on
+purpose (winners changed: `ffa-4-crossroads` 1 to 0, `ffa-clock-02` 0 to 2, `-05` 1 to 2, `-06` 1 to 0, `-09` 2 to 0,
+`-14` 0 to 2, `-18` 1 to 2; same winner, other length: `ffa-clock-01`, `-10`, `-13`, `-17`), every team, Classic and larger all-against-all battle unchanged;
+`npm run coverage -- --quick` gate passed: overall 90.9%, game 90.1%, relay 100%, stand-in 100%, build 97.4% (every
+suite passed except one e2e speed check, T6.3 camera speed 571 / 685 / 687 map units a second across frame rates,
+not reported-only in the coverage run, while two balance runs and another builder's tests shared the 4 cores).
+
+Next: three armies, Sparta and Macedon down and India up, confirmed with about 200 battles a nation (Macedon's next
+step down loses the Companions and fell to 9% in the first candidate, so it may need a pick of its own in `PRESET_F`).
