@@ -1117,6 +1117,74 @@ Next: the other nations at three and four armies (Sparta and Macedon high, Persi
 and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
 needs a larger run (80 a nation here).
 
+## 4 v 4 tuning through `PRESET_N[8]` swaps tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-presets on e2c2c63
+
+The next step after "4 v 4 tuning through `NK[8]`" below: `PRESET_N[8]` picks that change **which** units an army fields
+at the same budget, not how many (team battles of seven or eight armies only; all against all of seven or eight would
+have kept its frozen picks through a guard on `side.nf`, like `NKF[8]`). **Not kept: the confirming round-robin left four
+nations outside 43-57%, the same number as the game's values, so the game file is unchanged.** Linux cloud session, 2
+worker threads on a shared machine (0.31-0.5 battles a second).
+
+The game's 4 v 4 armies (every opponent, worked out with `buildArmies`/`defaultSpec`): Rome 2-1-1-2-1 (cost 515 of
+539, cap 7-8), India 1-2-2-1-1 (510 of 511), Sparta 2-2-0-1-1-0 (505 of 522), Vikings 1-4-0-1-1 (490 of 494).
+
+Screening (one nation's four armies, forced, against the other seven at the game's values, both ends, three fields,
+`make.mjs rr --size 4 --rounds 2 --vs N --force ... --seed 2430`, 28 battles each, 95% range about +/-17 points):
+
+| Nation (game's value, #86) | Swap | Army | Won |
+|---|---|---|---|
+| Rome (66.7%) | a hastati for the principes | 3-0-1-2-1 | 46.4% |
+| Rome | velites for the equites | 2-1-1-3-0 | 57.1% |
+| India (64.3%) | archers for the chariot | 1-2-3-1-0 | 100.0% |
+| India | archers for the cavalry | 1-2-3-0-1 | 75.0% |
+| India | swordsmen for an archer, a chariot for the cavalry | 1-3-1-0-2 | 17.9% |
+| India | a chariot for the cavalry | 1-2-2-0-2 | 42.9% (57.1% screened and 59.5% in round-robin B before) |
+| Sparta (34.5%) | 1-3-1-1-1-0 (a seventh unit) | 1-3-1-1-1-0 | 75.0% |
+| Sparta | 1-2-1-1-1-1 (a seventh unit, as `NK` 0.94 gives) | 1-2-1-1-1-1 | 60.7% (as before; 57.1 / 50.0 in round-robins B, C) |
+| Vikings (41.7%) | bondi for the raiders | 1-5-0-1-0 | 42.9% |
+| Vikings | archers for the raiders | 1-4-0-2-0 | 78.6% |
+| Vikings | bondi for the huscarl and the raiders | 0-6-0-1-0 | 21.4% |
+| Vikings | bondi for the huscarl, a berserker for the raiders | 0-5-1-1-0 | 25.0% |
+
+The Vikings have no swap within their budget (494) between 43% and 79%, so they kept their army. Chosen and put in the
+game file as `PRESET_N[8]` (D): Rome {hastati 3, triarii 1, velites 2, equites 1}, India {elephant 1, ind_inf 2,
+ind_archer 2, ind_chariot 2}, Sparta {spartiate 1, perioikoi 2, helot 1, archer 1, sp_cav 1, hoplite 1}; `NK` unchanged.
+Every opponent then gives exactly these armies (Rome 500, India 500, Sparta 505).
+
+Round-robin with D (`make.mjs rr --size 4 --rounds 6 --seed 2431`, 336 battles, 84 a nation, none drawn or unfinished,
+average 4.4 minutes, south 49.7%, north 50.3%), beside #86 (the game's values, seeds 249 + 250):
+
+| Nation | #86 | D (95% range) | D by field: plain / river / hills |
+|---|---|---|---|
+| Qin | 54.8% | **60.7** (50.0-70.5) | 60.7 / 64.3 / 57.1 |
+| India | 64.3 | **58.3** (47.7-68.3) | 78.6 / 25.0 / 71.4 |
+| Rome | 66.7 | 56.0 (45.3-66.1) | 53.6 / 57.1 / 57.1 |
+| Sparta | 34.5 | 54.8 (44.1-65.0) | 64.3 / 42.9 / 57.1 |
+| Persia | 44.0 | 50.0 (39.5-60.5) | 53.6 / 60.7 / 35.7 |
+| Vikings | 41.7 | 48.8 (38.4-59.3) | 35.7 / 46.4 / 64.3 |
+| Macedon | 47.6 | **36.9** (27.4-47.6) | 25.0 / 39.3 / 46.4 |
+| Athens | 46.4 | **34.5** (25.2-45.2) | 28.6 / 64.3 / 10.7 |
+| Outside 43-57 | 4 (Rome, India, Sparta, Vikings) | 4 (Qin, India, Macedon, Athens) | |
+
+D narrows the spread (34.5-60.7 against 34.5-66.7) and brings Rome, Sparta and the Vikings inside, India 1.3 points
+out; but Macedon and Athens fall out (the wins Sparta and Rome's new armies take come mostly from them) and Qin rises.
+By the rule of this issue (keep only if fewer nations are out on a round-robin of the same size) D is not kept. Seed
+noise between two 336-battle runs is several points a nation (+/-10 at 95%), so 4 against 4 says nothing either way.
+
+Checked with D in the game file (then reverted): CRLF 5,864 of 5,864 lines; `node tests/build-check.mjs` passed;
+`node tests/unit-build.mjs` 53/53; `npm run test:unit` 65/65 (with a new check for the picks and that all against all
+of eight never reads them; not committed with the values); `node tests/t1.mjs 1.1` identical (21 s); `npm run
+test:relay-unit` 121/121; `npm run test:scenarios` 40/40 unchanged (no scenario has seven or eight armies in teams;
+`ffa-7-crossroads-fog` unchanged through the guard). Armies and specs of 4,688 seeded lineups (team, Friends vs
+computer and all against all of 2 to 8 armies, team battles of seven or eight left out) identical to the game's; 24
+seeded battles (12 of `rr --size 2 --seed 2026`, 12 of `rr --size 3 --seed 2027`) byte-identical (`cmp`).
+
+For the next agent: D is the best start found so far (three of the four old misses inside). What is left is Macedon
+and Athens (both lose most on the plain and in the hills) and Qin a little high; at 4 v 4 Macedon fields 2-0-1-0-1-1-1
+(485 of 500) and Athens 3-1-1-1-0 (455 of 497, cap 6-7). Try swaps for those two with D's armies as the opponents
+(`--preset-n '{"8":{...}}'` in every job), then one round-robin of all together, better of 672 battles (two seeds) to
+get past the seed noise.
+
 ## 4 v 4 tuning through `NK[8]` tried, not reached (issue 24), 15 Dec 2026, branch issue-24-nk8-tuning on 926f3ee
 
 Goal: every nation 43-57% in the 4 v 4 same-nation round-robin (it read Rome 66.7%, India 64.3%, Sparta 34.5% in #86)
