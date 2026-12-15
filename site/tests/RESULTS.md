@@ -1117,6 +1117,71 @@ Next: the other nations at three and four armies (Sparta and Macedon high, Persi
 and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
 needs a larger run (80 a nation here).
 
+## 4 v 4: `NK[8]` steps that keep the picks, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-nkmac on e21f0ae
+
+The step after "4 v 4: Macedon down and Rome up" below: instead of swapping units in a pick, move only `NK[8]` (the
+budget) for Macedon and Rome and keep the `PRESET_N[8]` picks of #95. **Not kept: no `NK[8]` value fields an army between
+the steps already measured, and the one-step changes left three or four nations outside 43-57%, against two on `main`.
+The game file is unchanged.** Linux cloud session, 2 worker threads on a machine shared with another builder.
+
+**Which armies `NK[8]` can field** (no battles: `buildArmies` + `defaultSpec` for every 4 v 4 same-nation pairing, both
+ends, `NK[8]` from 0.80 to 1.30 in steps of 0.005). `presetFor` rounds the pick down and then only adds units up to the
+pick's own counts, so a budget between two steps leaves points unspent rather than buying a smaller unit:
+
+| Nation (`main`) | `NK[8]` | Budget | Army fielded (roster order) |
+|---|---|---|---|
+| Macedon (1.05, 2-1-0-0-1-1-1) | 0.885-1.045 | 421-497 | 1-1-0-0-1-1-1 (400: a phalanx less) |
+| Macedon | 1.05-1.175 | 500-559 | 2-1-0-0-1-1-1 (500, `main`) |
+| Macedon | 1.18 | 562 | 2-1-0-0-1-2-1 (560: a second archer) |
+| Rome (0.96, 3-0-1-2-1) | 0.895-0.97 | 502-544 | 3-0-1-2-1 (500, `main`) |
+| Rome | 0.975-1.03 | 547-578 | 3-0-1-3-1 (545: one velites more) against Athens, India, Sparta and the Vikings (Rome's cap 8 there); 3-0-1-2-1 against Macedon, Persia and Qin (cap 7) |
+| Rome | 1.035 | 581 | 4-0-1-2-1 (580) against the four above (cap 8) |
+
+So Macedon has no army between 2-1-0-0-1-1-1 and 1-1-0-0-1-1-1, and Rome none between 3-0-1-2-1 and 3-0-1-3-1. Changing
+one nation's `NK[8]` does not change any other nation's army (checked for every pairing at 1.04 and 0.975).
+
+**Screening** (`make.mjs rr --size 4 --rounds 2 --vs N --nk ... --seed 2460`, 28 battles, the other seven with `main`):
+Macedon `NK[8]` 1.04 (1-1-0-0-1-1-1) 14.3% (5.7-31.5); Rome 0.975 60.7% (42.4-76.4; only 16 of the 28 battles have the
+new army).
+
+**Round-robin, the seeds of #95** (`make.mjs rr --size 4 --rounds 6`, seeds 2441 and 2442, 672 battles, 168 a nation).
+A change to one nation's `NK[8]` only changes battles in which that nation's army changes, so only those were played,
+with the edited copy (`--game`) and with `main`: Macedon's 168 battles for Macedon 1.04, and Rome's 96 against Athens,
+India, Sparta and the Vikings for Rome 0.975. `main` on Macedon's 168 battles gave Macedon exactly #95's 107 wins (63.7%),
+and 24 Macedon-Rome battles played with the Rome 0.975 copy were identical line for line to `main`'s, as expected. Each
+set's table is `main`'s 672-battle table with those battles replaced:
+
+| Nation | `main` (#95) | **M**: Macedon 1.04 (95% range) | **H**: Rome 0.975 (95% range) | **M + H** (95% range) |
+|---|---|---|---|---|
+| Macedon | 63.7% | **16.7** (11.8-23.0) | **63.7** (56.2-70.6) | **16.7** (11.8-23.0) |
+| Vikings | 54.2 | **63.7** (56.2-70.6) | 47.0 (39.6-54.6) | 56.5 (49.0-63.8) |
+| Persia | 53.6 | 56.0 (48.4-63.2) | 53.6 (46.0-60.9) | 56.0 (48.4-63.2) |
+| Sparta | 50.0 | **59.5** (52.0-66.7) | **37.5** (30.5-45.0) | 47.0 (39.6-54.6) |
+| India | 48.2 | 53.6 (46.0-60.9) | 44.6 (37.3-52.2) | 50.0 (42.5-57.5) |
+| Qin | 45.8 | 53.6 (46.0-60.9) | 45.8 (38.5-53.4) | 53.6 (46.0-60.9) |
+| Athens | 43.5 | 47.0 (39.6-54.6) | **34.5** (27.8-42.0) | **38.1** (31.1-45.6) |
+| Rome | 41.1 | 50.0 (42.5-57.5) | **73.2** (66.1-79.3) | **82.1** (75.7-87.2) |
+| Outside 43-57 | 2 | **3** | **4** | **3** |
+
+In the changed battles alone: Macedon 1-1-0-0-1-1-1 won 28 of 168 (16.7%; 23 / 16 / 11% on plain, river, hills) where
+2-1-0-0-1-1-1 won 107; it beat no Roman or Spartan team and one Viking team in 24. Rome 3-0-1-3-1 won 85 of 96 (88.5%)
+where 3-0-1-2-1 won 31 (32.3%): Sparta went from 21 of 24 to none, Athens 16 to 1, the Vikings 21 to 9, India 7 to 1.
+One velites (45 points, the cheapest unit in the game) is worth more than 50 points of win rate for Rome against these
+four, so even the smallest step overshoots. Average length 4.0 minutes with the changed army against 4.8-4.9 with
+`main`'s; none drawn or unfinished.
+
+For the next agent: at 4 v 4 neither nation has an army between its steps through `NK[8]`, and both one-step changes
+overshoot by far more than the gap they close. What is left is the larger unit cap for eight armies (owner, #15), or a
+change to `presetFor` itself (spending a budget's remainder on a cheaper unit outside the pick), which would reach every
+team battle and Friends vs computer of three or more armies and need the 2 v 2 and 3 v 3 values measured again.
+
+Checked (game file unchanged, `e21f0ae`): CRLF 5,865 of 5,865 lines; `node tests/build-check.mjs` passed; `node
+tests/unit-build.mjs` 53/53; `npm run test:unit` 65/65; `node tests/t1.mjs 1.1` identical (23 s); `npm run
+test:relay-unit` 121/121. With the Rome 0.975 copy, 4,000 seeded lineups (`buildArmies` + `defaultSpec`, team, Friends
+vs computer and all against all of 2 to 8 armies): every lineup but team and Friends vs computer of seven or eight armies
+identical to `main` (3,184; all against all of seven or eight reads its own `NKF[8]`), 509 of those 816 differ, as
+meant; so 2 v 2, 3 v 3 and all against all could not change.
+
 ## 4 v 4: Macedon down and Rome up, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-macrome on ca8c95f
 
 The step after "4 v 4: Macedon and Athens swaps, set kept" below: with that set (E, now `PRESET_N[8]` on `main`) as the
