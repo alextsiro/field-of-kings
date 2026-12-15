@@ -2096,3 +2096,100 @@ node tests/balance/make.mjs ffamix --armies 8 --count 200 --seed 10081   # all 2
 Left: eight (and seven) armies need their own `NKF[8]` (and, for India and Qin, perhaps a `PRESET_F[8]` pick), judged on
 paired runs: about 200 battles of eight armies take 45 minutes on one thread; Qin and India up, Sparta and the Vikings
 down. Three armies was checked fresh in #103 (seed 9991); four and six armies are within target on fresh runs.
+
+## All against all: tenth step, seven and eight armies get `NKF[8]` values of their own, on paired seeds (issue 88), 15 Dec 2026, branch issue-88-ffa-eight on 81a599a: kept
+
+Aim: the ninth step found eight armies far off (seed 10081, 200 battles: Qin 0 of 200, India 3.5%, Sparta 26.0, Vikings
+27.0; chance 12.5, target +/- 8). `NKF[8]` was a frozen copy of `NK[8]` (tuned for 4 v 4) and is read only by all against
+all of seven or eight armies (`nkfOf`). Give it values of its own: Qin and India up, Sparta and the Vikings down, judged on
+**paired** runs (the same `ffamix` job lists played with `main`, 81a599a, and with each candidate through `run.mjs
+--game`). At eight armies every nation is in every battle and fields one fixed army, so every battle changes with any
+value. Kept only if the number of nations outside 12.5 +/- 8 and the largest gap both clearly fall. Linux cloud session,
+4 cores, 4 worker threads in all (about 1 s of wall time per eight-army battle). No draws, none unfinished, no errors.
+
+```sh
+node tests/balance/make.mjs ffamix --armies 8 --count 200 --seed 10081   # the ninth step's list: all 200
+node tests/balance/make.mjs ffamix --armies 8 --count 400 --seed 10101   # a fresh list: all 400
+node tests/balance/run.mjs <list> --out <res> --workers 2-4 [--game <candidate copy>]
+```
+
+`main` on seed 10081 gave exactly the ninth step's figures again (same wins for every nation).
+
+**The armies** (`NKF[8]`, the army each value fields at eight armies: roster order, cap, men; the caps share 72 by weight,
+so a nation's cap moves when others' values move):
+
+| Nation | `main` | Candidate A | **Candidate B (kept)** |
+|---|---|---|---|
+| India | 0.94: 1-2-2-1-1, cap 7, 404 men | 1.2: 1-3-2-2-1, cap 9, 564 | **1.2**: 1-3-2-2-1, cap 9, 564 |
+| Qin | 1.10: 2-2-1-1-1, cap 9, 476 | 1.45: 3-3-1-1-1, cap 11, 656 | **1.35**: 3-2-1-1-2, cap 10, 584 |
+| Sparta | 0.96: 2-2-0-1-1-0, cap 7, 432 | 0.92: 1-2-1-1-1-0, cap 6, 396 | **0.92**: 1-2-2-1-1-0, cap 7, 444 |
+| Vikings | 0.88: 1-4-0-1-1, cap 7, 564 | 0.84: 1-3-0-1-1, cap 6, 468 | **0.84**: 1-3-0-1-1, cap 6, 468 |
+| Others | Macedon 2-0-1-0-1-1-1 (cap 8), Persia 2-1-2-1-1 (cap 9), Athens 3-1-1-1-0 (6), Rome 2-1-1-2-1 (7) | same armies; Persia cap 8 | same armies; Persia cap 8 |
+
+Sparta 0.92 cannot keep both Spartiate units (two cost 220 of a 500 budget with the rest of the pick), so it fields one
+Spartiate less; with B's Qin its cap of 7 takes a second helot. The Vikings at 0.84 lose a bondi; 0.80 would drop them to
+cap 5 and 1-2-0-1-1. India at 1.25-1.3 would field 2-3-1-1-1 (fewer men), 1.4 2-3-2-1-1, so 1.2 is the step that adds men.
+
+**Win rates** (wins / battles; every nation plays every battle, so 200 or 400 a nation; 95% ranges about +/- 4.5 at 200 and
++/- 3.5 at 400):
+
+| Nation | `main` 10081 | A 10081 | **B 10081** | `main` 10101 | A 10101 | **B 10101** | `main` both | A both | **B both** |
+|---|---|---|---|---|---|---|---|---|---|
+| Macedon | 9.0% | 12.0 | 15.5 | 11.3 | 12.8 | 14.0 | 10.5 | 12.5 | 14.5 |
+| Persia | 8.0 | 8.5 | 4.0 | 8.0 | 5.8 | 5.5 | 8.0 | 6.7 | 5.0 |
+| Athens | 13.5 | 19.0 | 17.0 | 13.5 | 12.5 | 19.0 | 13.5 | 14.7 | 18.3 |
+| India | **3.5** | 12.0 | 10.5 | 5.3 | 7.5 | 13.0 | 4.7 | 9.0 | 12.2 |
+| Qin | **0.0** | 16.0 | 12.0 | **2.3** | **26.5** | 10.8 | **1.5** | **23.0** | 11.2 |
+| Sparta | **26.0** | 12.0 | 15.5 | **23.3** | 13.5 | 15.3 | **24.2** | 13.0 | 15.3 |
+| Rome | 13.0 | 11.0 | 13.0 | 11.8 | 12.0 | 10.8 | 12.2 | 11.7 | 11.5 |
+| Vikings | **27.0** | 9.5 | 12.5 | **24.8** | 9.5 | 11.8 | **25.5** | 9.5 | 12.0 |
+| Largest gap from 12.5 | 14.5 | 6.5 | 8.5 (Persia) | 12.3 | 14.0 | 7.0 (Persia) | 13.0 | 10.5 | **7.5** (Persia) |
+| Nations outside +/- 8 | 4 | 0 | 1 (Persia, 8.5) | 3 | 1 | **0** | 3 | 1 | **0** |
+| Root mean square gap | 9.1 | 3.2 | 3.8 | 7.5 | 5.9 | 3.7 | 8.0 | 4.6 | **3.6** |
+| Average length | 6.4 min | 6.0 | 6.0 | 6.3 | 6.0 | 6.1 | | | |
+
+- **Candidate A** (India 1.2, Qin 1.45, Sparta 0.92, Vikings 0.84) was even on seed 10081 (no nation out, largest gap 6.5)
+  but the fresh seed showed Qin's step too large: 26.5% (14.0 over), pooled 23.0%.
+- **Candidate B** (A with Qin 1.35: 3-2-1-1-2 instead of 3-3-1-1-1, a chariot for a swordsman) on both lists: pooled over
+  600 battles **no nation outside 12.5 +/- 8, largest gap 7.5 against 13.0 on `main`, RMS 3.6 against 8.0**. Persia is
+  the lowest (5.0% pooled, 4.0 and 5.5 by list; just outside on seed 10081 at 4.0) and Athens the highest (18.3); Persia's
+  value did not change (8.0% on `main`), so it is the next to look at.
+- Start places with B, seed 10101: 10.3-14.8% (place 3 lowest, place 4 highest). Leader at half time won 57.3% (10081)
+  and 55.9% (10101).
+
+**Kept: `NKF[8]` india 1.2, qin 1.35, sparta 0.92, vikings 0.84** (Macedon, Persia, Athens and Rome unchanged).
+
+**Seven armies, a fresh run with the kept values** (report only; the first seven-army run): `ffamix --armies 7 --count 240
+--seed 10071`, 240 battles, 210 a nation, 325 s on 4 workers (5.9 min average length):
+
+| Nation | Vikings | Athens | Macedon | Rome | Sparta | Qin | India | Persia |
+|---|---|---|---|---|---|---|---|---|
+| Win rate (chance 14.3) | **23.8%** | 19.0 | 16.7 | 16.7 | 13.3 | 9.5 | 8.6 | 6.7 |
+| 95% range | 18.6-30.0 | 14.3-24.9 | 12.2-22.3 | 12.2-22.3 | 9.4-18.6 | 6.2-14.3 | 5.5-13.1 | 4.0-10.9 |
+
+Largest gap 9.5 (Vikings), one nation outside 14.3 +/- 8 (the Vikings), RMS 5.5; Persia 7.6 under. Start places 9.2%
+(place 4) to 18.3% (place 3). Leader at half time won 66.7%. Seven armies share `NKF[8]` with eight, so a value of its
+own for seven would need a key of its own (`nkfOf`); not tried.
+
+**Unchanged elsewhere** (own script, 4,000 seeded random lineups, each army's faction, team, `bk`, cap, `nb`, `nf`, owner,
+level, commander and `defaultSpec` compared between `main` and this branch): team battles 1,373 of 1,373 identical,
+Friends vs computer 1,312 of 1,312, all against all of 3, 4, 5 and 6 armies 227, 248, 225 and 212 all identical; seven
+armies 0 of 203 and eight armies 1 of 200 identical (the one with none of India, Qin, Sparta and the Vikings).
+
+**Scenarios stored again on purpose** (`npm run test:scenarios -- --update`): exactly `ffa-7-crossroads-fog` (the only
+seven- or eight-army battle; winner 0 to 6, 535.6 s to 353.1 s, 53 to 58 units); every other battle unchanged. Unit
+checks: `NKF[8]` pinned to the new values, the eight-army armies of the first eight nations and India's at eight armies.
+
+**Checks** (Linux cloud session): CRLF 5,874 of 5,874 lines; `classic.html` unchanged; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 65 passed; `t1.mjs 1.1` all passed (Classic identical, 14 s);
+`test:relay-unit` 121 passed; `test:scenarios` 40 of 40 after `--update`; `online.mjs ffa7` all checks passed (2 timing
+targets reported only: T4.2 and T4.3); `xvfb-run -a node tests/e2e.mjs` with `PERF_REPORT_ONLY=1`: 144 checks passed in Chromium; failed only Firefox and WebKit
+(not installed here) and once the tablet group's "buttons: Halt stops the units, Charge orders a charge, the King's ability
+is used" (a Classic solo battle, which never reads `NKF`): it fails now and then on `main` too (1 of 3 runs of `e2e.mjs
+tablet --browsers=chromium` with `main`'s game file, 1 of 2 with this branch's); speed targets T3.2 and T3.3 missed,
+reported only.
+The session's Playwright wanted Chromium build 1255 and the machine has 1243, so the browser tests ran with
+`PLAYWRIGHT_BROWSERS_PATH` pointing at a scratch folder of links to the installed builds (nothing installed).
+
+Left: Persia at seven and eight armies (5-7%, the lowest; Athens and the Vikings the highest at seven), confirmed on a
+larger run; seven armies a key of its own if it stays off; five armies not run on its own since the first step.
