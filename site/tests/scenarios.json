@@ -386,18 +386,18 @@
    }
   },
   "ffa-4-crossroads": {
-   "w": 0,
-   "t": 133.967,
+   "w": 1,
+   "t": 290.2,
    "lost": [
-    266,
-    365,
-    603,
-    502
+    582,
+    532,
+    647,
+    574
    ],
-   "h": 755997736,
-   "units": 55,
+   "h": 753103790,
+   "units": 53,
    "men": [
-    990,
+    966,
     816,
     1012,
     816
@@ -406,8 +406,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 3,
-    "rally": 2,
+    "ability": 6,
+    "rally": 7,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -760,18 +760,18 @@
    }
   },
   "ffa-clock-02": {
-   "w": 2,
-   "t": 230.2,
+   "w": 0,
+   "t": 268.333,
    "lost": [
-    636,
-    742,
-    490,
-    394
+    648,
+    566,
+    555,
+    486
    ],
-   "h": 149568597,
-   "units": 54,
+   "h": 186655207,
+   "units": 52,
    "men": [
-    990,
+    966,
     1012,
     672,
     816
@@ -780,8 +780,8 @@
    "byFlood": false,
    "reached": {
     "obj": false,
-    "ability": 5,
-    "rally": 12,
+    "ability": 4,
+    "rally": 14,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1057,17 +1057,17 @@
   },
   "ffa-clock-10": {
    "w": 1,
-   "t": 316.233,
+   "t": 258.9,
    "lost": [
-    616,
-    615,
-    484,
-    473
+    437,
+    396,
+    489,
+    539
    ],
-   "h": 257447634,
-   "units": 54,
+   "h": 570271638,
+   "units": 52,
    "men": [
-    990,
+    966,
     1012,
     672,
     816
@@ -1077,7 +1077,7 @@
    "reached": {
     "obj": false,
     "ability": 6,
-    "rally": 13,
+    "rally": 9,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1352,18 +1352,18 @@
    }
   },
   "ffa-clock-18": {
-   "w": 2,
-   "t": 204,
+   "w": 1,
+   "t": 426.067,
    "lost": [
-    522,
-    729,
-    382,
-    380
+    638,
+    637,
+    543,
+    450
    ],
-   "h": 410986845,
-   "units": 54,
+   "h": 189384492,
+   "units": 52,
    "men": [
-    990,
+    966,
     1012,
     672,
     816
@@ -1373,7 +1373,7 @@
    "reached": {
     "obj": false,
     "ability": 4,
-    "rally": 9,
+    "rally": 14,
     "flankIn": 0,
     "stakes": 0,
     "stakesBroke": 0,
@@ -1382,7 +1382,7 @@
     "outOfArrows": 0,
     "fog": false,
     "fogLifted": false,
-    "armyOut": 3,
+    "armyOut": 2,
     "conceded": 0,
     "drowned": 0
    }

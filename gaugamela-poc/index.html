@@ -941,7 +941,7 @@ function defaultSpec(side, faction) {
 // a quick pick sized to the army: Classic takes it as written; the new modes scale it to the army's budget and unit cap
 function presetFor(side, fac, name) {
   if (!isArmy(side)) return PRESETS[fac][name];
-  const c0 = ((PRESET_N[side.nb] || {})[fac] || {})[name] || PRESETS[fac][name];
+  const c0 = (side.nf && ((PRESET_F[side.nf] || {})[fac] || {})[name]) || ((PRESET_N[side.nb] || {})[fac] || {})[name] || PRESETS[fac][name];
   const budget = budgetOf(side, fac), full = ROSTER[fac].reduce((t, e) => t + e.cost * (c0[e.type] || 0), 0), k = budget / full, c = {};
   // round every kind down, then add one back to the kinds with the largest remainders while they fit (keeps the pick's proportions)
   for (const e of ROSTER[fac]) c[e.type] = Math.floor((c0[e.type] || 0) * k);
@@ -1490,8 +1490,8 @@ const nkOf = (fac, n) => n <= 2 ? 1 : NK[n <= 4 ? 4 : n <= 6 ? 6 : 8][fac] || 1;
 // all against all of seven or eight plays as before and no later change to NK reaches it. Tuned on computer-only ffamix
 // battles (site/tests/balance, mixed nations on Crossroads); see CLAUDE.md, Balance
 const NKF = {
-  3: { macedon: 0.98, persia: 1.45, athens: 0.79, india: 1.47, qin: 1.25, sparta: 0.84, rome: 1.01, vikings: 0.84 },
-  4: { macedon: 1.08, persia: 1.3, athens: 0.78, india: 1.48, qin: 1.36, sparta: 0.78, rome: 0.98, vikings: 0.83 },
+  3: { macedon: 0.98, persia: 1.45, athens: 0.79, india: 1.42, qin: 1.25, sparta: 0.84, rome: 1.01, vikings: 0.84 },
+  4: { macedon: 1.08, persia: 1.3, athens: 0.78, india: 1.31, qin: 1.36, sparta: 0.78, rome: 0.98, vikings: 0.83 },
   6: { macedon: 1.08, persia: 1.58, athens: 1, india: 1.43, qin: 1.4, sparta: 0.94, rome: 1.12, vikings: 0.88 },
   8: { macedon: 1.05, persia: 1.09, athens: 0.86, india: 0.94, qin: 1.1, sparta: 0.96, rome: 0.96, vikings: 0.88 },
 };
@@ -1508,6 +1508,15 @@ const PRESET_N = {
     persia: { 'Historical': { levy: 1, immortal: 1, pcav: 3, chariot: 2, parcher: 2 } },
   },
 };
+// all against all only (issue 88): a pick scaled instead of PRESETS / PRESET_N, keyed like NKF (3, 4). India's own pick
+// lost at three and four armies whatever its budget (7% of 41 battles at three with 3-7-4-3-2): its chariots charge
+// alone and die, and each chariot bought costs the swordsmen that hold. Screened on forced compositions (41 battles each,
+// India in every one): at three 3-9-4-3-0 81%, 3-7-4-3-0 63%, 3-7-4-3-1 32%; at four 3-7-3-2-0 38%, 3-6-3-2-0 30%.
+// NKF sets the budget just above the pick's cost, so presetFor fields it as written
+const PRESET_F = {
+  3: { india: { 'Historical': { elephant: 3, ind_inf: 7, ind_archer: 4, ind_cav: 3, ind_chariot: 1 } } },
+  4: { india: { 'Historical': { elephant: 3, ind_inf: 6, ind_archer: 3, ind_cav: 2 } } },
+};
 // all against all: round zones on a circle round the centre, so every start is the same distance from the centre and its neighbours
 const FFA_GEOM = n => { const zr = FS === 1 ? 300 : n >= 7 ? 340 : 380, rad = WORLD.h / 2 - zr - 60; return { zr, ex: rad, ey: rad }; };
 const ffaAngle = (i, n) => Math.PI / 2 + i * 2 * Math.PI / n;   // place 0 at the bottom, the rest round the field
@@ -1522,6 +1531,7 @@ function buildArmies(L, me) {
   const size = t => armies.filter(A => A.team === t).length, big = L.kind === 'ffa' ? 1 : Math.max(size(0), size(1));
   for (const A of armies) A.bk = BK(n) * (L.kind === 'ffa' ? nkfOf : nkOf)(A.faction, n) * (L.kind === 'ffa' ? 1 : big / size(A.team)) * (L.kind === 'bots' && A.team === 1 ? LEVELS[A.level].bud : 1);
   for (const A of armies) A.nb = n <= 2 ? 2 : n <= 4 ? 4 : n <= 6 ? 6 : 8;   // which share of BK, for NK and PRESET_N
+  if (L.kind === 'ffa') for (const A of armies) A.nf = n <= 3 ? 3 : n <= 4 ? 4 : n <= 6 ? 6 : 8;   // all against all only: the key of NKF and PRESET_F
   const tw = armies.reduce((t, A) => t + A.bk, 0);
   for (const A of armies) A.cap = Math.max(1, Math.floor(MAX_UNITS * A.bk / tw + 1e-9) - 1);   // 1e-9: equal shares (72 / 8 = 9) must not round down
   // the first army of each team has the King, the others a lieutenant; in all against all every army has its King
