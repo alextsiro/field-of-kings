@@ -179,7 +179,7 @@ group('armies', () => {
     // the frozen copy for seven or eight armies: NK[8] as it stood on 14 Dec 2026, whatever NK[8] becomes later
     assert.deepEqual(G.NKF[8], { macedon: 1.05, persia: 1.09, athens: 0.86, india: 0.94, qin: 1.1, sparta: 0.96, rome: 0.96, vikings: 0.88 });
     // three and four armies as tuned in the third step of issue 88 (15 Dec 2026, site/tests/RESULTS.md)
-    assert.deepEqual(G.NKF[3], { macedon: 0.98, persia: 1.55, athens: 0.79, india: 1.42, qin: 1.25, sparta: 0.76, rome: 1.09, vikings: 0.84 });
+    assert.deepEqual(G.NKF[3], { macedon: 0.74, persia: 1.55, athens: 0.79, india: 1.11, qin: 1.25, sparta: 0.69, rome: 1.09, vikings: 0.84 });
     assert.deepEqual(G.NKF[4], { macedon: 1.05, persia: 1.42, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.85, rome: 0.96, vikings: 0.83 });
     for (const k of [3, 4, 6, 8]) assert.deepEqual(Object.keys(G.NKF[k]).sort(), [...NATIONS].sort(), 'NKF[' + k + '] names every nation');
     for (const f of NATIONS) {
@@ -204,8 +204,9 @@ group('armies', () => {
   check('all against all: the armies NKF gives (the first n nations, Historical picks), seven or eight armies as before', () => {
     const want = {
       // three and four armies: issue 88, third step (Persia one chariot more at three, a levy and a chariot at four; Macedon at
-      // four trades its Companions for javelins; Qin at four five-five-two-two-one)
-      3: [['macedon', 20, '3-1-1-1-2-1-0'], ['persia', 32, '4-3-4-3-4'], ['athens', 16, '5-3-1-1-1']],
+      // four trades its Companions for javelins; Qin at four five-five-two-two-one; sixth step: Macedon at three from its
+      // PRESET_F pick, a phalanx and a Thessalian less)
+      3: [['macedon', 16, '2-1-1-1-1-1-0'], ['persia', 35, '4-3-4-3-4'], ['athens', 17, '5-3-1-1-1']],
       // India from its all-against-all pick PRESET_F (issue 88, second step): no chariots at four armies
       4: [['macedon', 15, '3-1-1-0-2-1-1'], ['persia', 21, '4-2-3-3-3'], ['athens', 11, '5-1-1-1-1'], ['india', 19, '3-6-3-2-0']],
       6: [['macedon', 9, '3-1-1-0-1-1-0'], ['persia', 14, '2-1-4-3-3'], ['athens', 8, '4-1-1-1-1'], ['india', 12, '2-4-3-2-1'], ['qin', 12, '4-3-2-1-1'], ['sparta', 8, '2-2-1-1-1-1']],
@@ -220,17 +221,24 @@ group('armies', () => {
   check('all against all: India\'s own pick PRESET_F at three and four armies only, fielded as written; team battles never read it', () => {
     const PF = G.PRESET_F;
     assert.deepEqual(Object.keys(PF).sort(), ['3', '4']);
-    assert.deepEqual(PF[3], { india: { Historical: { elephant: 3, ind_inf: 7, ind_archer: 4, ind_cav: 3, ind_chariot: 1 } } });
+    assert.deepEqual(PF[3], {   // sixth step: India without chariots, Macedon and Sparta picks of their own at three armies
+      macedon: { Historical: { phalanx: 2, hypaspist: 1, hoplite: 1, companion: 1, thessalian: 1, archer: 1 } },
+      india: { Historical: { elephant: 3, ind_inf: 5, ind_archer: 3, ind_cav: 2 } },
+      sparta: { Historical: { spartiate: 2, perioikoi: 3, helot: 2, archer: 1, sp_cav: 1 } } });
     assert.deepEqual(PF[4], { india: { Historical: { elephant: 3, ind_inf: 6, ind_archer: 3, ind_cav: 2 } } });
     const india = (L, me = -1) => G.buildArmies(L, me).filter(B => B.faction === 'india').map(B => { const c = G.defaultSpec(B).c; return [B.nf, B.cap, ROSTER.india.map(e => c[e.type] || 0).join('-')]; });
     // India first, the others after it: the army fields the pick exactly (NKF puts the budget just above its cost)
     const mix = n => ffa(n, ['india', 'macedon', 'persia', 'athens', 'qin', 'sparta', 'rome', 'vikings']);
-    assert.deepEqual(india(mix(3)), [[3, 24, '3-7-4-3-1']]);
+    assert.deepEqual(india(mix(3)), [[3, 22, '3-5-3-2-0']]);
     assert.deepEqual(india(mix(4)), [[4, 19, '3-6-3-2-0']]);
     assert.deepEqual(india(mix(6)), [[6, 12, '2-4-3-2-1']]);   // five or six armies: India's own pick, as before
     assert.deepEqual(india(mix(8)), [[8, 7, '1-2-2-1-1']]);
     // every Indian army of an all-against-all of India alone gets it; budget and cap from NKF
-    assert.deepEqual(india(ffa(3, 'india')), [[3, 23, '3-7-4-3-1'], [3, 23, '3-7-4-3-1'], [3, 23, '3-7-4-3-1']]);
+    assert.deepEqual(india(ffa(3, 'india')), [[3, 23, '3-5-3-2-0'], [3, 23, '3-5-3-2-0'], [3, 23, '3-5-3-2-0']]);
+    // Macedon and Sparta alone at three armies field their PRESET_F picks as written too
+    const own = (L, f) => G.buildArmies(L, -1).map(B => { const c = G.defaultSpec(B).c; return ROSTER[f].map(e => c[e.type] || 0).join('-'); });
+    assert.deepEqual(own(ffa(3, 'macedon'), 'macedon'), ['2-1-1-1-1-1-0', '2-1-1-1-1-1-0', '2-1-1-1-1-1-0']);
+    assert.deepEqual(own(ffa(3, 'sparta'), 'sparta'), ['2-3-2-1-1-0', '2-3-2-1-1-0', '2-3-2-1-1-0']);
     // team battles and Friends vs computer: no nf, so PRESET_F is never read; the same armies with PRESET_F emptied
     const without = fn => { const keep = { 3: PF[3], 4: PF[4] }; delete PF[3]; delete PF[4]; try { return fn(); } finally { Object.assign(PF, keep); } };
     for (const L of [teams(2, 1, 'india'), teams(2, 2, 'india'), teams(3, 3, NATIONS.slice(2)), teams(2, 2, 'india', 'bots', 'general'), teams(4, 4, NATIONS)]) {

@@ -1602,3 +1602,51 @@ run, as no value is kept.
 Result files: every result line was checked against its own job list (seed, nations, start turn, forced picks): screening
 432 of 432, run 3 480 of 480 (the shared scratch folder also held another builder's job lists, under other names; none
 of its lines were in these results).
+
+## All against all: sixth step, the three-army base confirmed on paired seeds (issue 88), 15 Dec 2026, branch issue-88-ffa-sixth on e21f0ae: kept
+
+Aim: the fifth step's base for three armies of all against all (Macedon 2-1-1-1-1-1-0 at `NKF[3]` 0.74, India 3-5-3-2-0 at
+1.11, Sparta 2-3-2-1-1-0 at 0.69, each as a `PRESET_F[3]` pick) against `main`'s values in one large run, **both games on
+the same job list** (paired: the same seeds, nations and start turns, so the noise that moved nations 10-15 points between
+the fifth step's runs falls on both alike). Keep the base only if its largest gap from chance (33.3%) is clearly below
+`main`'s. Linux cloud session, 4 cores, the two games played side by side on 2 worker threads each (0.37-0.39 battles a
+second each, 5.1-5.4 s of work a battle).
+
+`node tests/balance/make.mjs ffamix --armies 3 --count 1200 --seed 9961`, the first 720 battles, each played with `main`'s
+game file and with the candidate (`run.mjs --game`): 720 battles each, 270 a nation, ranges about +/- 6. Every result line
+checked against its job (seed, nations, start turn): 720 of 720 for both; no draws, none unfinished, no errors. The
+candidate fielded Macedon 2-1-1-1-1-1-0, India 3-5-3-2-0 and Sparta 2-3-2-1-1-0 in all 270 of their armies.
+
+| Nation | `main` (95% range) | **Candidate, kept** (95% range) |
+|---|---|---|
+| Macedon | **50.0%** (44.1-55.9) | 36.3 (30.8-42.2) |
+| Vikings | 42.2 (36.5-48.2) | **47.4** (41.5-53.4) |
+| Rome | 40.4 (34.7-46.3) | 37.8 (32.2-43.7) |
+| Sparta | 38.9 (33.3-44.8) | 28.9 (23.8-34.6) |
+| Qin | 29.3 (24.2-34.9) | 27.0 (22.1-32.6) |
+| Athens | **24.1** (19.4-29.5) | 30.0 (24.8-35.7) |
+| Persia | **23.7** (19.0-29.1) | 25.9 (21.1-31.5) |
+| India | **18.1** (14.0-23.2) | 33.3 (28.0-39.2) |
+| Largest gap from chance | 16.7 | 14.1 |
+| Nations outside 33.3 +/- 8 | 5 (Macedon, India, Persia, Athens, Vikings) | 1 (Vikings) |
+| Root mean square gap | 10.4 | 6.6 |
+
+Start places: `main` 32.6 / 32.2 / 35.1%, candidate 31.1 / 34.3 / 34.6%; battles 246 s and 240 s on average; the same
+winner in 388 of the 720 pairs. The three nations whose values changed all moved onto chance (each range holds 33.3);
+`main`'s figures here agree with its third-step run (Macedon 42.3, India 18.5, Sparta 43.8 in 433 battles) in direction.
+**Kept**: the largest gap is lower (14.1 against 16.7) and only the Vikings, whose value did not change, stay outside
++/- 8 (they rose 5 points as Macedon fell); every other measure is far better. So the game file now has `NKF[3]` Macedon
+0.74, India 1.11, Sparta 0.69 and `PRESET_F[3]` picks for all three (India's earlier 3-7-4-3-1 pick replaced).
+
+**Unchanged elsewhere** (own script, 4,000 seeded random lineups, armies compared as `bk`, cap, `nb`, `nf`, nation, team
+and `defaultSpec`, the new game against `main`): team battles 1,370 of 1,370 identical, Friends vs computer 1,264 of 1,264,
+all against all of 4, 5, 6, 7 and 8 armies 219, 224, 234, 227 and 236 all identical; three armies 54 of 226 identical
+(the lineups without Macedon, India or Sparta whose caps, shared by weight, did not move).
+
+**Scenarios stored again on purpose** (`npm run test:scenarios -- --update`): five all-against-all battles of three armies
+with one of these nations changed, `ffa-clock-01`, `-05`, `-09`, `-13`, `-17`; two winners changed (`ffa-clock-09` 0 to 2,
+`ffa-clock-17` 0 to 2). Unit checks pinned to the new values (three armies: Macedon cap 16 2-1-1-1-1-1-0, Persia cap 35,
+Athens cap 17; India 3-5-3-2-0, cap 22 in the mixed lineup and 23 alone; Macedon and Sparta alone field their picks).
+
+Left: the Vikings at three armies (47.4%, `NKF[3]` 0.84; 39.7-53.2 in earlier runs), the next candidate for a step down,
+judged on a paired run like this one; four armies Macedon and Persia (not screened this step for lack of time).
