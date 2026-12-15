@@ -929,3 +929,79 @@ Every clear miss either sits in code outside `NK`/`PRESET_N` (the uneven-team eq
 a team size that is in range (all against all uses the team battles' `NK` keys). 4 v 4 could be tuned through `NK[8]`
 alone (only seven- or eight-army battles use it, which includes 4 v 3 and all against all of seven or eight), but a
 screening plus a confirming round-robin at the December size (672 battles), and the browser suites a game change needs, did not fit before this sprint's deadline.
+
+## 4 v 4 tuning through `NK[8]` tried, not reached (issue 24), 15 Dec 2026, branch issue-24-nk8-tuning on 926f3ee
+
+Goal: every nation 43-57% in the 4 v 4 same-nation round-robin (it read Rome 66.7%, India 64.3%, Sparta 34.5% in #86)
+by `NK[8]`, and `PRESET_N` at eight armies where no `NK` step lands in range. **Not reached in the time; no value is
+changed in the game file.** What was measured, so the next agent does not repeat it (Linux cloud session, 2 worker
+threads, shared machine, about 0.44 battles a second):
+
+**Every unit is a step of 30 to 70 points.** At 4 v 4 an army has 6 or 7 units, and `NK[8]` only moves whole units.
+Compositions each `NK[8]` value gives (worked out with `buildArmies`/`defaultSpec` against every opponent, no battles):
+Rome 2-1-1-2-1 at 0.92-1.00 (the game's 0.96), 2-1-1-1-1 at 0.84-0.91, 1-1-1-2-1 at 0.78-0.83; India 1-2-2-1-1 at
+0.94-0.96 (the game's 0.94), 1-2-1-1-1 at 0.84-0.93, 1-2-2-1-0 only at 0.8275-0.835; Sparta 2-2-0-1-1-0 at 0.96-1.00
+(the game's 0.96), 1-2-1-1-1-1 at 0.93-0.95, 1-2-2-1-1-0 at 0.88-0.92, 2-2-1-1-1-0 at 1.01-1.07; Qin 2-2-1-1-1 at
+1.06-1.12 (the game's 1.10), 2-2-1-1-0 at 0.95-1.05; Athens 3-1-1-1-0 at 0.84-0.88 (the game's 0.86), 3-2-1-1-0 at
+0.89-0.90. With a `PRESET_N[8]` pick of Rome without triarii (2-1-0-2-1 at 0.76-0.83, 2-1-0-3-1 at 0.88-0.89) and of
+India without cavalry (1-2-2-0-2 at 0.92-1.01).
+
+Screening (one nation's four armies against the other seven nations at the game's values, both ends, three fields,
+2 rounds = 28 battles each, 95% range about +/-17 points; `make.mjs rr --size 4 --rounds 2 --vs N` with `--nk` or `--force`):
+
+| Nation | Army (`NK[8]` or forced) | Won | |
+|---|---|---|---|
+| Rome | 2-1-1-1-1 (`NK` 0.88) | 14.3% | the game's 2-1-1-2-1: 66.7% in #86 |
+| Rome | 1-1-1-2-1 (`NK` 0.80) | 14.3% | |
+| Rome | 2-1-0-2-1 (forced) | 53.6% | in the round-robin B below: 36.9% |
+| Rome | 2-0-1-2-1 (forced) | 14.3% | |
+| Rome | 2-1-0-3-1 (`PRESET_N`, `NK` 0.885, against B's other values) | 89.3% | |
+| India | 1-2-2-1-0 (`NK` 0.83) | 71.4% | the game's 1-2-2-1-1: 64.3% in #86 |
+| India | 1-1-2-1-1 (forced) | 14.3% | |
+| India | 1-2-2-0-1 (forced) | 35.7% | |
+| India | 1-3-2-0-1 (forced) | 78.6% | |
+| India | 1-2-2-0-2 (forced) | 57.1% | in round-robin B: 59.5% |
+| Sparta | 1-2-2-1-1-0 (`NK` 0.90) | 82.1% | the game's 2-2-0-1-1-0: 34.5% in #86 |
+| Sparta | 1-2-1-1-1-1 (`NK` 0.94) | 60.7% | in round-robins B and C: 57.1%, 50.0% |
+| Qin | 2-2-1-1-0 (`NK` 1.05, against B's values) | 14.3% | the game's 2-2-1-1-1 |
+| Athens | 3-2-1-1-0 (`NK` 0.895, against B's values) | 92.9% | the game's 3-1-1-1-0 |
+
+A first try of the next `NK` step for all three (Rome 0.88, India 0.90, Sparta 1.04; seed 2424, stopped after 59
+battles) read Sparta 92.9% (14 battles), India 0 of 15, Rome 21.4%.
+
+Round-robins (same-nation teams, every ordered pair, three fields; `make.mjs rr --size 4 --rounds 6`, 336 battles,
+84 a nation, none drawn or unfinished):
+
+| Nation | #86 (game's values, seeds 249+250) | B: Rome 2-1-0-2-1, India 1-2-2-0-2, Sparta 1-2-1-1-1-1 (seed 2425, first 336 of 672) | C: Sparta 1-2-1-1-1-1 only (seed 2426) |
+|---|---|---|---|
+| Rome | 66.7% | 36.9 (27.4-47.6) | 63.1 (52.4-72.6) |
+| India | 64.3 | 59.5 (48.8-69.4) | 67.9 (57.3-76.9) |
+| Qin | 54.8 | 67.9 (57.3-76.9) | 63.1 (52.4-72.6) |
+| Macedon | 47.6 | 44.0 (33.9-54.7) | 32.1 (23.1-42.7) |
+| Athens | 46.4 | 28.6 (20.0-39.0) | 33.3 (24.2-43.9) |
+| Persia | 44.0 | 52.4 (41.8-62.7) | 51.2 (40.7-61.6) |
+| Vikings | 41.7 | 53.6 (43.0-63.8) | 39.3 (29.5-50.0) |
+| Sparta | 34.5 | 57.1 (46.5-67.2) | 50.0 (39.5-60.5) |
+| Outside 43-57 | 3 | 3 (Qin, Rome, Athens) | 5 (India, Qin, Rome, Athens, Macedon) |
+
+B was `NK[8]` India 0.96, Sparta 0.94, Rome 0.80 with `PRESET_N[8]` Rome {hastati 2, principes 1, velites 2,
+equites 1} and India {elephant 1, ind_inf 2, ind_archer 2, ind_chariot 2}; C was `NK[8]` Sparta 0.94 alone. Neither is
+better than the game's values (B moves the misses to other nations, C fixes Sparta and the wins it takes come from
+Macedon, Athens and the Vikings, with a different seed), so neither was kept. Seed noise between two 336-battle runs is
+several points a nation (#86's two halves differed by up to 17 points, Athens 38.1 and 54.8).
+
+Checked along the way, with B's values in the game file (all passed except the expected scenario): CRLF 5,832 of
+5,832 lines; `node tests/build-check.mjs`; `node tests/unit-build.mjs` 53/53; `npm run test:unit` 60/60; `node
+tests/t1.mjs 1.1` identical (20 s); `npm run test:relay-unit` 121/121; `npm run test:scenarios` 39 of 40, the one
+change `ffa-7-crossroads-fog` (seven armies, `NK[8]`: India's, Sparta's and Rome's armies changed, winner 0 -> 2, 535.6
+-> 375.9 s), as expected for a change at seven or eight armies. **2 v 2 and 3 v 3 do not move:** 24 seeded battles (12
+of `rr --size 2 --seed 2026`, 12 of `rr --size 3 --seed 2027`) played with the game file of 926f3ee and with B's gave
+byte-identical result lines (`cmp`). What B would do in seven-army battles (compositions only): all against all of
+seven and eight, the same armies as in 4 v 4; in 4 v 3 a three-army Roman team would drop from 3-2-1-2-1 to 3-1-0-3-1
+and an Indian one from 2-3-1-1-1 to 1-3-3-0-3 (#87's question).
+
+For the next agent: `NK[8]` alone cannot place eight nations within 43-57% while each army has 6-7 units; the steps
+are too coarse (a velite more for Rome: 37% to 89%). Ways that might: `PRESET_N[8]` picks that swap a unit for a
+cheaper or dearer one of the same role (as tried for Rome and India above), each confirmed against the others' final
+armies, since moving one nation moves the rest; or a larger unit cap at eight armies (`MAX_UNITS`, the owner's call, it
+changes how the game feels). Expect several hours of 2-thread runs.
