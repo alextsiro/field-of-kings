@@ -34,7 +34,8 @@ Each open item names its issue at https://github.com/alextsiro/field-of-kings/is
 - [x] C1 3 v 3 balance: done 2 Dec 2026. Every nation wins 44-56% in 3 v 3 (840 battles), with `NK[6]` and `PRESET_N` (`CLAUDE.md`, Balance).
 - [ ] C2 balance cases not measured with the final values (three armies, uneven teams, Friends vs computer): open, #24.
 - [ ] C3 room size with real people: open, #12.
-- [ ] C4 units per player in 7-8 army battles: open, #15. A turned view for all-against-all players at the sides: open, #27.
+- [x] C4 units per player in 7-8 army battles: decided 15 Dec 2026 (#15: `MAX_UNITS` stays 72).
+- [ ] A turned view for all-against-all players at the sides: open, #27.
 - [x] D1 player names: done 4 Dec 2026, with two differences from the brief: names are up to 16 characters (`cleanNick`), and the deploy screen's ally zones still say "friend" or "computer", not the name. Shown in the lobby's "Who" column, quick-message toasts, `#ffaList`, the battle report, Classic's HUD and every player's commander name plate (`armyNick`, `armyWho`). Checked by `online.mjs` in the duel and team games, not by an eight-player mock game.
 - [x] D2 coming back after a drop: built 13 Dec 2026, #17
 - [x] D3 say what happens when the host leaves: built 13 Dec 2026 (#35). `hostNote()` puts "The host's page runs the battle: if the host leaves, it ends for everyone." in the host's and the friends' lobby (`renderMpN`) and in the Classic duel's waiting panel (`renderMp`, menu text only); `online.mjs` team4 checks it on all four pages and that it fits at 1366 x 768 and 820 x 600.
@@ -166,7 +167,7 @@ Line numbers below are from 2 Dec 2026 and will drift. Search for the names inst
   - Final round robin (840 battles, 210 per nation): Persia 56%, Rome 53, Vikings 53, Athens 50, India 50, Qin 49, Macedon 46, Sparta 44 (was 29-63%; `CLAUDE.md`, Balance).
   - Still open, #24: three armies, uneven teams and Friends vs computer were not measured with the final `NK`. The Node batch tools (`CLAUDE.md`, Testing) are to be put into the repository by #19.
 - **Room size with real people (open, #12).** No one has checked how many signed-in people the shared page's room allows at once. This needs the owner and friends on the published page. If the limit is under eight, cap the lobby at that number.
-- **Units per player in 7-8 army battles** (about six plus a hero; open, #15) and a turned view for all-against-all players at the sides (open, #27): ask the owner after they have played.
+- **Units per player in 7-8 army battles** (about six plus a hero; decided 15 Dec 2026, #15: `MAX_UNITS` stays 72). A turned view for all-against-all players at the sides (open, #27): ask the owner after they have played.
 
 ## Part D: what is still missing for many players (second review, 2 Dec 2026)
 
