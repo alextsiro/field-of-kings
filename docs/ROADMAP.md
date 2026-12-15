@@ -8,7 +8,7 @@ Every issue links to the three guides in `docs/agents/`: [GUIDELINES.md](agents/
 
 Built: the game with eight nations and four modes for up to eight players, the website with its relay (seven deploys), sound, fog of war, the flood, Party mode, players' names. Not yet done: automatic checks, play tests with real people, and most of Parts C and D of the improvements plan.
 
-Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), the rest is #12, #15, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), D5 is built (the flood 4 Dec 2026, the clock rule 14 Dec 2026, #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18 (D7, #22, built 14 Dec 2026; D8, #23, built 14 Dec 2026; D9, #26, built 14 Dec 2026). D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
+Of the improvements plan (checked against the code 13 Dec 2026): Parts A and B are built (2 Dec 2026); in Part C the 3 v 3 balance is done (2 Dec 2026, every nation 44-56%), units per player is decided (15 Dec 2026, #15: `MAX_UNITS` stays 72), the rest is #12, #24 and #27; in Part D, D1 player names is done (4 Dec 2026, 16 characters; the deploy screen's ally zones still show no names), D5 is built (the flood 4 Dec 2026, the clock rule 14 Dec 2026, #20), and D2, D4, D6 to D10 are #17, #16, #21, #22, #23, #26 and #18 (D7, #22, built 14 Dec 2026; D8, #23, built 14 Dec 2026; D9, #26, built 14 Dec 2026). D3 (a lobby note that the battle ends for everyone if the host leaves) is built (13 Dec 2026, #35).
 
 ## Order
 
@@ -50,7 +50,7 @@ Goal: everything that must be true before the link is given out widely. Each nee
 | 13 | Check the name "Field of Kings" (O10) | S | |
 | 14 | Bring the shared artifact page up to date | S | |
 | 12 | Find out how many people the shared page's room allows | S | 14 |
-| 15 | Decide the number of units per player in seven- and eight-army battles | S | 11 |
+| 15 | Decide the number of units per player in seven- and eight-army battles: decided 15 Dec 2026 (owner's answer: `MAX_UNITS` stays 72; dependency on #11 waived) | S | 11 |
 
 ## M3 Online play that forgives
 
