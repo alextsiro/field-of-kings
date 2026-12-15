@@ -1526,7 +1526,8 @@ step down loses the Companions and fell to 9% in the first candidate, so it may 
 ## All against all: fifth step, a Macedon pick between "with Companions" and "without" (issue 88), 15 Dec 2026, branch issue-88-ffa-fifth on ca8c95f: tried, not kept
 
 Aim: at three armies of all against all, find a Macedon pick between its pick with the Companions (67.5% beside the
-India and Sparta picks in the fourth step) and without them (21.4%), tested together with India's chariot-free pick
+India and Sparta picks in the fourth step, branch `issue-88-ffa-fourth` and the issue #88 comment of 15 Dec 08:01 UTC;
+`main` has no fourth-step section) and without them (21.4%), tested together with India's chariot-free pick
 3-5-3-2-0 (`NKF[3]` 1.11) and Sparta's pick without its allied hoplites 2-3-2-1-1-0 (0.69) from the fourth step; keep the
 values only if the largest gap from chance (33.3%) in the confirming run is below `main`'s 14.8. **Result: none of
 the three confirming runs beat 14.8 (18.6, 19.9 and 22.2), so no value was changed; `main` is as it was.** Linux cloud session, 2 worker
@@ -1573,7 +1574,7 @@ and 39.7 in the other runs) and Qin (16.7%) out. Start places 31.3-34.8%, leader
 
 **What it shows.** India and Sparta sit inside 33.3 +/- 8 in every run with their fourth-step picks (India 34.9 and
 41.3, Sparta 28.6 and 27.0), and Macedon's one-phalanx steps are about 15 points each (Companions kept: 3 phalanxes
-51.9-67.5%, 2 phalanxes 2 Thessalians 51.9, 2 phalanxes 1 Thessalian 35.7). The nations not touched move by 10-15
+55.6-67.5%, 2 phalanxes 2 Thessalians 51.9, 2 phalanxes 1 Thessalian 35.7). Nations move by 10-15
 points between runs of 126-189 battles a nation (Vikings 39.7 to 53.2, Qin 24.9 to 16.7, Persia 18.5 to 30.2 with one
 levy; in run 3 the Vikings a step down still 43.3, Qin a step up fell to 11.1), so a largest gap below 14.8 over eight nations needs either more battles per run than one sprint allows on 2
 threads (about 0.6 battles a second) or a quieter measure. Next: keep Macedon 2-1-1-1-1-1-0 (0.74), India 3-5-3-2-0
