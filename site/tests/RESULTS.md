@@ -1127,20 +1127,20 @@ alone. The game file is unchanged.** Linux cloud session, 2 or 3 worker threads 
 
 **Screening** (`make.mjs rr --size 4 --rounds 2 --vs sparta --seed 2470 --force 'sparta=...'`, 28 battles each, the
 same battles for every pick, played with a copy of the game with the hoplite Macedon through `run.mjs --game`; Sparta's
-roster order: Spartiates 110, perioikoi 75, helots 40, archers 60, cavalry 75, allied hoplites 75). Sparta's pick today,
-1-2-1-1-1-1 (510 points), fields exactly that at every 4 v 4 pairing (budget 522, cap 7 or 8).
+roster order: Spartiates 110, perioikoi 75, helots 40, archers 60, cavalry 75, allied hoplites 70). Sparta's pick today,
+1-2-1-1-1-1 (505 points), fields exactly that at every 4 v 4 pairing (budget 522, cap 7 or 8).
 
 | Sparta | Points | What changes | Sparta's rate (28 battles) |
 |---|---|---|---|
-| 1-2-1-1-1-1 (`main`) | 510 | | 53.6% |
+| 1-2-1-1-1-1 (`main`) | 505 | | 53.6% |
 | 1-2-1-1-1-0 | 435 | no allied hoplites | **35.7** |
-| 0-3-1-1-1-1 | 475 | a perioikoi unit for the Spartiates | 25.0 |
-| 1-1-1-1-1-1 | 435 | a perioikoi less | 10.7 |
-| 1-2-0-1-1-1 | 470 | no helots | 3.6 |
-| 1-1-2-1-1-1 | 475 | helots for a perioikoi | 57.1 |
-| 1-2-2-1-0-1 | 475 | helots for the cavalry | 71.4 |
+| 0-3-1-1-1-1 | 470 | a perioikoi unit for the Spartiates | 25.0 |
+| 1-1-1-1-1-1 | 430 | a perioikoi less | 10.7 |
+| 1-2-0-1-1-1 | 465 | no helots | 3.6 |
+| 1-1-2-1-1-1 | 470 | helots for a perioikoi | 57.1 |
+| 1-2-2-1-0-1 | 470 | helots for the cavalry | 71.4 |
 | 1-2-2-1-1-0 | 475 | helots for the allied hoplites | 75.0 |
-| 1-2-2-0-1-1 | 490 | helots for the archers | 7.1 |
+| 1-2-2-0-1-1 | 485 | helots for the archers | 7.1 |
 
 Nothing landed between 36 and 54%: one unit less, or the Spartiates traded, costs 18-50 points; a second helot unit
 adds 4-21. The archers and the single helot unit decide most (dropping either: 7% and 4%). The nearest step down,
