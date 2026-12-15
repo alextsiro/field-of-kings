@@ -180,7 +180,7 @@ group('armies', () => {
     assert.deepEqual(G.NKF[8], { macedon: 1.05, persia: 1.09, athens: 0.86, india: 0.94, qin: 1.1, sparta: 0.96, rome: 0.96, vikings: 0.88 });
     // three and four armies as tuned in the third step of issue 88 (15 Dec 2026, site/tests/RESULTS.md)
     assert.deepEqual(G.NKF[3], { macedon: 0.74, persia: 1.55, athens: 0.79, india: 1.11, qin: 1.25, sparta: 0.69, rome: 1.09, vikings: 0.74 });
-    assert.deepEqual(G.NKF[4], { macedon: 1.16, persia: 1.57, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.85, rome: 0.96, vikings: 0.83 });
+    assert.deepEqual(G.NKF[4], { macedon: 1.16, persia: 1.57, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.84, rome: 0.96, vikings: 0.83 });
     for (const k of [3, 4, 6, 8]) assert.deepEqual(Object.keys(G.NKF[k]).sort(), [...NATIONS].sort(), 'NKF[' + k + '] names every nation');
     for (const f of NATIONS) {
       assert.equal(G.nkfOf(f, 2), 1);
@@ -243,6 +243,8 @@ group('armies', () => {
     assert.deepEqual(own(ffa(3, 'sparta'), 'sparta'), ['2-3-2-1-1-0', '2-3-2-1-1-0', '2-3-2-1-1-0']);
     // the Vikings at three armies (seventh step): NKF 0.74, a bondi less than at 0.84, from their own Historical pick
     assert.deepEqual(own(ffa(3, 'vikings'), 'vikings'), ['2-4-1-2-1', '2-4-1-2-1', '2-4-1-2-1']);
+    // Sparta at four armies (eighth step): NKF 0.84, a helot less than at 0.85
+    assert.deepEqual(own(ffa(4, 'sparta'), 'sparta'), ['2-3-1-1-1-1', '2-3-1-1-1-1', '2-3-1-1-1-1', '2-3-1-1-1-1']);
     // team battles and Friends vs computer: no nf, so PRESET_F is never read; the same armies with PRESET_F emptied
     const without = fn => { const keep = { 3: PF[3], 4: PF[4] }; delete PF[3]; delete PF[4]; try { return fn(); } finally { Object.assign(PF, keep); } };
     for (const L of [teams(2, 1, 'india'), teams(2, 2, 'india'), teams(3, 3, NATIONS.slice(2)), teams(2, 2, 'india', 'bots', 'general'), teams(4, 4, NATIONS)]) {
