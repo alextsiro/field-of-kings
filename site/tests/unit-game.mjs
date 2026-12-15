@@ -179,15 +179,17 @@ group('armies', () => {
     // seven or eight armies: NK[8] as it stood on 14 Dec 2026, then the tenth step of issue 88 (15 Dec 2026): India and Qin
     // up, Sparta and the Vikings down; whatever NK[8] becomes later
     assert.deepEqual(G.NKF[8], { macedon: 1.05, persia: 1.09, athens: 0.86, india: 1.2, qin: 1.35, sparta: 0.92, rome: 0.96, vikings: 0.84 });
+    // seven armies a key of their own (eleventh step of issue 88, 15 Dec 2026): NKF[8] with the Vikings down and Persia up
+    assert.deepEqual(G.NKF[7], { macedon: 1.05, persia: 1.35, athens: 0.86, india: 1.2, qin: 1.35, sparta: 0.92, rome: 0.96, vikings: 0.72 });
     // three and four armies as tuned in the third step of issue 88 (15 Dec 2026, site/tests/RESULTS.md)
     assert.deepEqual(G.NKF[3], { macedon: 0.74, persia: 1.55, athens: 0.79, india: 1.11, qin: 1.25, sparta: 0.69, rome: 1.09, vikings: 0.74 });
     assert.deepEqual(G.NKF[4], { macedon: 1.16, persia: 1.57, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.84, rome: 0.96, vikings: 0.83 });
-    for (const k of [3, 4, 6, 8]) assert.deepEqual(Object.keys(G.NKF[k]).sort(), [...NATIONS].sort(), 'NKF[' + k + '] names every nation');
+    for (const k of [3, 4, 6, 7, 8]) assert.deepEqual(Object.keys(G.NKF[k]).sort(), [...NATIONS].sort(), 'NKF[' + k + '] names every nation');
     for (const f of NATIONS) {
       assert.equal(G.nkfOf(f, 2), 1);
       assert.equal(G.nkfOf(f, 3), G.NKF[3][f]); assert.equal(G.nkfOf(f, 4), G.NKF[4][f]);
       assert.equal(G.nkfOf(f, 5), G.NKF[6][f]); assert.equal(G.nkfOf(f, 6), G.NKF[6][f]);
-      assert.equal(G.nkfOf(f, 7), G.NKF[8][f]); assert.equal(G.nkfOf(f, 8), G.NKF[8][f]);
+      assert.equal(G.nkfOf(f, 7), G.NKF[7][f]); assert.equal(G.nkfOf(f, 8), G.NKF[8][f]);
     }
     assert.equal(G.nkfOf('nowhere', 3), 1);
     // every size: all against all uses NKF, a team battle of the same armies NK, and NK changes never reach all against all
@@ -237,6 +239,9 @@ group('armies', () => {
     assert.deepEqual(india(mix(4)), [[4, 18, '3-6-3-2-0']]);
     assert.deepEqual(india(mix(6)), [[6, 12, '2-4-3-2-1']]);   // five or six armies: India's own pick, as before
     assert.deepEqual(india(mix(8)), [[8, 9, '1-3-2-2-1']]);   // tenth step: NKF[8] 1.2, its own Historical pick scaled
+    // eleventh step: seven armies (every nation but Macedon) read NKF[7]: the Vikings a bondi less, Persia a chariot and an archer more
+    const seven = G.buildArmies(ffa(7, NATIONS.slice(1)), -1).map(B => { const c = G.defaultSpec(B).c; return [B.faction, B.nf, ROSTER[B.faction].map(e => c[e.type] || 0).join('-')]; });
+    assert.deepEqual(seven.filter(([f]) => f === 'vikings' || f === 'persia'), [['persia', 8, '2-1-2-2-2'], ['vikings', 8, '1-2-0-1-1']]);
     // every Indian army of an all-against-all of India alone gets it; budget and cap from NKF
     assert.deepEqual(india(ffa(3, 'india')), [[3, 23, '3-5-3-2-0'], [3, 23, '3-5-3-2-0'], [3, 23, '3-5-3-2-0']]);
     // Macedon and Sparta alone at three armies field their PRESET_F picks as written too
