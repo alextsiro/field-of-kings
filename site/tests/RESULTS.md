@@ -1133,6 +1133,7 @@ shared with another run):
 ```sh
 node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 87021 --out c21.jsonl    # 168
 node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87032 --out c32.jsonl    # 168
+node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87132 --out c32b.jsonl   # 168 more
 node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 87043 --out c43.jsonl    # 168
 node tests/balance/run.mjs <list> --out <results> --workers 1; node tests/balance/sum.mjs <results>
 ```
@@ -1141,6 +1142,8 @@ node tests/balance/run.mjs <list> --out <results> --workers 1; node tests/balanc
 |---|---|---|---|---|
 | 2 v 1 | 168 | 36.3% | 49.4% (41.9-56.9) | Rome 81, Vikings 81, Persia 52, Sparta 52, Macedon 48, Athens 43, Qin 33, India 5 |
 | 3 v 2 | 168 | 38.7% | 46.4% (39.1-54.0) | Athens 90, Rome 76, Vikings 62, Persia 57, Sparta 43, Macedon 24, Qin 14, India 5 |
+| 3 v 2, second seed | 168 | | 48.2% (40.8-55.7) | Athens 86, Rome 81, Vikings 71, Persia 67, Qin 33, Sparta 24, Macedon 24, India 0 |
+| 3 v 2, both | 336 | | **47.3% (42.0-52.7)** | Athens 88, Rome 79, Vikings 67, Persia 62, Sparta 33, Qin 24, Macedon 24, India 2 (42 each) |
 | 4 v 3 | 168 | 15.5% | 51.8% (44.3-59.2) | Qin 100, Sparta 90, Persia 67, Rome 62, Athens 33, Vikings 24, India 19, Macedon 19 |
 
 No draws, none ran to the time limit; south and north 46-54%. The target (the smaller team 40-60%) is met at every
@@ -1153,3 +1156,13 @@ old file against new): all 4,483 even ones (team 1 v 1 to 4 v 4, Friends vs comp
 all against all of 3 to 8) identical. 28 seeded battles (the first 10 of `rr --size 2 --seed 2026`, 10 of `rr --size 3
 --seed 2027`, 8 of `rr --size 4 --seed 2028`) played with the game of 865d576 and the new one: byte-identical result
 lines (`cmp`). Scenarios: all 40 unchanged (none is uneven).
+
+Checks on this branch (in `site/`): CRLF 5,845 of 5,845 lines; `node tests/build-check.mjs` passed; `node
+tests/unit-build.mjs` 53/53; `npm run test:unit` 63/63 (new: `unevenK` and `UNEVEN` exact, the larger team's share and
+caps as before for every nation at 2 v 1, 3 v 1, 4 v 1, 3 v 2, 4 v 2 and 4 v 3, `checkArmies` with the bonus); `node
+tests/t1.mjs 1.1` identical (20 s); `npm run test:relay-unit` 121/121; `npm run test:scenarios` 40/40 unchanged;
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs` in Chromium: 141 passed, the only failures Firefox and WebKit
+not installed here and T6.3 battle speed 0.941 at 60 frames a second while two balance runs and another builder's
+tests shared the 4 cores (passed in the coverage run: 1.003 / 1.002 / 1.001); `npm run coverage -- --quick` (with
+`PERF_REPORT_ONLY=1`): every suite passed, game 90.1%, relay 100%, stand-in 100%, build 97.4%, overall 90.9%; floor
+raised (game 89.6 to 90.1, overall 90.5 to 90.9).
