@@ -113,7 +113,7 @@ function checkArmies(L, me, label) {
     assert.equal(B.owner, s.i === me ? 'local' : s.k === 'h' || s.k === 'p' ? 'peer' : 'ai', label + ': owner');
     assert.equal(B.nb, nb);
     const bud = L.kind === 'bots' && B.team === 1 ? LEVELS[B.level].bud : 1;
-    close(B.bk, G.BK(n) * G.nkOf(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud, 1e-12);
+    close(B.bk, G.BK(n) * (L.kind === 'ffa' ? G.nkfOf : G.nkOf)(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud, 1e-12);
     assert.ok(B.cap >= 1, label + ': cap at least 1');
     assert.ok(HEROES[B.hero], label + ': hero exists ' + B.hero);
     // zones inside the field, the front centre inside its own zone
@@ -172,6 +172,42 @@ group('armies', () => {
       assert.equal(G.nkOf(f, 7), G.NK[8][f]); assert.equal(G.nkOf(f, 8), G.NK[8][f]);
     }
     assert.equal(G.nkOf('nowhere', 6), 1);
+  });
+  check('all against all has its own correction (issue 88): NKF by the number of armies, team battles keep NK', () => {
+    // the frozen copy for seven or eight armies: NK[8] as it stood on 14 Dec 2026, whatever NK[8] becomes later
+    assert.deepEqual(G.NKF[8], { macedon: 1.05, persia: 1.09, athens: 0.86, india: 0.94, qin: 1.1, sparta: 0.96, rome: 0.96, vikings: 0.88 });
+    for (const k of [3, 4, 6, 8]) assert.deepEqual(Object.keys(G.NKF[k]).sort(), [...NATIONS].sort(), 'NKF[' + k + '] names every nation');
+    for (const f of NATIONS) {
+      assert.equal(G.nkfOf(f, 2), 1);
+      assert.equal(G.nkfOf(f, 3), G.NKF[3][f]); assert.equal(G.nkfOf(f, 4), G.NKF[4][f]);
+      assert.equal(G.nkfOf(f, 5), G.NKF[6][f]); assert.equal(G.nkfOf(f, 6), G.NKF[6][f]);
+      assert.equal(G.nkfOf(f, 7), G.NKF[8][f]); assert.equal(G.nkfOf(f, 8), G.NKF[8][f]);
+    }
+    assert.equal(G.nkfOf('nowhere', 3), 1);
+    // every size: all against all uses NKF, a team battle of the same armies NK, and NK changes never reach all against all
+    for (let n = 3; n <= 8; n++) {
+      const F = G.buildArmies(ffa(n, NATIONS), 0);
+      F.forEach(B => close(B.bk, G.BK(n) * G.nkfOf(B.faction, n), 1e-12));
+      const a = Math.floor(n / 2), T = G.buildArmies(teams(a, a, NATIONS.slice(0, 2 * a)), 0);
+      T.forEach(B => close(B.bk, G.BK(2 * a) * G.nkOf(B.faction, 2 * a), 1e-12));
+      const key = n <= 4 ? 4 : n <= 6 ? 6 : 8, keep = JSON.stringify(G.NK[key]);
+      for (const f of NATIONS) G.NK[key][f] = 2;
+      try { assert.deepEqual(G.buildArmies(ffa(n, NATIONS), 0).map(B => [B.bk, B.cap]), F.map(B => [B.bk, B.cap]), 'NK does not reach all against all of ' + n); }
+      finally { Object.assign(G.NK[key], JSON.parse(keep)); }
+    }
+  });
+  check('all against all: the armies NKF gives (the first n nations, Historical picks), seven or eight armies as before', () => {
+    const want = {
+      3: [['macedon', 20, '3-1-1-1-2-1-0'], ['persia', 31, '4-3-3-3-4'], ['athens', 16, '5-3-1-1-1']],
+      4: [['macedon', 15, '3-1-1-1-2-1-0'], ['persia', 19, '3-2-3-2-3'], ['athens', 11, '5-1-1-1-1'], ['india', 21, '3-6-3-2-2']],
+      6: [['macedon', 9, '3-1-1-0-1-1-0'], ['persia', 14, '2-1-4-3-3'], ['athens', 8, '4-1-1-1-1'], ['india', 12, '2-4-3-2-1'], ['qin', 12, '4-3-2-1-1'], ['sparta', 8, '2-2-1-1-1-1']],
+      // the same armies as before issue 88 (NKF[8] is NK[8] of 14 Dec 2026)
+      8: [['macedon', 8, '2-0-1-0-1-1-1'], ['persia', 9, '2-1-2-1-1'], ['athens', 6, '3-1-1-1-0'], ['india', 7, '1-2-2-1-1'], ['qin', 9, '2-2-1-1-1'], ['sparta', 7, '2-2-0-1-1-0'], ['rome', 7, '2-1-1-2-1'], ['vikings', 7, '1-4-0-1-1']],
+    };
+    for (const n of [3, 4, 6, 8]) {
+      const A = G.buildArmies(ffa(n, NATIONS), -1);
+      assert.deepEqual(A.map(B => { const c = G.defaultSpec(B).c; return [B.faction, B.cap, ROSTER[B.faction].map(e => c[e.type] || 0).join('-')]; }), want[n], 'ffa ' + n);
+    }
   });
   check('team battles: 1 v 1 to 4 v 4, even and uneven, every nation', () => {
     for (let a = 1; a <= 4; a++) for (let b = 1; b <= 4; b++) for (const f of NATIONS) checkArmies(teams(a, b, f), 0, `team ${a}v${b} ${f}`);
