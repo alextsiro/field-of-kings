@@ -1462,3 +1462,82 @@ not reported-only in the coverage run, while two balance runs and another builde
 
 Next: three armies, Sparta and Macedon down and India up, confirmed with about 200 battles a nation (Macedon's next
 step down loses the Companions and fell to 9% in the first candidate, so it may need a pick of its own in `PRESET_F`).
+
+## All against all: fifth step, a Macedon pick between "with Companions" and "without" (issue 88), 15 Dec 2026, branch issue-88-ffa-fifth on ca8c95f: tried, not kept
+
+Aim: at three armies of all against all, find a Macedon pick between its pick with the Companions (67.5% beside the
+India and Sparta picks in the fourth step) and without them (21.4%), tested together with India's chariot-free pick
+3-5-3-2-0 (`NKF[3]` 1.11) and Sparta's pick without its allied hoplites 2-3-2-1-1-0 (0.69) from the fourth step; keep the
+values only if the largest gap from chance (33.3%) in the confirming run is below `main`'s 14.8. **Result: none of
+the three confirming runs beat 14.8 (18.6, 19.9 and 22.2), so no value was changed; `main` is as it was.** Linux cloud session, 2 worker
+threads, machine shared with another builder; `ffamix --armies 3` on Crossroads, each nation in 3 of 8 battles.
+
+**Screening** (`ffamix --armies 3 --count 144 --seed 9511`, the same 144 battles for each Macedon pick, India and Sparta
+forced to the picks above with the balance tools' `force`, 54 battles a nation, ranges about +/- 13):
+
+| Nation | Macedon 3-1-1-1-1-1-0 (one Thessalian less) | **2-1-1-1-2-1-0 (one phalanx less)** | 3-1-1-0-3-1-0 (a Thessalian for the Companions) |
+|---|---|---|---|
+| Macedon | 55.6% | **42.6** | 59.3 |
+| India | 33.3 | 37.0 | 25.9 |
+| Rome | 38.9 | 37.0 | 38.9 |
+| Vikings | 35.2 | 35.2 | 38.9 |
+| Sparta | 18.5 | 31.5 | 20.4 |
+| Persia | 33.3 | 29.6 | 31.5 |
+| Athens | 27.8 | 27.8 | 27.8 |
+| Qin | 24.1 | 25.9 | 24.1 |
+| Largest gap | 22.3 | 9.3 | 26.0 |
+
+**Confirming run 1** (the game file with `PRESET_F[3]` Macedon 2-1-1-1-2-1-0 and `NKF[3]` Macedon 0.84, India 3-5-3-2-0
+and 1.11, Sparta 2-3-2-1-1-0 and 0.69; each fielded exactly as written, budgets 717 / 1,083 / 673 against costs 715 /
+1,080 / 670; fresh seed 9631, 504 battles, 189 a nation, ranges about +/- 7):
+
+| Nation | Run 1 (95% range) | Run 2 (95% range) | Run 3 (95% range) | `main` (third step, 433 battles) |
+|---|---|---|---|---|
+| Macedon | **51.9%** (44.8-58.9) | 35.7 (27.9-44.4) | 30.0 (23.8-37.1) | 42.3 |
+| Vikings | 39.7 (33.0-46.8) | **53.2** (44.5-61.7) | 43.3 (36.3-50.6) | 37.7 |
+| Rome | 39.2 (32.5-46.3) | 30.2 (22.8-38.7) | 36.7 (30.0-43.9) | 41.1 |
+| India | 34.9 (28.5-42.0) | 41.3 (33.1-50.0) | 39.4 (32.6-46.7) | 18.5 |
+| Athens | 29.1 (23.1-35.9) | 32.5 (25.0-41.1) | 34.4 (27.9-41.6) | 27.2 |
+| Sparta | 28.6 (22.6-35.4) | 27.0 (20.0-35.3) | 28.9 (22.8-35.9) | 43.8 |
+| Qin | 24.9 (19.2-31.5) | **16.7** (11.2-24.1) | **11.1** (7.3-16.5) | 29.0 |
+| Persia | **18.5** (13.6-24.7) | 30.2 (22.8-38.7) | 42.8 (35.8-50.1) | 27.0 |
+| Largest gap from chance | 18.6 | 19.9 | 22.2 | 14.8 |
+
+Run 1: start places 30.4 / 32.7 / 36.9%, leader at half time wins 56.9%, battles 3.9 min on average, no draws. Macedon
+still too strong with one phalanx less (screened 42.6% in 54 battles, 51.9% in 189), and Persia fell to 18.5%.
+
+**Confirming run 2** (run 1's game with Macedon a further step down, 2-1-1-1-1-1-0 at `NKF[3]` 0.74, budget 632 against
+cost 625, and Persia 1.65, which adds one levy: 5-3-4-3-4; fresh seed 9741, 336 battles, 126 a nation, ranges about
++/- 9): table above. Macedon on chance (35.7%) and Persia back to 30.2%, but the Vikings (53.2%, `NKF[3]` unchanged; 37.7
+and 39.7 in the other runs) and Qin (16.7%) out. Start places 31.3-34.8%, leader at half time wins 51.2%, 4.0 min.
+
+**What it shows.** India and Sparta sit inside 33.3 +/- 8 in every run with their fourth-step picks (India 34.9 and
+41.3, Sparta 28.6 and 27.0), and Macedon's one-phalanx steps are about 15 points each (Companions kept: 3 phalanxes
+51.9-67.5%, 2 phalanxes 2 Thessalians 51.9, 2 phalanxes 1 Thessalian 35.7). The nations not touched move by 10-15
+points between runs of 126-189 battles a nation (Vikings 39.7 to 53.2, Qin 24.9 to 16.7, Persia 18.5 to 30.2 with one
+levy; in run 3 the Vikings a step down still 43.3, Qin a step up fell to 11.1), so a largest gap below 14.8 over eight nations needs either more battles per run than one sprint allows on 2
+threads (about 0.6 battles a second) or a quieter measure. Next: keep Macedon 2-1-1-1-1-1-0 (0.74), India 3-5-3-2-0
+(1.11) and Sparta 2-3-2-1-1-0 (0.69) as the base (each near chance in the runs where it played), and confirm over about
+300 battles a nation (800 battles: some 25 minutes on 2 threads), pooling runs with the same values; Qin at three
+armies needs a look of its own (16.7 and 11.1 beside these picks; its own pick, not only `NKF`).
+
+**Unchanged elsewhere** (run 1's game against `origin/main`, own script: 4,000 seeded random lineups, armies compared as
+`bk`, cap, `nb`, `nf` and `defaultSpec`): team 1,297 of 1,297 identical, Friends vs computer 1,297 of 1,297, all against
+all of 4, 5, 6, 7 and 8 armies 216, 208, 253, 259 and 232 all identical; three armies 70 of 238 identical (lineups with
+Macedon, India or Sparta, and the caps that share 72 by weight). With run 1's game `npm run test:unit` passed 65 checks
+after pinning the new values (three armies: Macedon cap 18 2-1-1-1-2-1-0, Persia cap 34, India 3-5-3-2-0 cap 21 in the
+mixed lineup and 23 alone, Macedon and Sparta 23 alone); CRLF 5,869 of 5,869 lines. Both the game change and those test
+changes were reverted, as no value is kept, so the other suites were not run.
+
+**Confirming run 3** (run 2's game with the Vikings a step down, `NKF[3]` 0.78, 2-5-1-1-1 in place of 2-5-1-2-1, and Qin a
+step up, 1.3, 5-5-2-2-1 in place of 5-5-2-1-1; fresh seed 9851, 480 battles, 180 a nation, ranges about +/- 7): table
+above (third column). Macedon 30.0% and Sparta 28.9% on chance again, India 39.4, but Qin fell to **11.1%** with a horse
+archer more (largest gap 22.2) and Persia rose to 42.8. Start places 31.5-35.0%, leader at half time wins 55.9%, 4.0 min.
+With run 3's game: CRLF 5,869 of 5,869 lines, `build-check.mjs` passed, `unit-build.mjs` 53 passed, `npm run test:unit`
+65 passed (values pinned as in run 3: three armies Macedon cap 15 2-1-1-1-1-1-0, Persia cap 36 5-3-4-3-4),
+`test:relay-unit` 121 passed, `t1.mjs 1.1` all passed (25 s; Classic identical). Reverted with the rest; scenarios not
+run, as no value is kept.
+
+Result files: every result line was checked against its own job list (seed, nations, start turn, forced picks): screening
+432 of 432, run 3 480 of 480 (the shared scratch folder also held another builder's job lists, under other names; none
+of its lines were in these results).
