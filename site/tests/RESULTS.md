@@ -2046,3 +2046,53 @@ at four armies fields 2-3-1-1-1-1.
 
 Left: three and four armies are now within target on runs of 180 and 240 battles a nation; five to eight armies have had
 no fresh runs since the first step (`NKF[6]`, `NKF[8]`); a second fresh four-army run would show whether Sparta's step holds.
+
+## All against all: ninth step, fresh runs at four, six and eight armies (issue 88), 15 Dec 2026, branch issue-88-ffa-nine on 08e9a5d: measured, no value changed
+
+Aim: a second fresh-seed four-army run (does Sparta's step of #103 hold?) and the first fresh runs at five to eight armies
+since the first step (`NKF[6]`, `NKF[8]`; `NKF[8]` is the frozen copy of `NK[8]`). A value would change only on a paired
+run showing fewer nations out and a smaller largest gap; the runs took the session's time, so none was tried. Game file
+of `main` (08e9a5d), Linux cloud session, 4 cores shared with another builder (load 8-12), 4 worker threads (2 for four
+armies, 1 each for six and eight), each run stopped at 45 minutes and cut to a prefix in which every nation played
+equally often. No draws, none unfinished, no errors.
+
+```sh
+node tests/balance/make.mjs ffamix --armies 4 --count 960 --seed 10041   # first 674 played: 337 a nation
+node tests/balance/make.mjs ffamix --armies 6 --count 400 --seed 10061   # first 288 played: 216 a nation
+node tests/balance/make.mjs ffamix --armies 8 --count 200 --seed 10081   # all 200: every nation in every battle
+```
+
+| Nation | 4 armies (chance 25.0) | 95% range | 6 armies (chance 16.7) | 95% range | 8 armies (chance 12.5) | 95% range |
+|---|---|---|---|---|---|---|
+| Macedon | 25.8% | 21.4-30.7 | 17.6% | 13.1-23.2 | 9.0% | 5.8-13.8 |
+| Persia | 26.4 | 22.0-31.4 | 19.4 | 14.7-25.2 | 8.0 | 5.0-12.6 |
+| Athens | 29.7 | 25.0-34.8 | 16.2 | 11.9-21.7 | 13.5 | 9.4-18.9 |
+| India | 25.8 | 21.4-30.7 | 12.5 | 8.7-17.6 | **3.5** | 1.7-7.0 |
+| Qin | 19.3 | 15.4-23.8 | 19.4 | 14.7-25.2 | **0.0** | 0.0-1.9 |
+| Sparta | 31.5 | 26.7-36.6 | 12.0 | 8.3-17.1 | **26.0** | 20.4-32.5 |
+| Rome | 19.3 | 15.4-23.8 | 24.1 | 18.9-30.2 | 13.0 | 9.0-18.4 |
+| Vikings | 22.3 | 18.1-27.0 | 12.0 | 8.3-17.1 | **27.0** | 21.3-33.5 |
+| Largest gap from chance | **6.5** (Sparta) | | **7.4** (Rome) | | 14.5 (Vikings) | |
+| Nations outside +/- 8 | **0** | | **0** | | 4 | |
+| Root mean square gap | 4.2 | | 4.1 | | 9.1 | |
+| Start places | 23.0-27.4% | | 15.3-19.4% | | 6.0-17.5% | |
+| Average length | 4.7 min | | 5.7 min | | 6.4 min | |
+| Leader at half time won | 58.6% | | 59.4% | | 54.3% | |
+
+- **Four armies: Sparta's step holds.** Every nation within 25 +/- 8 on 337 battles a nation (ranges about +/- 5); Sparta
+  31.5% the highest (33.3 on `main` before #103, 30.0 after, on seed 9981), Qin and Rome 19.3 the lowest. Two runs now.
+- **Six armies: within target** on 216 battles a nation, the first fresh run since the first step (the reviewer's seed
+  4444, 60 a nation, had a largest gap of 15.0): Rome 24.1% the highest, India, Sparta and the Vikings 12.0-12.5 the
+  lowest. Armies fielded (one each, every battle): Qin 4-3-2-1-1 (868 men), Persia 2-1-4-3-3 (810), India 2-4-3-2-1
+  (746), Athens 4-2-1-1-1 or 4-1-1-1-1 (717), Rome 4-1-1-3-1 or 3-1-1-3-1 (711), Macedon 3-1-1-0-1-1-0 (696), Sparta
+  2-2-1-1-1-1 (622), Vikings 2-2-1-1-1 (576).
+- **Eight armies: far off.** Four nations outside 12.5 +/- 8: the Vikings 27.0% and Sparta 26.0% above, India 3.5% and
+  Qin **0 of 200** below. `NKF[8]` (frozen from `NK[8]`, tuned for 4 v 4) was never tuned for all against all. At eight
+  armies each nation fields one fixed army against every lineup (all eight nations in every battle): Vikings 1-4-0-1-1
+  (624 men), Persia 2-1-2-1-1 (578), Qin 2-2-1-1-1 (536), Macedon 2-0-1-0-1-1-1 (532), Rome 2-1-1-2-1 (516), Athens
+  3-1-1-1-0 (504), Sparta 2-2-0-1-1-0 (492), India 1-2-2-1-1 (410). Place 3 won 6.0% (12 of 200; others 10.5-17.5%),
+  probably noise of 200 battles with eight places. Seven armies not run.
+
+Left: eight (and seven) armies need their own `NKF[8]` (and, for India and Qin, perhaps a `PRESET_F[8]` pick), judged on
+paired runs: about 200 battles of eight armies take 45 minutes on one thread; Qin and India up, Sparta and the Vikings
+down. Three armies was checked fresh in #103 (seed 9991); four and six armies are within target on fresh runs.
