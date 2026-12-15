@@ -1132,22 +1132,28 @@ shared with another run):
 
 ```sh
 node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 87021 --out c21.jsonl    # 168
+node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 87121 --out c21b.jsonl   # 168 more
 node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87032 --out c32.jsonl    # 168
 node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87132 --out c32b.jsonl   # 168 more
 node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 87043 --out c43.jsonl    # 168
+node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 87143 --out c43b.jsonl   # 168 more
 node tests/balance/run.mjs <list> --out <results> --workers 1; node tests/balance/sum.mjs <results>
 ```
 
 | Case | Battles | Smaller team before (#24) | Smaller team now (95% range) | By the smaller team's nation (21 battles each) |
 |---|---|---|---|---|
 | 2 v 1 | 168 | 36.3% | 49.4% (41.9-56.9) | Rome 81, Vikings 81, Persia 52, Sparta 52, Macedon 48, Athens 43, Qin 33, India 5 |
+| 2 v 1, second seed | 168 | | 47.6% (40.2-55.1) | Vikings 86, Persia 62, Rome 57, Macedon 52, Athens 43, Qin 38, Sparta 33, India 10 |
+| 2 v 1, both | 336 | | **48.5% (43.2-53.8)** | Vikings 83, Rome 69, Persia 57, Macedon 50, Athens 43, Sparta 43, Qin 36, India 7 (42 each) |
 | 3 v 2 | 168 | 38.7% | 46.4% (39.1-54.0) | Athens 90, Rome 76, Vikings 62, Persia 57, Sparta 43, Macedon 24, Qin 14, India 5 |
 | 3 v 2, second seed | 168 | | 48.2% (40.8-55.7) | Athens 86, Rome 81, Vikings 71, Persia 67, Qin 33, Sparta 24, Macedon 24, India 0 |
 | 3 v 2, both | 336 | | **47.3% (42.0-52.7)** | Athens 88, Rome 79, Vikings 67, Persia 62, Sparta 33, Qin 24, Macedon 24, India 2 (42 each) |
 | 4 v 3 | 168 | 15.5% | 51.8% (44.3-59.2) | Qin 100, Sparta 90, Persia 67, Rome 62, Athens 33, Vikings 24, India 19, Macedon 19 |
+| 4 v 3, second seed | 168 | | 51.2% (43.7-58.6) | Sparta 86, Qin 81, Rome 67, Persia 62, Athens 38, Vikings 38, India 24, Macedon 14 |
+| 4 v 3, both | 336 | | **51.5% (46.2-56.8)** | Qin 90, Sparta 88, Persia 64, Rome 64, Athens 36, Vikings 31, India 21, Macedon 17 (42 each) |
 
-No draws, none ran to the time limit; south and north 46-54%. The target (the smaller team 40-60%) is met at every
-size. By nation the spread stays wide, as it was before (#24: 0-86%); same-nation teams of uneven size are a different
+1,008 battles in all; no draws, none ran to the time limit; south and north 48-52% over each pair of runs. The target
+(the smaller team 40-60%) is met at every size, and with 336 battles a size the whole 95% range lies inside it. By nation the spread stays wide, as it was before (#24: 0-86%); same-nation teams of uneven size are a different
 army mix from the even battles `NK` was tuned on, and India's smaller teams lose nearly always: a per-nation matter for
 `NK`/`PRESET_N`, outside this issue.
 
