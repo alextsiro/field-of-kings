@@ -77,6 +77,7 @@ Goal: computer armies that surprise and cooperate, battles that always end, and 
 | 24 | Measure the balance cases never measured with the final values | L | 19 |
 | 25 | Measure and tune balance with fog of war on: measured 14 Dec 2026 | M | 19 |
 | 81 | All against all with fog: six armies grind on past 8:00: fixed 14 Dec 2026 (369 s against 370 without fog) | M | 25 |
+| 88 | All against all: its own nation correction (`NKF`), so Persia, Qin and India are not far below chance: built 15 Dec 2026, target not yet met at every size (see RESULTS.md) | M | 24 |
 
 Do 24 after 21 and 23 where possible: both change how the computer plays, which moves the numbers.
 

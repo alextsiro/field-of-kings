@@ -929,3 +929,88 @@ Every clear miss either sits in code outside `NK`/`PRESET_N` (the uneven-team eq
 a team size that is in range (all against all uses the team battles' `NK` keys). 4 v 4 could be tuned through `NK[8]`
 alone (only seven- or eight-army battles use it, which includes 4 v 3 and all against all of seven or eight), but a
 screening plus a confirming round-robin at the December size (672 battles), and the browser suites a game change needs, did not fit before this sprint's deadline.
+
+## All against all: its own nation correction (issue 88), 15 Dec 2026, branch issue-88-ffa-correction on 926f3ee
+
+All against all no longer uses the team battles' `NK`: `buildArmies` takes `nkfOf(fac, n)` when `L.kind === 'ffa'`,
+from the new table `NKF` (keys 3, 4, 6 for five or six armies, 8 for seven or eight). `NKF[8]` is a frozen copy of
+`NK[8]` as it stood on 14 Dec 2026, so all against all of seven or eight plays exactly as before and the `NK[8]` tuning
+of #24 (another branch) cannot reach it; `NK` itself is untouched, so team battles cannot change.
+
+**Team battles unchanged.** The armies (budget share, cap, King or lieutenant, Historical composition) of every job of
+seeded lists were compared between the game of `origin/main` and the new one: 2 v 2 round-robin 1,120 jobs, 3 v 3 840,
+4 v 4 672, mixed 3 v 3 and 4 v 4 400 each, Friends vs computer 3 v 3 at General 56, uneven 4 v 3 56, all against all
+of 7 and of 8 40 each: all identical (all against all of 3: 40 of 40 different, as meant). 14 battles (four 2 v 2,
+three 3 v 3, three 4 v 4, two Friends vs computer, two all against all of 7) played with both files gave
+byte-identical result lines (`cmp`). Unit checks (`npm run test:unit`, group armies) pin `NKF[8]`, the armies NKF
+gives at 3, 4, 6 and 8 armies, that team battles still use `nkOf`, and that changing `NK` does not move any army of
+all against all.
+
+**Method.** Computer only, `make.mjs ffamix` (each battle a different set of nations from a shuffled bag, the start
+circle turned one place per battle), abilities on, objectives, fog and flood off, 2 worker threads on a 4-core
+session shared with another agent. Four rounds of values, each played on fresh seeds; the values of each size were
+then taken from the round whose result was nearest the target, and **the table below is that round's own run** (a
+size's battles depend only on its own `NKF` key, so the run of round 3 is the confirmation for three armies, round 4
+for four and six). Target: each nation within chance +/- 8 points. With 45-60 battles a nation the 95% range of one
+rate is +/- 10 to 14 points, so even a perfectly fair set of values would show some nations outside +/- 8 in a run
+this size; the ranges are given for that reason.
+
+```sh
+node tests/balance/make.mjs ffamix --armies 3 --count 120 --seed 901 --out c3.jsonl   # round 3 (final for three)
+node tests/balance/make.mjs ffamix --armies 4 --count 120 --seed 912 --out d4.jsonl   # round 4 (final for four)
+node tests/balance/make.mjs ffamix --armies 6 --count 80  --seed 913 --out d6.jsonl   # round 4 (final for six)
+node tests/balance/run.mjs <list> --out <results> --workers 2; node tests/balance/sum.mjs <results>
+```
+
+Final values (`NKF`; the team values `NK[4]` / `NK[6]` were the starting point):
+
+| Armies | Macedon | Persia | Athens | India | Qin | Sparta | Rome | Vikings |
+|---|---|---|---|---|---|---|---|---|
+| 3 | 0.98 | 1.45 | 0.79 | 1.47 | 1.25 | 0.84 | 1.01 | 0.84 |
+| 4 | 1.08 | 1.30 | 0.78 | 1.48 | 1.36 | 0.78 | 0.98 | 0.83 |
+| 5-6 | 1.08 | 1.58 | 1.00 | 1.43 | 1.40 | 0.94 | 1.12 | 0.88 |
+| 7-8 (= `NK[8]` of 14 Dec) | 1.05 | 1.09 | 0.86 | 0.94 | 1.10 | 0.96 | 0.96 | 0.88 |
+
+### Results with the final values (win rate, 95% Wilson range; issue 24's figure with the team values beside it)
+
+| Nation | 3 armies (120 battles, 45 each; chance 33.3) | was | 4 armies (120, 60 each; chance 25.0) | was | 6 armies (80, 60 each; chance 16.7) | was |
+|---|---|---|---|---|---|---|
+| Macedon | 40.0% (27.0-54.5) | 56.7 | **36.7%** (25.6-49.3) | 44.2 | 21.7% (13.1-33.6) | 18.3 |
+| Persia | **24.4** (14.2-38.7) | 14.4 | 21.7 (13.1-33.6) | 4.2 | **25.0** (15.8-37.2) | 2.5 |
+| Athens | **42.2** (29.0-56.7) | 46.7 | **33.3** (22.7-45.9) | 35.0 | **8.3** (3.6-18.1) | 18.3 |
+| India | **15.6** (7.7-28.8) | 1.1 | **10.0** (4.7-20.1) | 10.0 | 13.3 (6.9-24.2) | 3.3 |
+| Qin | **24.4** (14.2-38.7) | 6.7 | **15.0** (8.1-26.1) | 17.5 | 18.3 (10.6-29.9) | 3.3 |
+| Sparta | **48.9** (35.0-63.0) | 52.2 | 25.0 (15.8-37.2) | 35.0 | 13.3 (6.9-24.2) | 10.0 |
+| Rome | 33.3 (21.4-47.9) | 31.1 | 30.0 (19.9-42.5) | 26.7 | 21.7 (13.1-33.6) | 24.2 |
+| Vikings | 37.8 (25.1-52.4) | 57.8 | 28.3 (18.5-40.8) | 27.5 | 11.7 (5.8-22.2) | 53.3 |
+| Spread (lowest to highest) | 15.6-48.9 | 1.1-57.8 | 10.0-36.7 | 4.2-44.2 | 8.3-25.0 | 2.5-53.3 |
+| Largest gap from chance | 17.8 | 32.2 | 15.0 | 20.8 | 8.3 | 36.6 |
+
+Bold: more than 8 points from chance. **Six armies meets the target of about 8** (every nation 8.3-25.0 against
+16.7; Athens -8.4 and Persia +8.3 are the only two past 8). **Three and four armies do not yet**: much better than
+before (largest gap 32.2 to 17.8 and 20.8 to 15.0), but at three armies five nations are more than 8 points off (India
+15.6, Persia and Qin 24.4, Athens 42.2, Sparta 48.9) and at four four of them (India 10.0, Qin 15.0, Athens 33.3,
+Macedon 36.7).
+No battle failed, none was a draw, none ran to the time limit; start places stay even (three: 30.0-35.8%, four:
+17.5-29.2%, six: 13.8-21.3%); average length 4.0, 4.7 and 5.3 minutes.
+
+### The rounds (for the next agent)
+
+| Round | Values (3 / 4 / 6 armies) | 3 armies: largest gap | 4 armies | 6 armies |
+|---|---|---|---|---|
+| 1 (seeds 881-883, 96 / 96 / 64 battles) | first guess from issue 24's rates | 30.6 (India 5.6, Athens 63.9) | 22.9 (India 2.1, Sparta 47.9) | 22.9 (Persia 0.0, Vikings 39.6) |
+| 2 (891-893, 120 / 120 / 80) | second | 28.9 (Sparta 62.2, India 6.7) | 15.0 (Vikings 40.0, India 15.0) | 18.3 (India 35.0, Rome 6.7) |
+| 3 (901-903, 120 / 120 / 80) | third; **final for 3** | **17.8** (Sparta 48.9, India 15.6) | 16.7 (Rome 41.7, Qin 11.7) | 10.0 (Macedon 26.7, Rome and India 8.3) |
+| 4 (911-913, 120 / 120 / 80) | fourth; **final for 4 and 6** | 22.2 (Macedon 51.1, India 11.1) | **15.0** (India 10.0, Macedon 36.7) | **8.3** (Persia 25.0, Athens 8.3) |
+
+What was learned:
+
+- Men count decides much of all against all: at six armies the Vikings won 39.6% with 612 men and 11.7% with 516,
+  India 4.2% with 636 and 35.0% with 852 (its army changes in steps of an elephant, 150 points, or an infantry unit).
+  The archer, crossbow and chariot nations need far more budget than in team battles (Persia 1.30-1.58 against
+  1.09-1.13 in `NK`).
+- **India at three armies hardly responds to budget**: 1.12 gave 5.6%, 1.40 gave 6.7%, 1.47 15.6%, 1.56 11.1%
+  (each 45 battles). Its armies grow by a third and fourth elephant there; budget alone may not fix it, and a
+  different pick for India at three armies (a `PRESET_N`-like entry for all against all) is the next thing to try.
+- A run of 60 battles a nation cannot show +/- 8 for all eight nations even when the values are right; confirming
+  the target needs about 200 battles a nation per size (1,600 battles at four armies, roughly an hour on 2 threads).
