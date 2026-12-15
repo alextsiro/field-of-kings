@@ -2268,3 +2268,23 @@ machine); `test:relay-unit` 121 passed; `test:scenarios` 40 of 40 after `--updat
 Left: confirm seven armies on a larger paired run (Persia 5.7% and Rome 22.4% on seed 10071; 105 battles a nation on the
 fresh list is small); Persia at eight armies (5.0%, the lowest); five armies not run on its own since the first step
 (not run here for lack of time: the machine was shared and a seven-army battle took 6 to 15 s).
+
+## e2e `tablet`: "Halt, Charge, the King's ability" flaky in Chromium (issue 107), 15 Dec 2026, branch issue-107-tablet-flake on 8e76f19 (fix 2b90ba0)
+
+Window-less Chromium only (Playwright 1.65.2 wants Chromium build 1255; the machine has 1243, used through `PLAYWRIGHT_BROWSERS_PATH` pointing at a scratch folder of links; Firefox and WebKit are not installed). The game file is unchanged; only `tests/e2e.mjs` (group `tablet`) changed.
+
+**Reproducing.** On `main` (8e76f19), `node tests/e2e.mjs tablet`: 20 of 20 runs passed with four runs at a time on a quiet machine (51 s a run alone). The reported failure ("buttons: Halt stops the units, ...", 1 in 3 and 1 in 2 runs in the sprint of #106) did not come back in those 20 or in 7 runs under extra load. Under heavy load (other processes plus busy loops, load average 13-16 on 4 cores) the group failed in 13 of 18, 5 of 12 and 2 of 4 runs, always at a step that taps a button: Playwright's `scrollIntoViewIfNeeded` timing out on the order bar's buttons right after "a drag lines up 3 units" (the Halt / Charge / ability step itself) or on `#helpBtn` and `#menuBtn`, and Concede's two taps not ending the battle (`over` still false, `#end` not shown within 10 s).
+
+**Cause.** The test read the game's state 60 ms after `page.touchscreen.tap` returned and assumed the button's click had come by then. The click is not part of the touch: Chromium's gesture detector makes it from the touch and the page receives it as input, which Chromium hands over with a coming frame, while `page.evaluate` is a separate task that can run first. On a quiet machine the click is always there (0 of 30 taps late in a probe, even with the CPU slowed 8 times), but on a loaded one the read can come first: Halt reads `tx` still away from `x`, so the check fails. Three taps in a row, each read at once, make this step the most exposed. The same load stretches `scrollIntoViewIfNeeded`, which waits for a button to stand still over two frames while the page draws the battle, past its 3 s, and stretches the time between Concede's two taps past the button's own 3 s window (`concedeArmT`), so the second tap only re-armed it.
+
+**Fix (test only, no assertion changed).** `tapAt(sel, x, y)` taps and then waits, up to 3 s, until a click has reached the button `sel` (a capture listener on the document records each click's target); if none comes the group stops with "a tap on ... gave it no click within 3 s", so the wait is stricter than before, not looser. `tapEl` scrolls the button into view through the page itself (`scrollIntoViewIfNeeded` of the element) instead of Playwright's stability wait; the wait for the click still proves the tap reached the button. Concede is tapped twice at one spot through `tapAt`. The buttons check names which of halted / charged / ability failed when it fails.
+
+**After the fix (commit 2b90ba0), all with `tablet` in window-less Chromium:**
+
+| Run | Result |
+|---|---|
+| `node tests/e2e.mjs tablet`, 20 runs, four at a time, machine load average 13-15 from other processes | 20 of 20 passed (75-104 s a run), 49 checks each |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs` (all groups, while the 20 runs went on) | 139 checks passed in Chromium; failed: Firefox and WebKit (not installed) and T6.3 battle speed 0.974 / 0.906 / 0.806 (the machine was loaded by the four tablet runs); 7 speed targets reported only; 364 s |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs refresh` alone right after | passed: battle speed 1.000 / 0.999 / 1.001; camera 599 / 605 / 697 reported only |
+
+Not found: why the step failed in the sprint on a machine where the click came late, beyond the load; the failure was never seen here on `main` without heavy load.
