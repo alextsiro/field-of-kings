@@ -50,7 +50,7 @@ Goal: everything that must be true before the link is given out widely. Each nee
 | 13 | Check the name "Field of Kings" (O10) | S | |
 | 14 | Bring the shared artifact page up to date | S | |
 | 12 | Find out how many people the shared page's room allows | S | 14 |
-| 15 | Decide the number of units per player in seven- and eight-army battles: decided 15 Dec 2026 (owner's answer: `MAX_UNITS` stays 72; dependency on #11 waived) | S | 11 |
+| 15 | Decide the number of units per player in seven- and eight-army battles: decided 15 Dec 2026 (owner's answer 15 Dec 2026, 'do as you wish'; decided on that: `MAX_UNITS` stays 72; dependency on #11 waived) | S | 11 |
 
 ## M3 Online play that forgives
 
