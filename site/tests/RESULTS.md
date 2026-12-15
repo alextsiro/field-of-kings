@@ -1117,6 +1117,72 @@ Next: the other nations at three and four armies (Sparta and Macedon high, Persi
 and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
 needs a larger run (80 a nation here).
 
+## 4 v 4: a Spartan step down with the hoplite Macedon, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-sparta-step on 08e9a5d
+
+The step after "4 v 4: Macedon with allied hoplites for the second phalanx" below: with Macedon at **1-1-1-0-1-1-1**
+(`PRESET_N[8]` with `NK[8]` macedon 1.00, #102: Macedon 36.3%, Sparta 57.1%, the only two out), a cheaper Spartan army
+at 4 v 4. **Not kept: no Spartan army between the steps exists; the nearest step down (without the allied hoplites)
+dropped Sparta to 30.4% and left four nations outside 43-57%, against two on `main` and two with the hoplite Macedon
+alone. The game file is unchanged.** Linux cloud session, 2 or 3 worker threads on a machine shared with another builder.
+
+**Screening** (`make.mjs rr --size 4 --rounds 2 --vs sparta --seed 2470 --force 'sparta=...'`, 28 battles each, the
+same battles for every pick, played with a copy of the game with the hoplite Macedon through `run.mjs --game`; Sparta's
+roster order: Spartiates 110, perioikoi 75, helots 40, archers 60, cavalry 75, allied hoplites 70). Sparta's pick today,
+1-2-1-1-1-1 (505 points), fields exactly that at every 4 v 4 pairing (budget 522, cap 7 or 8).
+
+| Sparta | Points | What changes | Sparta's rate (28 battles) |
+|---|---|---|---|
+| 1-2-1-1-1-1 (`main`) | 505 | | 53.6% |
+| 1-2-1-1-1-0 | 435 | no allied hoplites | **35.7** |
+| 0-3-1-1-1-1 | 470 | a perioikoi unit for the Spartiates | 25.0 |
+| 1-1-1-1-1-1 | 430 | a perioikoi less | 10.7 |
+| 1-2-0-1-1-1 | 465 | no helots | 3.6 |
+| 1-1-2-1-1-1 | 470 | helots for a perioikoi | 57.1 |
+| 1-2-2-1-0-1 | 470 | helots for the cavalry | 71.4 |
+| 1-2-2-1-1-0 | 475 | helots for the allied hoplites | 75.0 |
+| 1-2-2-0-1-1 | 485 | helots for the archers | 7.1 |
+
+Nothing landed between 36 and 54%: one unit less, or the Spartiates traded, costs 18-50 points; a second helot unit
+adds 4-21. The archers and the single helot unit decide most (dropping either: 7% and 4%). The nearest step down,
+1-2-1-1-1-0, was confirmed.
+
+**Round-robin, the seeds of #95** (`make.mjs rr --size 4 --rounds 6`, seeds 2441 and 2442, 672 battles, 168 a nation).
+Only Sparta's 168 battles were played, with the hoplite Macedon copy (it gave Sparta exactly #102's 96 wins and Macedon
+#102's 20 losses to Sparta) and with each candidate; the table is #102's table with Sparta's battles replaced. Opposing
+armies were fielded identically in every battle. Two forms of the step:
+
+- `PRESET_N[8]` sparta without the hoplites and `NK[8]` sparta 0.96 kept: `presetFor` spends the 87 points left on a
+  perioikoi unit more, **1-3-1-1-1-0**, which won 73.8% (Sparta 124 of 168; three nations out: Sparta, Macedon 34.5,
+  Athens 41.1). Not the army screened.
+- With `NK[8]` sparta **0.85** (budget 462; 0.92 gives 500 and fields a second helot unit, 1-2-2-1-1-0, the 75% army
+  above) it fields exactly **1-2-1-1-1-0** in every pairing (cap 6 or 7):
+
+| Nation | `main` (#95) | Hoplite Macedon (#102) | **+ Sparta 1-2-1-1-1-0** (95% range) |
+|---|---|---|---|
+| Vikings | 54.2% | 56.5 | **63.7** (56.2-70.6) |
+| Persia | 53.6 | 56.5 | **60.1** (52.6-67.2) |
+| India | 48.2 | 51.2 | 53.6 (46.0-60.9) |
+| Rome | 41.1 | 48.2 | 53.0 (45.4-60.4) |
+| Qin | 45.8 | 50.0 | 50.6 (43.1-58.1) |
+| Athens | 43.5 | 44.0 | 45.8 (38.5-53.4) |
+| Macedon | 63.7 | 36.3 | **42.9** (35.6-50.4; 72 of 168, 0.1 under the line) |
+| Sparta | 50.0 | 57.1 | **30.4** (23.9-37.7) |
+| Outside 43-57 | 2 (Macedon, Rome) | 2 (Macedon, Sparta) | **4** (Vikings, Persia, Macedon, Sparta) |
+
+Sparta's wins by opponent (of 24 each; Macedon, Persia, Athens, India, Qin, Rome, Vikings): with the hoplites 20, 9, 17,
+8, 1, 21, 20; without 9, 3, 14, 4, 0, 13, 8. By field (plain / river / hills): 58.9 / 55.4 / 57.1% and 35.7 / 28.6 /
+26.8. Same winner in 115 of the 168 battles; average length 4.8 and 4.6 minutes; none drawn or unfinished.
+
+What it shows: as with Macedon (#98, #100, #102), Sparta's 4 v 4 armies come in steps of about 25-45 points of win rate
+(1-2-1-1-1-0 30%, 1-2-1-1-1-1 57%, 1-2-2-1-1-0 or 1-3-1-1-1-0 74-75%), and each step moves Macedon, the Vikings and
+Persia by several points through their 24 battles against Sparta. The hoplite Macedon set (#102) stays the nearest:
+two out, Sparta 0.1 over the line. The larger unit cap for eight armies (owner, #15) remains the other way: with more
+units each step is a smaller share of the army.
+
+Checked (game file unchanged, `08e9a5d`): CRLF 5,873 of 5,873 lines; `node tests/build-check.mjs` passed; `node
+tests/unit-build.mjs` 53/53; `npm run test:unit` 65/65; `node tests/t1.mjs 1.1` all passed (22 s); `npm run
+test:relay-unit` 121/121. Scenarios not run (no game change).
+
 ## 4 v 4: Macedon with allied hoplites for the second phalanx, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-macedon-hoplites on 61510af
 
 The step after "4 v 4: one unit more from the budget a pick leaves" below: a Macedon pick between its two 4 v 4 steps,
