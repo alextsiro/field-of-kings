@@ -74,7 +74,7 @@ Goal: computer armies that surprise and cooperate, battles that always end, and 
 | 21 | Computer armies with varied formations and stratagems (D6) | M | 5, 19 |
 | 22 | Computer allies that answer pings (D7): built 14 Dec 2026 | M | |
 | 23 | All against all: the computer turns on the leader (D8): built 14 Dec 2026 | M | |
-| 24 | Measure the balance cases never measured with the final values: measured 14 Dec 2026 (#86); 4 v 4 tuning through `NK[8]` tried 15 Dec 2026, not reached (unit steps too coarse), and through `PRESET_N[8]` swaps 15 Dec 2026, not kept (four nations still out; RESULTS.md) | L | 19 |
+| 24 | Measure the balance cases never measured with the final values: measured 14 Dec 2026 (#86); 4 v 4 tuning through `NK[8]` tried 15 Dec 2026, not reached (unit steps too coarse), and through `PRESET_N[8]` swaps 15 Dec 2026, not kept (four nations still out; RESULTS.md); Macedon and Athens swaps with that set 15 Dec 2026, kept as `PRESET_N[8]` (672 battles: two nations out, Macedon 63.7% and Rome 41.1%) | L | 19 |
 | 87 | Uneven teams: the smaller team wins too rarely (15.5% at 4 v 3): built 15 Dec 2026 (`UNEVEN` bonus; smaller team 2 v 1 48.5%, 3 v 2 47.3%, 4 v 3 51.5%, 336 battles each; RESULTS.md) | M | 24 |
 | 25 | Measure and tune balance with fog of war on: measured 14 Dec 2026 | M | 19 |
 | 81 | All against all with fog: six armies grind on past 8:00: fixed 14 Dec 2026 (369 s against 370 without fog) | M | 25 |

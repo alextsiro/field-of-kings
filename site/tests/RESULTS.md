@@ -1117,6 +1117,69 @@ Next: the other nations at three and four armies (Sparta and Macedon high, Persi
 and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
 needs a larger run (80 a nation here).
 
+## 4 v 4: Macedon and Athens swaps, set kept (issue 24), 15 Dec 2026, branch issue-24-4v4-macath on b1bdb71
+
+The step after "4 v 4 tuning through `PRESET_N[8]` swaps" below: with that section's set D (Rome 3-0-1-2-1, India
+1-2-2-0-2, Sparta 1-2-1-1-1-1) as the opponents, same-budget swaps for Macedon and Athens, then the whole set confirmed
+over 672 battles. **Kept: two nations fall outside 43-57% (Macedon high, Rome low), against four with the game's values,
+so the set is now `PRESET_N[8]` in the game file.** Team battles and Friends vs computer of seven or eight armies only;
+all against all of seven or eight skips `PRESET_N[8]` (`presetFor`: `side.nf === 8`), so it plays as before. Linux cloud
+session, 2 worker threads on a machine shared with another run (0.25-0.33 battles a second). Qin (60.7% in D's run) was
+not screened: no time.
+
+At 4 v 4 Macedon fielded 2-0-1-0-1-1-1 (485 of 500, cap 7) and Athens 3-1-1-1-0 (455 of 497, cap 6).
+
+Screening (one nation's four armies forced, the other seven nations with D, both ends, three fields,
+`make.mjs rr --size 4 --rounds 2 --vs N --force ... --preset-n D --seed 2440`, 28 battles each, 95% range about +/-17):
+
+| Nation (in D's run) | Swap | Army | Won | plain / river / hills |
+|---|---|---|---|---|
+| Macedon (36.9%) | hypaspists for the allied hoplites | 2-1-0-0-1-1-1 (500) | **53.6%** | 44 / 50 / 67 |
+| Macedon | a third phalanx for the Thessalians | 3-0-1-0-0-1-1 (495) | 25.0% | 22 / 10 / 44 |
+| Macedon | allied hoplites for the archers | 2-0-2-0-1-0-1 (500) | 7.1% | 0 / 20 / 0 |
+| Macedon | Thessalians for the allied hoplites | 2-0-0-0-2-1-1 (500) | 64.3% | 44 / 80 / 67 |
+| Athens (34.5%) | a hoplite for the archers | 4-1-0-1-0 (480) | 25.0% | 11 / 40 / 22 |
+| Athens | a hoplite for the peltasts | 4-0-1-1-0 (485) | **50.0%** | 22 / 90 / 33 |
+| Athens | allied hoplites for the peltasts | 3-0-1-1-1 (470) | 7.1% | 0 / 20 / 0 |
+| Athens | hoplite for the peltasts, allied hoplites for the cavalry | 4-1-0-0-1 (465) | 3.6% | 11 / 0 / 0 |
+
+Chosen and put in the game file as `PRESET_N[8]` (E = D plus): Macedon {phalanx 2, hypaspist 1, thessalian 1, archer 1,
+javelin 1}, Athens {ath_hoplite 4, ath_archer 1, ath_cav 1}. Every 4 v 4 army in the run fielded exactly its pick (Persia
+2-1-2-1-1, Qin 2-2-1-1-1 and the Vikings 1-4-0-1-1 as before).
+
+Round-robin with E in the game file (`make.mjs rr --size 4 --rounds 6`, seeds 2441 and 2442, 672 battles, 168 a nation,
+none drawn or unfinished, average 4.7 minutes, south 47.5%, north 52.5%):
+
+| Nation | #86 (game's values) | D (#93, 336) | E seed 2441 | E seed 2442 | **E, both (95% range)** | E by field: plain / river / hills |
+|---|---|---|---|---|---|---|
+| Macedon | 47.6% | 36.9 | 69.0 | 58.3 | **63.7** (56.2-70.6) | 69.6 / 55.4 / 66.1 |
+| Vikings | 41.7 | 48.8 | 54.8 | 53.6 | 54.2 (46.6-61.5) | 51.8 / 50.0 / 60.7 |
+| Persia | 44.0 | 50.0 | 51.2 | 56.0 | 53.6 (46.0-60.9) | 55.4 / 57.1 / 48.2 |
+| Sparta | 34.5 | 54.8 | 46.4 | 53.6 | 50.0 (42.5-57.5) | 50.0 / 46.4 / 53.6 |
+| India | 64.3 | 58.3 | 47.6 | 48.8 | 48.2 (40.8-55.7) | 62.5 / 14.3 / 67.9 |
+| Qin | 54.8 | 60.7 | 45.2 | 46.4 | 45.8 (38.5-53.4) | 44.6 / 58.9 / 33.9 |
+| Athens | 46.4 | 34.5 | 45.2 | 41.7 | 43.5 (36.2-51.0) | 37.5 / 64.3 / 28.6 |
+| Rome | 66.7 | 56.0 | 40.5 | 41.7 | **41.1** (33.9-48.6) | 28.6 / 53.6 / 41.1 |
+| Outside 43-57 | 4 | 4 | 2 | 3 | **2** (Macedon, Rome) | |
+
+Macedon's new army overshoots (the screening's 53.6% was against D's armies, one run of 28), Rome fell from 56.0 to 41.1
+(Macedon's and Athens's stronger armies take wins from it; Rome loses most on the plain, 28.6%). Athens sits 0.5 above
+the line.
+
+Checked with E in the game file: CRLF 5,865 of 5,865 lines; `node tests/build-check.mjs` passed; `node tests/unit-build.mjs`
+53/53; `npm run test:unit` 65/65 (new check: every `PRESET_N[8]` nation fields exactly its pick at 4 v 4, and all against
+all of eight builds the same picks with `PRESET_N[8]` removed); `node tests/t1.mjs 1.1` identical (26 s); `npm run
+test:relay-unit` 121/121; `npm run test:scenarios` 40/40 unchanged (none has seven or eight armies in teams). Armies and
+default specs of 6,000 seeded lineups against `main` (`buildArmies` + `defaultSpec`): team, Friends vs computer and all
+against all of 2 to 6 armies and all against all of 7 or 8 identical (5,275 lineups); team and Friends vs computer of 7
+or 8 armies all differ (725), as meant. 24 seeded battles (12 of `rr --size 2 --seed 2026`, 12 of `rr --size 3 --seed
+2027`) byte-identical to `main` (`cmp`). `npm run coverage` not run (time).
+
+For the next agent: Macedon 2-1-0-0-1-1-1 is a step too strong and Rome 3-0-1-2-1 a step too weak against E. Screen
+Macedon swaps between its old and new army and Rome swaps (its 2-1-1-3-0 screened 57.1% against the game's values in
+#93) with E as the opponents, then confirm over 672 battles again; Qin was not screened. The other way is
+still the larger cap for eight armies (owner, #15).
+
 ## 4 v 4 tuning through `PRESET_N[8]` swaps tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-presets on e2c2c63
 
 The next step after "4 v 4 tuning through `NK[8]`" below: `PRESET_N[8]` picks that change **which** units an army fields

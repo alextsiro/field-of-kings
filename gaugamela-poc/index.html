@@ -941,7 +941,7 @@ function defaultSpec(side, faction) {
 // a quick pick sized to the army: Classic takes it as written; the new modes scale it to the army's budget and unit cap
 function presetFor(side, fac, name) {
   if (!isArmy(side)) return PRESETS[fac][name];
-  const c0 = (side.nf && ((PRESET_F[side.nf] || {})[fac] || {})[name]) || ((PRESET_N[side.nb] || {})[fac] || {})[name] || PRESETS[fac][name];
+  const c0 = (side.nf && ((PRESET_F[side.nf] || {})[fac] || {})[name]) || (((side.nf === 8 ? null : PRESET_N[side.nb]) || {})[fac] || {})[name] || PRESETS[fac][name];
   const budget = budgetOf(side, fac), full = ROSTER[fac].reduce((t, e) => t + e.cost * (c0[e.type] || 0), 0), k = budget / full, c = {};
   // round every kind down, then add one back to the kinds with the largest remainders while they fit (keeps the pick's proportions)
   for (const e of ROSTER[fac]) c[e.type] = Math.floor((c0[e.type] || 0) * k);
@@ -1511,6 +1511,16 @@ const PRESET_N = {
     rome: { 'Historical': { hastati: 3, principes: 1, triarii: 1, velites: 3, equites: 1 } },
     vikings: { 'Historical': { huscarl: 3, bondi: 3, berserker: 1, viking_archer: 1, raider: 1 } },
     persia: { 'Historical': { levy: 1, immortal: 1, pcav: 3, chariot: 2, parcher: 2 } },
+  },
+  // team battles of seven or eight armies (issue 24): the same budget spent on other units where the scaled pick played
+  // off target in 4 v 4 (site/tests/RESULTS.md, 4 v 4 tuning through PRESET_N[8] swaps); all against all of seven or
+  // eight never reads these (presetFor skips them when nf is 8), so it plays as before
+  8: {
+    macedon: { 'Historical': { phalanx: 2, hypaspist: 1, thessalian: 1, archer: 1, javelin: 1 } },
+    athens: { 'Historical': { ath_hoplite: 4, ath_archer: 1, ath_cav: 1 } },
+    india: { 'Historical': { elephant: 1, ind_inf: 2, ind_archer: 2, ind_chariot: 2 } },
+    sparta: { 'Historical': { spartiate: 1, perioikoi: 2, helot: 1, archer: 1, sp_cav: 1, hoplite: 1 } },
+    rome: { 'Historical': { hastati: 3, triarii: 1, velites: 2, equites: 1 } },
   },
 };
 // all against all only (issue 88): a pick scaled instead of PRESETS / PRESET_N, keyed like NKF (3, 4). India's own pick
