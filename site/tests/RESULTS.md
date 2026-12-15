@@ -1775,3 +1775,90 @@ Athens cap 17; India 3-5-3-2-0, cap 22 in the mixed lineup and 23 alone; Macedon
 
 Left: the Vikings at three armies (47.4%, `NKF[3]` 0.84; 39.7-53.2 in earlier runs), the next candidate for a step down,
 judged on a paired run like this one; four armies Macedon and Persia (not screened this step for lack of time).
+
+## All against all: seventh step, the Vikings at three armies and Macedon and Persia at four, on paired seeds (issue 88), 15 Dec 2026, branch issue-88-ffa-seventh on 1c97065: kept
+
+Aim: the sixth step left only the Vikings outside 33.3 +/- 8 at three armies (47.4%, `NKF[3]` 0.84, 2-5-1-2-1). Try them
+one unit down, and if time allows screen Macedon and Persia at four armies, every candidate **judged on paired seeds**: the
+same `ffamix` battles played with `main`'s game file (1c97065) and with the candidate (`run.mjs --game`). A change to one
+nation's value changes only the battles that nation is in (checked: 5 battles without the Vikings played with the first
+candidate gave lines identical to `main`'s), so each candidate played only those battles and the rest were taken from
+`main`'s run (paired merge by seed, nations and start turn). Rule: keep only if the largest gap from chance and the number
+of nations outside +/- 8 both do not get worse and at least one improves. Linux cloud session, 4 cores shared with other
+work, 1-3 worker threads per run.
+
+Which values field which army (worked out with `buildArmies`/`defaultSpec` against every pair or triple of other nations,
+no battles; the army was the same against every opponent at each value):
+
+| Armies | Nation | Value | Army (roster order) |
+|---|---|---|---|
+| 3 | Vikings (huscarl, bondi, berserker, archer, raider) | 0.685-0.73 / 0.735-0.74 / 0.745-0.795 / **0.80-0.85** (`main` 0.84) | 2-4-1-1-1 / 2-4-1-2-1 / 2-5-1-1-1 / **2-5-1-2-1** |
+| 4 | Persia (levy, immortal, cavalry, chariot, archer) | **1.42-1.47** (`main`) / 1.48-1.54 / 1.55 / 1.56-1.61 | **4-2-3-3-3** / 4-3-3-2-3 / 4-3-3-2-4 / 4-3-3-3-3 |
+| 4 | Macedon (phalanx, hypaspist, hoplite, Companions, Thessalian, archer, javelin) | **1.02-1.07** (`main` 1.05) / 1.08-1.11 / 1.12-1.14 / 1.15-1.20 | **3-1-1-0-2-1-1** / 3-1-1-1-2-1-0 / 4-1-1-0-2-1-0 / 4-1-1-0-2-1-1 |
+
+**Three armies**: `node tests/balance/make.mjs ffamix --armies 3 --count 1200 --seed 9961`, the first 720 battles (the
+sixth step's list; `main`'s run reproduces the sixth step's kept table exactly), 270 a nation; each candidate played the
+270 battles with the Vikings. No draws, none unfinished, no errors; each candidate fielded its army in all 270.
+
+| Nation | `main` (Vikings 0.84, 2-5-1-2-1) | Vikings 0.77 (2-5-1-1-1, an archer less) | **Vikings 0.74 (2-4-1-2-1, a bondi less), kept** |
+|---|---|---|---|
+| Vikings | **47.4%** | **49.3** | 36.3 |
+| Macedon | 36.3 | 33.0 | 40.4 |
+| Rome | 37.8 | 32.2 | 37.8 |
+| India | 33.3 | 31.1 | 34.1 |
+| Athens | 30.0 | 35.9 | 31.9 |
+| Persia | 25.9 | 31.9 | 30.7 |
+| Sparta | 28.9 | 26.3 | 28.1 |
+| Qin | 27.0 | 27.0 | 27.4 |
+| Largest gap from 33.3 | 14.1 | 15.9 | **7.0** |
+| Nations outside +/- 8 | 1 (Vikings) | 1 (Vikings) | **0** |
+| Root mean square gap | 6.6 | 6.7 | **4.3** |
+
+Ranges about +/- 6 at 270 a nation. The archer step did not help (the Vikings rose 1.9 points, inside the noise); the bondi
+step took them 11.1 points down, and the same winner as `main` in 158 of the 270 changed battles. Start places 31.5 / 33.6 /
+34.9% (`main` 33.9 / 32.1 / 34.0); battles 236 s on average (`main` 240). **Kept: `NKF[3]` vikings 0.74**, every nation now
+within 33.3 +/- 8 on this run.
+
+**Four armies**: `node tests/balance/make.mjs ffamix --armies 4 --count 480 --seed 9971`, the first 240 battles (all that
+time allowed), 120 a nation, ranges about +/- 8: small, so read as a screening. Persia alone played its 120 battles,
+Macedon alone its 120, both together the 177 with either.
+
+| Nation | `main` | Persia 1.57 (4-3-3-3-3, an immortal more) | Macedon 1.16 (4-1-1-0-2-1-1, a phalanx more) | **Both, kept** |
+|---|---|---|---|---|
+| India | **35.8%** | **34.2** | 30.0 | 28.3 |
+| Sparta | **33.3** | 30.8 | 30.0 | 29.2 |
+| Athens | 30.8 | 30.8 | 31.7 | 30.8 |
+| Qin | 27.5 | 24.2 | 30.0 | 30.0 |
+| Rome | 24.2 | 25.0 | 21.7 | 22.5 |
+| Vikings | 18.3 | **15.8** | 22.5 | 19.2 |
+| Macedon | 18.3 | **14.2** | 21.7 | **16.7** |
+| Persia | **11.7** | 25.0 | **12.5** | 23.3 |
+| Largest gap from 25 | 13.3 | 10.8 | 12.5 | **8.3** |
+| Nations outside +/- 8 | 3 | 3 | 1 | **1** (Macedon, 8.3 under) |
+| Root mean square gap | 7.9 | 6.7 | 6.2 | **5.0** |
+
+(Sparta 33.3 in `main` counts as 8.3 over.) Start places with both: 23.3 / 27.9 / 25.0 / 23.8% (`main` 24.6 / 28.7 / 23.8 /
+22.9); battles 284 s against 274. Persia at 11.7% on `main` (the third step read 18.1% on other seeds) is the clearest
+single figure; Macedon a phalanx more stayed low (16.7%, 18.3 before) while the others gave up the difference. **Kept:
+`NKF[4]` persia 1.57, macedon 1.16**: largest gap 8.3 against 13.3, one nation outside against three. 120 battles a
+nation cannot tell a few points apart: confirm on a larger paired four-army run.
+
+**Unchanged elsewhere** (own script, 4,000 seeded random lineups, each army's faction, team, `bk`, cap, `nb`, `nf`, owner,
+level, commander and `defaultSpec` compared between `main` and this branch): team battles 1,300 of 1,300 identical,
+Friends vs computer 1,364 of 1,364, all against all of 5, 6, 7 and 8 armies 231, 237, 219 and 211 all identical; three
+armies 163 of 247 and four armies 52 of 191 identical (the lineups with the changed nations, and the caps, which share 72
+by weight).
+
+**Scenarios stored again on purpose** (`npm run test:scenarios -- --update`): exactly the two four-army battles with
+Macedon or Persia, `ffa-clock-06` and `ffa-clock-14` (both Vikings, Macedon, Persia, Athens); winners changed (`-06` 0 to
+3, `-14` 2 to 0). No three-army scenario has the Vikings, so none changed; every other battle unchanged. Unit checks pinned
+to the new values (`NKF[3]` and `NKF[4]` exactly; four armies Macedon cap 16 4-1-1-0-2-1-1, Persia cap 22 4-3-3-3-3, Athens
+cap 10, India cap 18; India cap 18 in the mixed four-army lineup; a new exact check: the Vikings alone at three armies field
+2-4-1-2-1).
+
+**Checks** (Linux cloud session): CRLF 5,872 of 5,872 lines; `classic.html` unchanged; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 65 passed; `t1.mjs 1.1` all passed (Classic identical); `test:relay-unit`
+121 passed; `test:scenarios` 40 of 40 after `--update`.
+
+Left: confirm four armies on a larger paired run (480 or more battles, 240 a nation; Macedon 16.7% the nearest to the
+edge); three armies again on fresh paired seeds; five to eight armies have had no fresh runs.
