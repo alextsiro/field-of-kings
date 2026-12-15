@@ -1117,6 +1117,66 @@ Next: the other nations at three and four armies (Sparta and Macedon high, Persi
 and Qin low at four) with `NKF` or picks of their own, each confirmed with about 200 battles a nation; four armies
 needs a larger run (80 a nation here).
 
+## 4 v 4: one unit more from the budget a pick leaves, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-leftover on 1c97065
+
+The step after "4 v 4: `NK[8]` steps that keep the picks" below: let `presetFor` spend the budget left after scaling the
+pick on **one unit more, the cheapest kind that still fits the budget and the unit cap**, only for armies with `nb === 8`
+that are not all against all (`!side.nf`), so that an `NK[8]` step can field an army between the pick's steps. **Not kept:
+both forms tried made Macedon far stronger, not weaker (82.7%), and left three nations outside 43-57% against two on
+`main`. The game file is unchanged.** Linux cloud session, 2 worker threads per run on a machine shared with another
+builder.
+
+**What the rule fields** (no battles: `buildArmies` + `defaultSpec` for every 4 v 4 same-nation pairing):
+
+- At the game's own `NK[8]` values it changes **no** 4 v 4 same-nation army: the budget left after each pick is below that
+  nation's cheapest unit (Athens 12 left, India 11, Macedon 0, Persia 0, Qin 21, Rome 39 against the velites' 45, Sparta
+  17, Vikings 4).
+- Macedon at `NK[8]` 1.00 (budget 476): `main`'s 2-1-0-0-1-1-1 (500) does not fit, the pick scales to 1-1-0-0-1-1-1 (400)
+  and the rule buys one 60-point unit: an archer when a tie goes to the first kind in roster order (**A**,
+  1-1-0-0-1-2-1, 460), a javelin when it goes to the last (**J**, 1-1-0-0-1-1-2, 460). Below a budget of 460 nothing more
+  fits, so 1-1-0-0-1-1-1 stays (16.7% in the step below).
+- Rome: its cheapest unit is the velites, so the rule fields exactly the 3-0-1-3-1 of `NK[8]` 0.975 (73.2%, measured in
+  the step below); no Roman army lies between. Rome was not run again.
+- Lineups (4,000 seeded, `buildArmies` + `defaultSpec`, every kind; Classic by `defaultSpec('mac'|'per')` with random
+  handicaps): with the rule alone, every lineup of 2 v 2, 3 v 3, five or six armies, uneven teams below seven armies, all
+  against all of 3 to 8 and Classic (1,036) is identical to `main`; of the team battles and Friends vs computer of seven
+  or eight armies, 70 of 532 differ (mixed nations, handicaps and the computer's `bud` leave room for a unit). With J
+  plus Macedon 1.00, 363 of those 532 differ, every other lineup identical.
+
+**Round-robin, the seeds of #95** (`make.mjs rr --size 4 --rounds 6`, seeds 2441 and 2442, 672 battles, 168 a nation).
+Only Macedon's army changes, so only Macedon's 168 battles were played, with `main` and with each copy (`--game`); `main`
+on them gave Macedon exactly #95's 107 wins. Each table is `main`'s 672-battle table with those battles replaced:
+
+| Nation | `main` (#95) | **A**: archer, Macedon 1.00 (95% range) | **J**: javelin, Macedon 1.00 (95% range) |
+|---|---|---|---|
+| Macedon | 63.7% | **82.7** (76.3-87.7) | **82.7** (76.3-87.7) |
+| Vikings | 54.2 | 53.6 | 53.6 |
+| Sparta | 50.0 | 47.6 | 48.2 |
+| Persia | 53.6 | 45.8 | 45.8 |
+| Qin | 45.8 | 45.2 | 45.8 |
+| India | 48.2 | 44.6 | **41.7** |
+| Athens | 43.5 | **42.9** | 44.0 |
+| Rome | 41.1 | **37.5** | **38.1** |
+| Outside 43-57 | 2 | **3** | **3** |
+
+Macedon's wins by opponent (of 24 each; Persia, Athens, India, Qin, Sparta, Rome, Vikings): `main` 11, 17, 11, 20, 16,
+15, 17; A 24, 18, 17, 21, 20, 21, 18; J 24, 16, 22, 20, 19, 20, 18. By field (plain / river / hills): `main` 70 / 55 / 66%,
+A 95 / 59 / 95, J 100 / 52 / 96. Average length 4.8 minutes with `main`, 3.5 (A) and 3.7 (J). None drawn or unfinished.
+
+What it shows: in 4 v 4 Macedon's second phalanx (100 points) is worth less than a 60-point archer or javelin. Without it
+and with nothing in its place Macedon won 16.7%; with a missile unit in its place, 82.7%. So a cheaper army is the
+stronger one, and lowering Macedon's budget cannot bring it to 50% with this pick.
+
+For the next agent: screen Macedon picks between 1-1-0-0-1-1-1 (16.7%) and these (82.7%), for example the allied
+hoplites in the second phalanx's place (1-1-1-0-1-1-1, 475; a reserve unit waits, so it may be worth less than a missile
+unit), set as `PRESET_N[8]` with a budget that fields it; Rome still has no army between its steps. The larger unit cap
+for eight armies (owner, #15) is the other way.
+
+Checked (game file unchanged, `1c97065`): CRLF 5,871 of 5,871 lines; `node tests/build-check.mjs` passed; `node
+tests/unit-build.mjs` 53/53; `npm run test:unit` 65/65; `node tests/t1.mjs 1.1` all passed (25 s); `npm run
+test:relay-unit` 121/121. With A's copy, `tests/unit-game.mjs` failed only the check that every 4 v 4 army is its
+`PRESET_N[8]` pick (Macedon then fields two archers), as expected.
+
 ## 4 v 4: `NK[8]` steps that keep the picks, tried, not kept (issue 24), 15 Dec 2026, branch issue-24-4v4-nkmac on e21f0ae
 
 The step after "4 v 4: Macedon down and Rome up" below: instead of swapping units in a pick, move only `NK[8]` (the
