@@ -1862,3 +1862,63 @@ cap 10, India cap 18; India cap 18 in the mixed four-army lineup; a new exact ch
 
 Left: confirm four armies on a larger paired run (480 or more battles, 240 a nation; Macedon 16.7% the nearest to the
 edge); three armies again on fresh paired seeds; five to eight armies have had no fresh runs.
+
+## All against all: eighth step, four armies confirmed on a larger paired run, Sparta a step down (issue 88), 15 Dec 2026, branch issue-88-ffa-eighth on 61510af: kept
+
+Aim: the seventh step judged four armies on only 120 battles a nation (Macedon 16.7%, 8.3 under). Confirm on a larger
+**paired** run with fresh seeds: the same `ffamix` battles played with the game as it was before #101 (commit 1c97065,
+`run.mjs --game`) and with `main` (61510af); then, for any nation still outside 25 +/- 8 on `main`, one `NKF[4]` step on the
+same battles, kept only if the largest gap and the number of nations outside both do not get worse, one improves, and the
+root mean square gap is no worse. As in the seventh step, a value change alters only the battles with that nation, so each
+other game file played only those battles (before #101: the 365 with Macedon or Persia; the candidate: the 240 with Sparta)
+and the rest were taken from `main`'s run (paired by seed and nations). Linux cloud session, 4 cores, 2 to 4 worker threads.
+
+**Four armies**: `node tests/balance/make.mjs ffamix --armies 4 --count 960 --seed 9981`, the first 480 battles, **240 a
+nation** (ranges about +/- 5.5). No draws, none unfinished, no errors. `main` played all 480 in 1,500 s on 2 workers.
+
+| Nation | Before #101 (1c97065) | `main` (61510af) | **Sparta 0.84 (2-3-1-1-1-1, a helot less), kept** |
+|---|---|---|---|
+| Sparta | 31.7% | **33.3** | 30.0 |
+| Athens | **33.3** | 24.6 | 28.3 |
+| Macedon | 18.3 | 25.4 | 26.3 |
+| Rome | 25.0 | 23.3 | 25.8 |
+| Vikings | 25.8 | 22.9 | 24.6 |
+| India | 29.6 | 28.3 | 24.2 |
+| Persia | **15.4** | 22.1 | 20.8 |
+| Qin | 20.8 | 20.0 | 20.0 |
+| Largest gap from 25 | 9.6 | 8.3 | **5.0** |
+| Nations outside +/- 8 | 2 (Persia, Athens) | 1 (Sparta, 8.3 over) | **0** |
+| Root mean square gap | 6.0 | 3.9 | **3.2** |
+| Start places 0 / 1 / 2 / 3 | 21.7 / 31.5 / 20.0 / 26.9 | 24.4 / 27.1 / 22.9 / 25.6 | 24.8 / 26.0 / 22.3 / 26.9 |
+| Average length | 273 s | 279 s | 283 s |
+
+Wins out of 240: before #101 Athens 80, Sparta 76, India 71, Vikings 62, Rome 60, Qin 50, Macedon 44, Persia 37; `main`
+Sparta 80, India 68, Macedon 61, Athens 59, Rome 56, Vikings 55, Persia 53, Qin 48; candidate Sparta 72, Athens 68, Macedon 63,
+Rome 62, Vikings 59, India 58, Persia 50, Qin 48. The seventh step's kept values are confirmed: Macedon 25.4% and Persia
+22.1% on `main` against 18.3 and 15.4 before (Macedon's 16.7 in the seventh step was the small sample). Sparta's step:
+`NKF[4]` 0.85 fields 2-3-2-1-1-1 and 0.84 fields 2-3-1-1-1-1 against every triple of other nations (0.80-0.84 the same;
+0.79 2-3-1-2-1-0); the 240 changed battles kept the same winner in 103. Leader at half time won 57.7% on `main`.
+**Kept: `NKF[4]` sparta 0.84**: every nation within 25 +/- 8 on 240 battles a nation (Persia and Qin the lowest, 20.8 and
+20.0).
+
+**Three armies, a fresh check of `main`** (no value changed at three armies): `ffamix --armies 3 --count 480 --seed 9991`,
+480 battles, 180 a nation (ranges about +/- 7), 540 s on 3 workers, no draws or errors: India 38.9%, Vikings 37.8, Rome
+36.1, Persia 35.0, Athens 34.4, Sparta 29.4, Macedon 28.9, Qin 26.1; largest gap from 33.3 **7.2** (Qin), **no nation
+outside +/- 8**, RMS 4.3 (the seventh step's paired run: 7.0, none, 4.3); start places 34.4 / 32.1 / 33.5%; 237 s average.
+
+**Unchanged elsewhere** (own script, 4,000 seeded random lineups, each army's faction, team, `bk`, cap, `nb`, `nf`, owner,
+level, commander and `defaultSpec` compared between `main` and this branch): team battles 1,287 of 1,287 identical, Friends
+vs computer 1,368 of 1,368, all against all of 3, 5, 6, 7 and 8 armies 227, 210, 256, 236 and 194 all identical; four
+armies 130 of 222 identical (the lineups with Sparta, and the caps, which share 72 by weight).
+
+**Scenarios stored again on purpose** (`npm run test:scenarios -- --update`): exactly the three four-army battles with
+Sparta, `ffa-clock-02`, `-10` and `-18` (India, Qin, Sparta, Rome); winners changed (`-02` 2 to 3, `-10` 1 to 2, `-18` 2 to
+0); every other battle unchanged. Unit checks: `NKF[4]` pinned to the new exact values, and a new exact check: Sparta alone
+at four armies fields 2-3-1-1-1-1.
+
+**Checks** (Linux cloud session): CRLF 5,873 of 5,873 lines; `classic.html` unchanged; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 65 passed; `t1.mjs 1.1` all passed (Classic identical, 20 s);
+`test:relay-unit` 121 passed; `test:scenarios` 40 of 40 after `--update`.
+
+Left: three and four armies are now within target on runs of 180 and 240 battles a nation; five to eight armies have had
+no fresh runs since the first step (`NKF[6]`, `NKF[8]`); a second fresh four-army run would show whether Sparta's step holds.

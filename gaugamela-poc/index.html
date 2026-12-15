@@ -1495,9 +1495,10 @@ const nkOf = (fac, n) => n <= 2 ? 1 : NK[n <= 4 ? 4 : n <= 6 ? 6 : 8][fac] || 1;
 // all against all of seven or eight plays as before and no later change to NK reaches it. Tuned on computer-only ffamix
 // battles (site/tests/balance, mixed nations on Crossroads); see CLAUDE.md, Balance. Seventh step (paired seeds): the Vikings
 // at three armies a bondi less (2-4-1-2-1), Macedon at four a phalanx more (4-1-1-0-2-1-1), Persia at four an immortal more
+// (4-3-3-3-3). Eighth step (paired seeds): Sparta at four armies a helot less (2-3-1-1-1-1)
 const NKF = {
   3: { macedon: 0.74, persia: 1.55, athens: 0.79, india: 1.11, qin: 1.25, sparta: 0.69, rome: 1.09, vikings: 0.74 },
-  4: { macedon: 1.16, persia: 1.57, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.85, rome: 0.96, vikings: 0.83 },
+  4: { macedon: 1.16, persia: 1.57, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.84, rome: 0.96, vikings: 0.83 },
   6: { macedon: 1.08, persia: 1.58, athens: 1, india: 1.43, qin: 1.4, sparta: 0.94, rome: 1.12, vikings: 0.88 },
   8: { macedon: 1.05, persia: 1.09, athens: 0.86, india: 0.94, qin: 1.1, sparta: 0.96, rome: 0.96, vikings: 0.88 },
 };
