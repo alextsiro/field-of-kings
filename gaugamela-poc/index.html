@@ -1491,16 +1491,17 @@ const NK = {
 const nkOf = (fac, n) => n <= 2 ? 1 : NK[n <= 4 ? 4 : n <= 6 ? 6 : 8][fac] || 1;
 // all against all has its own correction (issue 88), so team battles keep NK: with every army alone, the nations that lean on
 // archers, crossbows and chariots (Persia, Qin, India) won far below chance with the team values. Keyed by the number of
-// armies (3, 4, 6 for five or six); 8 (seven or eight armies) is a frozen copy of NK[8] as it stood on 14 Dec 2026, so
-// all against all of seven or eight plays as before and no later change to NK reaches it. Tuned on computer-only ffamix
+// armies (3, 4, 6 for five or six); 8 (seven or eight armies) began as a copy of NK[8] as it stood on 14 Dec 2026, so
+// no later change to NK reaches it. Tuned on computer-only ffamix
 // battles (site/tests/balance, mixed nations on Crossroads); see CLAUDE.md, Balance. Seventh step (paired seeds): the Vikings
 // at three armies a bondi less (2-4-1-2-1), Macedon at four a phalanx more (4-1-1-0-2-1-1), Persia at four an immortal more
-// (4-3-3-3-3). Eighth step (paired seeds): Sparta at four armies a helot less (2-3-1-1-1-1)
+// (4-3-3-3-3). Eighth step (paired seeds): Sparta at four armies a helot less (2-3-1-1-1-1). Tenth step (paired seeds): seven or eight armies
+// get their own values, NK[8] no longer: India 1-3-2-2-1, Qin 3-2-1-1-2, Sparta 1-2-2-1-1-0, the Vikings 1-3-0-1-1 at eight
 const NKF = {
   3: { macedon: 0.74, persia: 1.55, athens: 0.79, india: 1.11, qin: 1.25, sparta: 0.69, rome: 1.09, vikings: 0.74 },
   4: { macedon: 1.16, persia: 1.57, athens: 0.78, india: 1.31, qin: 1.47, sparta: 0.84, rome: 0.96, vikings: 0.83 },
   6: { macedon: 1.08, persia: 1.58, athens: 1, india: 1.43, qin: 1.4, sparta: 0.94, rome: 1.12, vikings: 0.88 },
-  8: { macedon: 1.05, persia: 1.09, athens: 0.86, india: 0.94, qin: 1.1, sparta: 0.96, rome: 0.96, vikings: 0.88 },
+  8: { macedon: 1.05, persia: 1.09, athens: 0.86, india: 1.2, qin: 1.35, sparta: 0.92, rome: 0.96, vikings: 0.84 },
 };
 const nkfOf = (fac, n) => n <= 2 ? 1 : NKF[n <= 3 ? 3 : n <= 4 ? 4 : n <= 6 ? 6 : 8][fac] || 1;
 // a pick the new modes scale from instead of PRESETS at one share of BK, for a nation whose own pick has no middle army there.
