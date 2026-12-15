@@ -1193,3 +1193,69 @@ are too coarse (a velite more for Rome: 37% to 89%). Ways that might: `PRESET_N[
 cheaper or dearer one of the same role (as tried for Rome and India above), each confirmed against the others' final
 armies, since moving one nation moves the rest; or a larger unit cap at eight armies (`MAX_UNITS`, the owner's call, it
 changes how the game feels). Expect several hours of 2-thread runs.
+
+## Uneven teams: a bonus for the smaller team (issue 87), 15 Dec 2026, branch issue-87-uneven-teams on 865d576
+
+**Why the smaller team lost.** `buildArmies` gave a smaller team's armies `big / size` times the share, so both teams
+had the same budget, and the unit cap was shared the same way (it does not bind in these battles: the armies' units
+stay under it). The men and units fielded were about equal (for example 4 v 3 of the Macedonians: 1,936 men in 24 units
+against 1,944 in 21). What the larger team still has more of costs nothing from the budget: a commander for every
+army (one more lieutenant with his bodyguard, his aura and a separate computer plan) and one more line on the field.
+At 4 v 3, where each army is smallest (six or seven units), that extra commander weighs most.
+
+**The change** (`gaugamela-poc/index.html`, `buildArmies`): after the caps are shared out, each army of the smaller
+team gets `unevenK(n, d)` = (1 + `UNEVEN[nb]`)^d more budget, d = the armies its team lacks, `UNEVEN` keyed like `NK`
+(4 for three or four armies, 6 for five or six, 8 for seven or eight) = {4: 0.05, 6: 0.05, 8: 0.12}. The caps are
+taken before the bonus, so the larger team's armies are exactly as before and the caps still add up to 72. Even teams
+and all against all get 1 (no change at all).
+
+**Screening** (`rr --size N --against M --rounds 1`, 56 battles, 1 worker each, seeds 8721 / 8732 / 8701): 2 v 1 at
+0.05 46.4%; 3 v 2 at 0.05 46.4%; 4 v 3 at 0.05 39.3%, 0.08 39.3%, 0.12 50.0%, 0.15 84.3% (51 battles). One unit more
+or less per army moves a nation by tens of points, so the rate climbs in steps.
+
+**Confirmation with the final values** (fresh seeds, every ordered pair of nations, three fields, ends swapped every
+other battle, computer on every side as `'peer'`, abilities on; 2 worker threads in all on a 4-core Linux session
+shared with another run):
+
+```sh
+node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 87021 --out c21.jsonl    # 168
+node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 87121 --out c21b.jsonl   # 168 more
+node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87032 --out c32.jsonl    # 168
+node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87132 --out c32b.jsonl   # 168 more
+node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 87043 --out c43.jsonl    # 168
+node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 87143 --out c43b.jsonl   # 168 more
+node tests/balance/run.mjs <list> --out <results> --workers 1; node tests/balance/sum.mjs <results>
+```
+
+| Case | Battles | Smaller team before (#24) | Smaller team now (95% range) | By the smaller team's nation (21 battles each) |
+|---|---|---|---|---|
+| 2 v 1 | 168 | 36.3% | 49.4% (41.9-56.9) | Rome 81, Vikings 81, Persia 52, Sparta 52, Macedon 48, Athens 43, Qin 33, India 5 |
+| 2 v 1, second seed | 168 | | 47.6% (40.2-55.1) | Vikings 86, Persia 62, Rome 57, Macedon 52, Athens 43, Qin 38, Sparta 33, India 10 |
+| 2 v 1, both | 336 | | **48.5% (43.2-53.8)** | Vikings 83, Rome 69, Persia 57, Macedon 50, Athens 43, Sparta 43, Qin 36, India 7 (42 each) |
+| 3 v 2 | 168 | 38.7% | 46.4% (39.1-54.0) | Athens 90, Rome 76, Vikings 62, Persia 57, Sparta 43, Macedon 24, Qin 14, India 5 |
+| 3 v 2, second seed | 168 | | 48.2% (40.8-55.7) | Athens 86, Rome 81, Vikings 71, Persia 67, Qin 33, Sparta 24, Macedon 24, India 0 |
+| 3 v 2, both | 336 | | **47.3% (42.0-52.7)** | Athens 88, Rome 79, Vikings 67, Persia 62, Sparta 33, Qin 24, Macedon 24, India 2 (42 each) |
+| 4 v 3 | 168 | 15.5% | 51.8% (44.3-59.2) | Qin 100, Sparta 90, Persia 67, Rome 62, Athens 33, Vikings 24, India 19, Macedon 19 |
+| 4 v 3, second seed | 168 | | 51.2% (43.7-58.6) | Sparta 86, Qin 81, Rome 67, Persia 62, Athens 38, Vikings 38, India 24, Macedon 14 |
+| 4 v 3, both | 336 | | **51.5% (46.2-56.8)** | Qin 90, Sparta 88, Persia 64, Rome 64, Athens 36, Vikings 31, India 21, Macedon 17 (42 each) |
+
+1,008 battles in all; no draws, none ran to the time limit; south and north 48-52% over each pair of runs. The target
+(the smaller team 40-60%) is met at every size, and with 336 battles a size the whole 95% range lies inside it. By nation the spread stays wide, as it was before (#24: 0-86%); same-nation teams of uneven size are a different
+army mix from the even battles `NK` was tuned on, and India's smaller teams lose nearly always: a per-nation matter for
+`NK`/`PRESET_N`, outside this issue.
+
+**Even teams unchanged.** 6,000 seeded random lineups (`buildArmies` and every army's `defaultSpec` compared as JSON,
+old file against new): all 4,483 even ones (team 1 v 1 to 4 v 4, Friends vs computer 1 v 1 to 4 v 4 at every level,
+all against all of 3 to 8) identical. 28 seeded battles (the first 10 of `rr --size 2 --seed 2026`, 10 of `rr --size 3
+--seed 2027`, 8 of `rr --size 4 --seed 2028`) played with the game of 865d576 and the new one: byte-identical result
+lines (`cmp`). Scenarios: all 40 unchanged (none is uneven).
+
+Checks on this branch (in `site/`): CRLF 5,845 of 5,845 lines; `node tests/build-check.mjs` passed; `node
+tests/unit-build.mjs` 53/53; `npm run test:unit` 63/63 (new: `unevenK` and `UNEVEN` exact, the larger team's share and
+caps as before for every nation at 2 v 1, 3 v 1, 4 v 1, 3 v 2, 4 v 2 and 4 v 3, `checkArmies` with the bonus); `node
+tests/t1.mjs 1.1` identical (20 s); `npm run test:relay-unit` 121/121; `npm run test:scenarios` 40/40 unchanged;
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs` in Chromium: 141 passed, the only failures Firefox and WebKit
+not installed here and T6.3 battle speed 0.941 at 60 frames a second while two balance runs and another builder's
+tests shared the 4 cores (passed in the coverage run: 1.003 / 1.002 / 1.001); `npm run coverage -- --quick` (with
+`PERF_REPORT_ONLY=1`): every suite passed, game 90.1%, relay 100%, stand-in 100%, build 97.4%, overall 90.9%; floor
+raised (game 89.6 to 90.1, overall 90.5 to 90.9).

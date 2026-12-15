@@ -1472,6 +1472,11 @@ const KINDS = {
 };
 let KIND = 'classic', LINEUP = null;
 const MAX_UNITS = 72;   // across all armies, commanders included
+// uneven teams (issue 87): big / size only makes the two teams' budgets equal, but the larger team still has a commander
+// more for each army it has more (and one more line), so the smaller team lost (2 v 1 36%, 3 v 2 39%, 4 v 3 15.5%);
+// each of the smaller team's armies gets UNEVEN more budget for every army its team lacks (even teams: unevenK 1, unchanged)
+const UNEVEN = { 4: 0.05, 6: 0.05, 8: 0.12 };   // keyed like NK: 4 for three or four armies, 6 for five or six, 8 for seven or eight
+const unevenK = (n, d) => d > 0 ? (1 + UNEVEN[n <= 4 ? 4 : n <= 6 ? 6 : 8]) ** d : 1;
 const BK = n => n <= 2 ? 1 : n === 3 ? 0.61 : n === 4 ? 0.54 : n <= 6 ? 0.41 : 0.34;   // each army's share of its nation's budget
 // the nations' balance shifts when every army has only part of a budget (Classic is tuned at full budgets), so the new modes
 // correct each nation's share, separately for each share of BK: 3-4 armies, 5-6, 7-8 (two armies keep full budgets).
@@ -1534,6 +1539,8 @@ function buildArmies(L, me) {
   if (L.kind === 'ffa') for (const A of armies) A.nf = n <= 3 ? 3 : n <= 4 ? 4 : n <= 6 ? 6 : 8;   // all against all only: the key of NKF and PRESET_F
   const tw = armies.reduce((t, A) => t + A.bk, 0);
   for (const A of armies) A.cap = Math.max(1, Math.floor(MAX_UNITS * A.bk / tw + 1e-9) - 1);   // 1e-9: equal shares (72 / 8 = 9) must not round down
+  // uneven teams (issue 87): after the caps, so the larger team keeps its caps and the caps still add up to 72
+  if (L.kind !== 'ffa') for (const A of armies) A.bk *= unevenK(n, big - size(A.team));
   // the first army of each team has the King, the others a lieutenant; in all against all every army has its King
   const lts = {};
   for (const A of armies) {

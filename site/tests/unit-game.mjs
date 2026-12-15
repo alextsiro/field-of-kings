@@ -25,6 +25,7 @@ const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} is n
 
 const { FACTIONS, ROSTER, PRESETS, PRESET_N, LEVELS, HEROES, HANDICAPS, CLOCKS, STRATAGEMS, FORMATIONS, MAPS, FLOODS, T } = G;
 const NATIONS = Object.keys(FACTIONS);
+const UNEVEN_87 = { 4: 0.05, 6: 0.05, 8: 0.12 };   // issue 87: the values chosen by the seeded round-robins (site/tests/RESULTS.md)
 const cost = (fac, c) => ROSTER[fac].reduce((t, e) => t + e.cost * (c[e.type] || 0), 0);
 const units = (fac, c) => ROSTER[fac].reduce((t, e) => t + (c[e.type] || 0), 0);
 const full = (fac, c) => Object.fromEntries(ROSTER[fac].map(e => [e.type, c[e.type] || 0]));
@@ -113,7 +114,8 @@ function checkArmies(L, me, label) {
     assert.equal(B.owner, s.i === me ? 'local' : s.k === 'h' || s.k === 'p' ? 'peer' : 'ai', label + ': owner');
     assert.equal(B.nb, nb);
     const bud = L.kind === 'bots' && B.team === 1 ? LEVELS[B.level].bud : 1;
-    close(B.bk, G.BK(n) * (L.kind === 'ffa' ? G.nkfOf : G.nkOf)(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud, 1e-12);
+    const uk = L.kind === 'ffa' ? 1 : G.unevenK(n, big - size(B.team));   // issue 87: the smaller team's bonus
+    close(B.bk, G.BK(n) * (L.kind === 'ffa' ? G.nkfOf : G.nkOf)(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud * uk, 1e-12);
     assert.ok(B.cap >= 1, label + ': cap at least 1');
     assert.ok(HEROES[B.hero], label + ': hero exists ' + B.hero);
     // zones inside the field, the front centre inside its own zone
@@ -240,8 +242,31 @@ group('armies', () => {
   });
   check('team battles: an uneven team\'s armies get the larger share', () => {
     const A = G.buildArmies(teams(3, 1, 'macedon'), 0), solo = A.find(B => B.team === 1);
-    close(solo.bk, 3 * A[0].bk, 1e-12);
-    close(A.filter(B => B.team === 0).reduce((t, B) => t + B.bk, 0), solo.bk, 1e-12);
+    close(solo.bk, 3 * A[0].bk * (1 + G.UNEVEN[4]) ** 2, 1e-12);
+    close(A.filter(B => B.team === 0).reduce((t, B) => t + B.bk, 0) * (1 + G.UNEVEN[4]) ** 2, solo.bk, 1e-12);
+  });
+  check('uneven teams (issue 87): the smaller team\'s bonus, exact values; even teams and all against all unchanged', () => {
+    assert.deepEqual({ ...G.UNEVEN }, UNEVEN_87);
+    for (let n = 2; n <= 8; n++) assert.equal(G.unevenK(n, 0), 1, 'no bonus without a missing army, ' + n);
+    close(G.unevenK(3, 1), 1 + UNEVEN_87[4]); close(G.unevenK(4, 2), (1 + UNEVEN_87[4]) ** 2);
+    close(G.unevenK(5, 1), 1 + UNEVEN_87[6]); close(G.unevenK(6, 2), (1 + UNEVEN_87[6]) ** 2); close(G.unevenK(5, 3), (1 + UNEVEN_87[6]) ** 3);
+    close(G.unevenK(7, 1), 1 + UNEVEN_87[8]);
+    const nk = (f, n) => G.nkOf(f, n);
+    // 2 v 1, 3 v 2, 4 v 3 of the Romans: budget share and cap of each army, the larger team as before the bonus
+    const R = (a, b) => G.buildArmies(teams(a, b, 'rome'), 0).map(B => [B.team, +B.bk.toFixed(12), B.cap]);
+    assert.deepEqual(R(2, 1), [[0, +(0.61 * nk('rome', 3)).toFixed(12), 17], [0, +(0.61 * nk('rome', 3)).toFixed(12), 17], [1, +(1.22 * nk('rome', 3) * (1 + UNEVEN_87[4])).toFixed(12), 35]]);
+    assert.deepEqual(R(3, 2).map(x => x[2]), [11, 11, 11, 17, 17]);
+    assert.deepEqual(R(4, 3).map(x => x[2]), [8, 8, 8, 8, 11, 11, 11]);
+    close(R(4, 3)[4][1], 0.34 * nk('rome', 7) * 4 / 3 * (1 + UNEVEN_87[8]), 1e-11);
+    close(R(3, 2)[3][1], 0.41 * nk('rome', 5) * 3 / 2 * (1 + UNEVEN_87[6]), 1e-11);
+    // the larger team's armies are exactly those of the same lineup before issue 87 (share without bonus, same cap)
+    for (const f of NATIONS) for (const [a, b] of [[2, 1], [3, 1], [4, 1], [3, 2], [4, 2], [4, 3]]) {
+      const A = G.buildArmies(teams(a, b, f), 0), n = a + b;
+      for (const B of A.filter(B => B.team === 0)) close(B.bk, G.BK(n) * nk(f, n), 1e-12);
+      const S = A.filter(B => B.team === 1);
+      for (const B of S) close(B.bk, G.BK(n) * nk(f, n) * a / b * (1 + G.UNEVEN[n <= 4 ? 4 : n <= 6 ? 6 : 8]) ** (a - b), 1e-12);
+      assert.ok(S.reduce((t, B) => t + G.budgetOf(B, f), 0) > A.filter(B => B.team === 0).reduce((t, B) => t + G.budgetOf(B, f), 0), `${a}v${b} ${f}: the smaller team has more budget`);
+    }
   });
   check('team battles: places swap ends on odd rematches', () => {
     const L = teams(2, 2, 'rome'); L.sw = 1;
