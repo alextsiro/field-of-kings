@@ -178,7 +178,7 @@ group('armies', () => {
   check('all against all has its own correction (issue 88): NKF by the number of armies, team battles keep NK', () => {
     // seven or eight armies: NK[8] as it stood on 14 Dec 2026, then the tenth step of issue 88 (15 Dec 2026): India and Qin
     // up, Sparta and the Vikings down; whatever NK[8] becomes later
-    assert.deepEqual(G.NKF[8], { macedon: 1.05, persia: 1.09, athens: 0.86, india: 1.2, qin: 1.35, sparta: 0.92, rome: 0.96, vikings: 0.84 });
+    assert.deepEqual(G.NKF[8], { macedon: 1.05, persia: 1.2, athens: 0.86, india: 1.2, qin: 1.35, sparta: 0.92, rome: 0.96, vikings: 0.84 });
     // seven armies a key of their own (eleventh step of issue 88, 15 Dec 2026): NKF[8] with the Vikings down and Persia up
     assert.deepEqual(G.NKF[7], { macedon: 1.05, persia: 1.35, athens: 0.86, india: 1.2, qin: 1.35, sparta: 0.92, rome: 0.96, vikings: 0.72 });
     // three and four armies as tuned in the third step of issue 88 (15 Dec 2026, site/tests/RESULTS.md)
@@ -216,8 +216,9 @@ group('armies', () => {
       4: [['macedon', 16, '4-1-1-0-2-1-1'], ['persia', 22, '4-3-3-3-3'], ['athens', 10, '5-1-1-1-1'], ['india', 18, '3-6-3-2-0']],
       6: [['macedon', 9, '3-1-1-0-1-1-0'], ['persia', 14, '2-1-4-3-3'], ['athens', 8, '4-1-1-1-1'], ['india', 12, '2-4-3-2-1'], ['qin', 12, '4-3-2-1-1'], ['sparta', 8, '2-2-1-1-1-1']],
       // tenth step: India a swordsman and a horse more, Qin a halberd and a chariot more, Sparta a Spartiate for two helots,
-      // the Vikings a bondi less (the caps share 72 by weight, so Persia's is one less, with the same army)
-      8: [['macedon', 8, '2-0-1-0-1-1-1'], ['persia', 8, '2-1-2-1-1'], ['athens', 6, '3-1-1-1-0'], ['india', 9, '1-3-2-2-1'], ['qin', 10, '3-2-1-1-2'], ['sparta', 7, '1-2-2-1-1-0'], ['rome', 7, '2-1-1-2-1'], ['vikings', 6, '1-3-0-1-1']],
+      // the Vikings a bondi less (the caps share 72 by weight, so Persia's is one less, with the same army); twelfth step:
+      // Persia an archer more (its cap one more, so Sparta's is one less and it fields a helot less)
+      8: [['macedon', 8, '2-0-1-0-1-1-1'], ['persia', 9, '2-1-2-1-2'], ['athens', 6, '3-1-1-1-0'], ['india', 9, '1-3-2-2-1'], ['qin', 10, '3-2-1-1-2'], ['sparta', 6, '1-2-1-1-1-0'], ['rome', 7, '2-1-1-2-1'], ['vikings', 6, '1-3-0-1-1']],
     };
     for (const n of [3, 4, 6, 8]) {
       const A = G.buildArmies(ffa(n, NATIONS), -1);

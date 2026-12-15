@@ -2269,6 +2269,111 @@ Left: confirm seven armies on a larger paired run (Persia 5.7% and Rome 22.4% on
 fresh list is small); Persia at eight armies (5.0%, the lowest); five armies not run on its own since the first step
 (not run here for lack of time: the machine was shared and a seven-army battle took 6 to 15 s).
 
+## All against all: twelfth step, seven armies confirmed, Persia an archer more at eight, five armies measured (issue 88), 15 Dec 2026, branch issue-88-ffa-twelfth on 280debe: kept
+
+Aim (from the eleventh step's "Left"): confirm seven armies on a larger run on fresh seeds; Persia at eight armies was
+the lowest (5.0% pooled, target 12.5 +/- 8), so try a Persia-only `NKF[8]` step of one unit, judged on **paired** runs
+(the same `ffamix` job lists played with `main` and with the candidate through `run.mjs --game`); a five-army run if
+time allowed. Linux cloud session, 4 cores, quiet machine (load 4 from these runs only), 4 workers: about 1 s of wall
+time per seven- or eight-army battle (400 eight-army battles in 432 s, 240 seven-army in 208 s, 240 five-army in 201 s).
+No draws, none unfinished, no errors in any run.
+
+```sh
+node tests/balance/make.mjs ffamix --armies 7 --count 240 --seed 10271   # fresh, main only
+node tests/balance/make.mjs ffamix --armies 7 --count 240 --seed 10272   # fresh, main only
+node tests/balance/make.mjs ffamix --armies 8 --count 400 --seed 10281   # fresh, main and candidate
+node tests/balance/make.mjs ffamix --armies 8 --count 200 --seed 10081   # the tenth step's lists, candidate
+node tests/balance/make.mjs ffamix --armies 8 --count 400 --seed 10101   #   (main from the tenth step's table)
+node tests/balance/make.mjs ffamix --armies 5 --count 240 --seed 10251   # fresh, main only
+node tests/balance/run.mjs <list> --out <res> --workers 4 --game <main or candidate copy>
+```
+
+### Seven armies on `main` (report only)
+
+Two fresh lists, 480 battles, 420 a nation (95% ranges about +/- 3.5 pooled; chance 14.3, target +/- 8):
+
+| Nation | 10271 | 10272 | **Both** | 95% range (both) |
+|---|---|---|---|---|
+| Rome | 18.6% | 20.0 | **19.3** | 15.8-23.3 |
+| Sparta | 19.5 | 16.7 | **18.1** | 14.7-22.1 |
+| Athens | 19.0 | 15.7 | **17.4** | 14.1-21.3 |
+| Macedon | 18.6 | 12.4 | **15.5** | 12.3-19.2 |
+| India | 9.5 | 16.7 | **13.1** | 10.2-16.7 |
+| Vikings | 14.3 | 11.0 | **12.6** | 9.8-16.1 |
+| Persia | 8.6 | 10.5 | **9.5** | 7.1-12.7 |
+| Qin | **6.2** | 11.4 | **8.8** | 6.5-11.9 |
+| Largest gap from 14.3 | 8.1 (Qin) | 5.7 (Rome) | **5.5** (Qin) | |
+| Nations outside +/- 8 | 1 (Qin, just) | 0 | **0** | |
+| Root mean square gap | 5.1 | 3.2 | **3.7** | |
+
+The eleventh step's values hold: pooled, no nation is outside, the largest gap is 5.5. Persia and Qin stay the lowest
+(both under 10%), Rome, Sparta and Athens the highest. Start places 11.9% (place 0) to 16.7% (place 4); leader at half
+time won 55.2%. Average length 5.9 min.
+
+### Eight armies: Persia an archer more (`NKF[8]` persia 1.09 to 1.2)
+
+What each value fields at eight armies (all eight nations; the caps share 72 by weight): 1.09 and 1.15 field 2-1-2-1-1
+(cap 8); **1.2** fields **2-1-2-1-2** (an archer more, cap 9), and Persia's larger cap takes one from Sparta, which fields
+1-2-1-1-1-0 (cap 6) instead of 1-2-2-1-1-0 (cap 7); 1.25 also costs Macedon a cap; 1.35 fields 2-1-2-2-2. So 1.2 is the
+one-unit step with the fewest side effects. Every other army is the same.
+
+Win rates (every nation is in every battle: 200, 400 and 400 a nation; `main` on 10081 and 10101 is the tenth step's
+kept candidate B, the same game for these battles):
+
+| Nation | `main` 10081 | **1.2** 10081 | `main` 10101 | **1.2** 10101 | `main` 10281 | **1.2** 10281 | `main` all | **1.2 all** |
+|---|---|---|---|---|---|---|---|---|
+| Macedon | 15.5% | 12.0 | 14.0 | 14.0 | 10.0 | 12.3 | 12.7 | 12.9 |
+| Persia | **4.0** | 13.0 | 5.5 | 16.8 | 8.5 | 11.8 | 6.4 | **14.0** |
+| Athens | 17.0 | 17.5 | 19.0 | 13.3 | 16.8 | 14.5 | 17.7 | 14.6 |
+| India | 10.5 | 12.0 | 13.0 | 11.0 | 13.5 | 17.0 | 12.7 | 13.6 |
+| Qin | 12.0 | 13.5 | 10.8 | 13.5 | 12.3 | 12.3 | 11.6 | 13.0 |
+| Sparta | 15.5 | 14.0 | 15.3 | 12.0 | 13.5 | 11.5 | 14.6 | 12.2 |
+| Rome | 13.0 | 8.5 | 10.8 | 9.3 | 12.3 | 9.5 | 11.8 | 9.2 |
+| Vikings | 12.5 | 9.5 | 11.8 | 10.3 | 13.3 | 11.3 | 12.5 | 10.5 |
+| Largest gap from 12.5 | 8.5 | 5.0 | 7.0 | 4.3 | 4.3 | 4.5 | 6.1 (Persia) | **3.3** (Rome) |
+| Nations outside +/- 8 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | **0** |
+| Root mean square gap | 3.8 | 2.6 | 3.7 | 2.2 | 2.3 | 2.1 | 3.0 | **1.7** |
+
+- On the fresh seed 10281 `main` was already even (largest gap 4.3, Athens; Persia 8.5); the candidate there is 4.5
+  (India 17.0), a hair worse, which is well inside the noise of 400 battles (+/- 3.3 a nation). On the tenth step's two
+  lists it is clearly better (8.5 to 5.0 and 7.0 to 4.3), Persia leaves the bottom on all three.
+- Pooled over the 1,000 paired battles: **largest gap 3.3 against 6.1, none outside against none, RMS 1.7 against
+  3.0, Persia 14.0% against 6.4**; Rome is now the lowest (9.2) and Athens the highest (14.6). Same winner in 146 of
+  the 400 fresh battles (every battle has Persia, so every battle changes).
+
+**Kept: `NKF[8]` persia 1.2.**
+
+**Unchanged elsewhere** (own script, 4,000 seeded random lineups: team battles of 1 to 4 a side, Friends vs computer, all
+against all of 3 to 8; each army's faction, team, `bk`, cap, `nb`, `nf`, owner, level, commander and `defaultSpec`
+compared between `main` and the branch): team battles 1,377 of 1,377 and Friends vs computer 1,270 of 1,270 identical;
+all against all of 3, 4, 5, 6 and 7 armies 239, 217, 233, 226 and 223 all identical; eight armies 80 of 215 identical
+(those without Persia). `NK` is untouched, so team battles are byte-identical.
+
+**Scenarios**: none has seven or eight armies of all against all besides `ffa-7-crossroads-fog` (seven, reads `NKF[7]`),
+so `npm run test:scenarios` passed 40 of 40 without `--update`. Unit checks: `NKF[8]` pinned to persia 1.2, and the
+eight-army armies of the eight nations (Persia 2-1-2-1-2 cap 9, Sparta 1-2-1-1-1-0 cap 6).
+
+### Five armies on `main` (report only)
+
+The first run of five armies on their own (they share `NKF[6]` with six). Seed 10251, 240 battles, 150 a nation (95%
+ranges about +/- 7; chance 20.0, target +/- 8):
+
+| Nation | Rome | Qin | Macedon | Athens | India | Sparta | Vikings | Persia |
+|---|---|---|---|---|---|---|---|---|
+| Win rate | **32.7%** | 24.7 | 23.3 | 22.0 | 21.3 | 15.3 | **11.3** | **9.3** |
+| 95% range | 25.7-40.5 | 18.5-32.1 | 17.3-30.7 | 16.1-29.3 | 15.5-28.6 | 10.4-22.0 | 7.2-17.4 | 5.6-15.1 |
+
+Largest gap 12.7 (Rome), three nations outside 20 +/- 8 (Rome, the Vikings just, Persia), RMS 7.2. Start places 18.3-23.8%;
+leader at half time won 55.4%; average length 5.4 min. Five armies would need a key of their own in `nkfOf` (as seven got
+in the eleventh step: an exact copy of `NKF[6]` first, then Rome down and Persia up, judged on paired runs).
+
+**Checks** (Linux cloud session): CRLF 5,877 of 5,877 lines; `classic.html` unchanged; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 65 passed; `t1.mjs 1.1` all passed (Classic identical, 15 s);
+`test:relay-unit` 121 passed; `test:scenarios` 40 of 40 (no update).
+
+Left: five armies (three nations out; a key of its own); at seven armies Persia and Qin stay the lowest (9.5 and 8.8%
+pooled, inside the target); three armies' last confirmation was seed 9991 (180 a nation).
+
 ## e2e `tablet`: "Halt, Charge, the King's ability" flaky in Chromium (issue 107), 15 Dec 2026, branch issue-107-tablet-flake on 8e76f19 (fix 2b90ba0)
 
 Window-less Chromium only (Playwright 1.65.2 wants Chromium build 1255; the machine has 1243, used through `PLAYWRIGHT_BROWSERS_PATH` pointing at a scratch folder of links; Firefox and WebKit are not installed). The game file is unchanged; only `tests/e2e.mjs` (group `tablet`) changed.
