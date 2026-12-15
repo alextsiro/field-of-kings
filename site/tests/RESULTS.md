@@ -921,7 +921,7 @@ all against all without moving a team size. A fix needs either a separate correc
 | Sparta | 38.1 | 31.0 | 34.5 | 25.2-45.2 | 44 |
 
 Same shape as December (Rome and India high, Sparta low). Rome's and India's ranges lie wholly above 50 and Sparta's
-wholly below; Rome, India and Sparta miss 43-57%.
+wholly below; Rome, India, Sparta and the Vikings (41.7) miss 43-57%.
 
 ### Why no value was changed
 
@@ -967,7 +967,8 @@ Screening (one nation's four armies against the other seven nations at the game'
 | Athens | 3-2-1-1-0 (`NK` 0.895, against B's values) | 92.9% | the game's 3-1-1-1-0 |
 
 A first try of the next `NK` step for all three (Rome 0.88, India 0.90, Sparta 1.04; seed 2424, stopped after 59
-battles) read Sparta 92.9% (14 battles), India 0 of 15, Rome 21.4%.
+battles) read Sparta 92.9% (14 battles), India 0 of 15, Rome 21.4% (14 battles). These are very small samples (95% ranges
+about +/-25 points); read them only as the direction of the step.
 
 Round-robins (same-nation teams, every ordered pair, three fields; `make.mjs rr --size 4 --rounds 6`, 336 battles,
 84 a nation, none drawn or unfinished):
@@ -982,7 +983,7 @@ Round-robins (same-nation teams, every ordered pair, three fields; `make.mjs rr 
 | Persia | 44.0 | 52.4 (41.8-62.7) | 51.2 (40.7-61.6) |
 | Vikings | 41.7 | 53.6 (43.0-63.8) | 39.3 (29.5-50.0) |
 | Sparta | 34.5 | 57.1 (46.5-67.2) | 50.0 (39.5-60.5) |
-| Outside 43-57 | 3 | 3 (Qin, Rome, Athens) | 5 (India, Qin, Rome, Athens, Macedon) |
+| Outside 43-57 | 4 (Rome, India, Sparta, Vikings) | 4 (Qin, Rome, Athens, Sparta 57.1 = 48/84) | 6 (India, Qin, Rome, Athens, Macedon, Vikings) |
 
 B was `NK[8]` India 0.96, Sparta 0.94, Rome 0.80 with `PRESET_N[8]` Rome {hastati 2, principes 1, velites 2,
 equites 1} and India {elephant 1, ind_inf 2, ind_archer 2, ind_chariot 2}; C was `NK[8]` Sparta 0.94 alone. Neither is
