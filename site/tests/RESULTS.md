@@ -1106,3 +1106,50 @@ are too coarse (a velite more for Rome: 37% to 89%). Ways that might: `PRESET_N[
 cheaper or dearer one of the same role (as tried for Rome and India above), each confirmed against the others' final
 armies, since moving one nation moves the rest; or a larger unit cap at eight armies (`MAX_UNITS`, the owner's call, it
 changes how the game feels). Expect several hours of 2-thread runs.
+
+## Uneven teams: a bonus for the smaller team (issue 87), 15 Dec 2026, branch issue-87-uneven-teams on 865d576
+
+**Why the smaller team lost.** `buildArmies` gave a smaller team's armies `big / size` times the share, so both teams
+had the same budget, and the unit cap was shared the same way (it does not bind in these battles: the armies' units
+stay under it). The men and units fielded were about equal (for example 4 v 3 of the Macedonians: 1,936 men in 24 units
+against 1,944 in 21). What the larger team still has more of costs nothing from the budget: a commander for every
+army (one more lieutenant with his bodyguard, his aura and a separate computer plan) and one more line on the field.
+At 4 v 3, where each army is smallest (six or seven units), that extra commander weighs most.
+
+**The change** (`gaugamela-poc/index.html`, `buildArmies`): after the caps are shared out, each army of the smaller
+team gets `unevenK(n, d)` = (1 + `UNEVEN[nb]`)^d more budget, d = the armies its team lacks, `UNEVEN` keyed like `NK`
+(4 for three or four armies, 6 for five or six, 8 for seven or eight) = {4: 0.05, 6: 0.05, 8: 0.12}. The caps are
+taken before the bonus, so the larger team's armies are exactly as before and the caps still add up to 72. Even teams
+and all against all get 1 (no change at all).
+
+**Screening** (`rr --size N --against M --rounds 1`, 56 battles, 1 worker each, seeds 8721 / 8732 / 8701): 2 v 1 at
+0.05 46.4%; 3 v 2 at 0.05 46.4%; 4 v 3 at 0.05 39.3%, 0.08 39.3%, 0.12 50.0%, 0.15 84.3% (51 battles). One unit more
+or less per army moves a nation by tens of points, so the rate climbs in steps.
+
+**Confirmation with the final values** (fresh seeds, every ordered pair of nations, three fields, ends swapped every
+other battle, computer on every side as `'peer'`, abilities on; 2 worker threads in all on a 4-core Linux session
+shared with another run):
+
+```sh
+node tests/balance/make.mjs rr --size 2 --against 1 --rounds 3 --seed 87021 --out c21.jsonl    # 168
+node tests/balance/make.mjs rr --size 3 --against 2 --rounds 3 --seed 87032 --out c32.jsonl    # 168
+node tests/balance/make.mjs rr --size 4 --against 3 --rounds 3 --seed 87043 --out c43.jsonl    # 168
+node tests/balance/run.mjs <list> --out <results> --workers 1; node tests/balance/sum.mjs <results>
+```
+
+| Case | Battles | Smaller team before (#24) | Smaller team now (95% range) | By the smaller team's nation (21 battles each) |
+|---|---|---|---|---|
+| 2 v 1 | 168 | 36.3% | 49.4% (41.9-56.9) | Rome 81, Vikings 81, Persia 52, Sparta 52, Macedon 48, Athens 43, Qin 33, India 5 |
+| 3 v 2 | 168 | 38.7% | 46.4% (39.1-54.0) | Athens 90, Rome 76, Vikings 62, Persia 57, Sparta 43, Macedon 24, Qin 14, India 5 |
+| 4 v 3 | 168 | 15.5% | 51.8% (44.3-59.2) | Qin 100, Sparta 90, Persia 67, Rome 62, Athens 33, Vikings 24, India 19, Macedon 19 |
+
+No draws, none ran to the time limit; south and north 46-54%. The target (the smaller team 40-60%) is met at every
+size. By nation the spread stays wide, as it was before (#24: 0-86%); same-nation teams of uneven size are a different
+army mix from the even battles `NK` was tuned on, and India's smaller teams lose nearly always: a per-nation matter for
+`NK`/`PRESET_N`, outside this issue.
+
+**Even teams unchanged.** 6,000 seeded random lineups (`buildArmies` and every army's `defaultSpec` compared as JSON,
+old file against new): all 4,483 even ones (team 1 v 1 to 4 v 4, Friends vs computer 1 v 1 to 4 v 4 at every level,
+all against all of 3 to 8) identical. 28 seeded battles (the first 10 of `rr --size 2 --seed 2026`, 10 of `rr --size 3
+--seed 2027`, 8 of `rr --size 4 --seed 2028`) played with the game of 865d576 and the new one: byte-identical result
+lines (`cmp`). Scenarios: all 40 unchanged (none is uneven).
