@@ -1399,3 +1399,85 @@ not reported-only in the coverage run, while two balance runs and another builde
 
 Next: three armies, Sparta and Macedon down and India up, confirmed with about 200 battles a nation (Macedon's next
 step down loses the Companions and fell to 9% in the first candidate, so it may need a pick of its own in `PRESET_F`).
+
+## All against all: fourth step, India and Sparta at three armies (issue 88), 15 Dec 2026, branch issue-88-ffa-fourth on b1bdb71: tried, not kept
+
+Aim: at three armies bring Sparta (43.8%) and Macedon (42.3%) down and India (18.5%) up toward 33.3 +/- 8; re-check
+Persia at four armies. Only `NKF[3]` and `PRESET_F[3]` were touched (Linux cloud session, 2 worker threads, machine
+shared with another builder). **Result: the largest gap at three armies grew (Macedon), so the change is not ready to
+merge; the branch carries the last candidate (India and Sparta picks, Macedon as on `main`) for the next agent. No pull
+request.**
+
+**Screening** (own job lists, `/tmp` script: the nation in every battle against each pair of the other seven, both
+start turns, 42 battles per candidate, the same seeds for every candidate of a nation, base 4101; the composition forced
+with the balance tools' `force`, everything else the game of `b1bdb71`):
+
+| Nation | Composition (roster order) | Win rate (42 battles) |
+|---|---|---|
+| India | 3-7-4-3-1 (the game's pick) | 19.0% |
+| India | 3-7-4-3-0 (no chariot) | 52.4 |
+| India | 3-8-4-3-0 | 59.5 |
+| India | 3-6-4-3-0 | 54.8 |
+| India | 3-7-3-3-0 | 54.8 |
+| India | 2-7-4-3-0 | 66.7 |
+| India | 2-5-3-2-0 | 52.4 |
+| India | **3-5-3-2-0** | 40.5 |
+| Macedon | 3-1-1-1-2-1-0 (the game's pick) | 40.5 |
+| Macedon | 3-1-0-1-2-1-0 (no allied hoplite) | 26.2 |
+| Macedon | 3-1-1-1-1-1-0 (one Thessalian less) | 35.7 |
+| Sparta | 2-3-2-1-1-1 (the game's pick) | 35.7 |
+| Sparta | 2-3-1-1-1-1 (one helot less) | 47.6 |
+| Sparta | **2-3-2-1-1-0** (no allied hoplite) | 26.2 |
+
+Clear finding: **India's single chariot costs it about 35 points** at three armies (same seeds: 19.0% with it, 52-67%
+with any chariot-free army tried); swordsmen, archers and an elephant more or less hardly matter once it is gone. The
+other figures move by 10-15 points, about the size of a 42-battle range, and did not carry over to mixed battles (below).
+
+**Candidate 1** (`PRESET_F[3]` India 3-5-3-2-0 with `NKF` 1.11, Sparta 2-3-2-1-1-0 with 0.69, Macedon 3-1-0-1-2-1-0
+with 0.89; `ffamix --armies 3`, seeds 8813 and 8823, 297 battles, 111-112 a nation): Macedon **56.3%** (47.0-65.1),
+Rome 38.4, India 35.1, Vikings 35.1, Sparta 29.7, Qin 28.8, Athens 23.2, Persia 19.8 (largest gap 23.0, Macedon; India
+and Sparta now inside). Macedon without its hoplite went up, not down as screened, so Macedon was put back.
+
+**Candidate 2, on the branch** (India and Sparta as above, Macedon as on `main`: 0.98, 3-1-1-1-2-1-0; `ffamix --armies 3
+--seed 8833`, 312 battles, 117 a nation):
+
+| Nation | Candidate 2 (95% range) | `main` (third step, 433 battles) |
+|---|---|---|
+| Macedon | **67.5%** (58.6-75.3) | 42.3 |
+| India | 35.9 (27.8-44.9) | 18.5 |
+| Rome | 35.0 (27.0-44.0) | 41.1 |
+| Vikings | 30.8 (23.1-39.6) | 37.7 |
+| Athens | 29.9 (22.4-38.7) | 27.2 |
+| Sparta | 27.4 (20.1-36.1) | 43.8 |
+| Persia | 22.2 (15.6-30.6) | 27.0 |
+| Qin | **17.9** (12.0-25.9) | 29.0 |
+| Largest gap from chance | 34.2 | 14.8 |
+
+India and Sparta land inside 33.3 +/- 8, but Macedon gains most of what they lose (its two strongest rivals at three
+armies were the Spartan and Indian lines) and Qin drops out; start places 32.1-34.3%, leader at half time wins 60.6%.
+Not kept: the largest gap is worse. Next: Macedon down together with these two picks, then confirm; the third step
+found Macedon 0.93 (Companions traded for javelins, 3-1-1-0-2-1-1) fell to 8.9% in 45 battles, so it swings 40+ points
+on one unit; a first look at that value with candidate 2 is below.
+
+**Candidate 3, not on the branch** (candidate 2 plus Macedon `NKF[3]` 0.93, 3-1-1-0-2-1-1; `ffamix --armies 3 --seed
+8843`, stopped at the deadline after 261 battles, 97-98 a nation): Vikings **51.0%** (41.3-60.7), Athens 41.8, India
+39.8, Rome 35.1, Persia 29.6, Sparta 25.5, Qin 22.4, Macedon **21.4** (14.5-30.5); largest gap 17.7, not kept either.
+Macedon swings from 67% to 21% on its one Companion unit, so a `PRESET_F` pick for Macedon between the two (for example
+3-1-1-1-1-1-0 or a Companion with one phalanx less) is the next thing to screen, in mixed `ffamix` battles rather than
+the screening above.
+
+**Four armies re-checked** (the game of `main`, unchanged by this branch; `ffamix --armies 4 --seed 8814`, 240 battles,
+120 a nation): Athens 34.2%, India 34.2, Qin 29.2, Sparta 26.7, Vikings 25.8, Persia **19.2** (13.1-27.1), Rome 19.2,
+Macedon **11.7** (7.1-18.6); start places 22.5-30.0%. Persia is inside 25 +/- 8 here (third step 18.1, reviewer 15.6:
+pooled over the three runs about 17.6%, borderline), but Macedon is out (21.3% in the third step: pooled 17.1%).
+
+**Unchanged elsewhere** (candidate 2 against `origin/main`, own `same.mjs`, 4,000 seeded lineups compared as `buildArmies`
+plus every army's `defaultSpec` as JSON): team 1,342 of 1,342 identical, Friends vs computer 1,327 of 1,327, all against
+all of 4, 5, 6, 7 and 8 armies 225, 202, 224, 221 and 230 all identical; three armies 99 of 229 (lineups with India or
+Sparta).
+
+**Checks on the branch** (candidate 2): CRLF 5,861 of 5,861 lines; `build-check.mjs` passed; `unit-build.mjs` 53 passed;
+`npm run test:unit` 64 passed (`NKF[3]`, `PRESET_F[3]` and the India and Sparta armies at three armies pinned);
+`t1.mjs 1.1` all passed (Classic identical); `test:relay-unit` 121 passed; `test:scenarios --update` 40 written, only
+`ffa-clock-05` and `ffa-clock-13` changed (Qin, Sparta, Rome; same winners, lengths 290.1 to 281.1 s and 205.2 to 195.3
+s); `npm run coverage -- --quick` gate passed: overall 90.9%, game 90.0%, relay 100%, stand-in 100%, build 97.4%.
