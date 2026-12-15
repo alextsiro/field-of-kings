@@ -666,7 +666,23 @@ if (want('tablet') && browsersFor(['chromium']).length) {
         await page.waitForTimeout(50);
       };
       const tap = async (x, y) => { await page.touchscreen.tap(Math.round(x), Math.round(y)); await page.waitForTimeout(60); };
-      const tapEl = async sel => { await page.locator(sel).scrollIntoViewIfNeeded({ timeout: 3000 }); const b = await page.locator(sel).boundingBox(); if (!b) throw new Error(sel + ' not on screen'); await tap(b.x + b.width / 2, b.y + b.height / 2); };
+      const tapAt = async (sel, x, y) => {   // a tap on the button sel at (x, y), done once its click has reached it
+        const n = await page.evaluate(() => { if (!window.__taps) { window.__taps = []; document.addEventListener('click', e => window.__taps.push(e.target), true); } return window.__taps.length; });
+        await tap(x, y);
+        await page.waitForFunction(([sel, n]) => { const el = document.querySelector(sel); return !!el && window.__taps.slice(n).some(t => el.contains(t)); }, [sel, n], { timeout: 3000, polling: 50 })
+          .catch(() => { throw new Error(`a tap on ${sel} gave it no click within 3 s`); });
+      };
+      // a button the window has to scroll to is scrolled into view by the page itself: Playwright's scrollIntoViewIfNeeded
+      // also waits for the button to stand still over two frames, which on a busy computer drawing the battle took longer
+      // than its 3 s (issue 107); tapAt's wait for the click still proves the tap reached the button
+      const scrollTo = sel => page.locator(sel).evaluate(el => el.scrollIntoViewIfNeeded ? el.scrollIntoViewIfNeeded(true) : el.scrollIntoView({ block: 'center' }), null, { timeout: 3000 });
+      // a button tap is done when its click has reached the button (issue 107): the browser makes the click from the
+      // touch after page.touchscreen.tap returns and hands it to the page with the next frame, so on a busy computer a
+      // check read 60 ms later could still see the state from before the tap
+      const tapEl = async sel => {
+        await scrollTo(sel); const b = await page.locator(sel).boundingBox(); if (!b) throw new Error(sel + ' not on screen');
+        await tapAt(sel, b.x + b.width / 2, b.y + b.height / 2);
+      };
       // every visible button inside sel: its size, and whether a tap at its middle reaches it (only those in the window)
       const targets = (sel) => page.evaluate(sel => {
         const small = [], covered = []; let n = 0;
@@ -825,7 +841,8 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       const charged = await page.evaluate(() => [...selected].some(r => r.chargeOrder));
       await tapEl('#abBtn');
       const ab = await page.evaluate(() => { const h = regs.find(r => r.hero && mine(r)); return (h.abT || 0) > time; });
-      R.check(halted && charged && ab, `buttons: Halt stops the units, Charge orders a charge, the King's ability is used`);
+      res.buttons = { halted, charged, ab };
+      R.check(halted && charged && ab, `buttons: Halt stops the units, Charge orders a charge, the King's ability is used` + (halted && charged && ab ? '' : ' ' + JSON.stringify(res.buttons)));
       // Order on, then the selected unit routs: the selection is empty, so Order turns off and a tap selects again
       const lock = await page.evaluate(() => {
         const a = regs.filter(r => r.alive && mine(r) && !r.wait && !r.hero && !r.flee);
@@ -854,7 +871,11 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       R.check(fm === 0, `no mouse event reached the field from a touch (${fm})`);
       // Concede in two taps: the end screen, then the menu
       await page.evaluate(() => { paused = false; });
-      await tapEl('#concedeBtn'); await tapEl('#concedeBtn');
+      // the two taps must land within 3 s of each other (the button's own window): tap the same spot twice, not through
+      // tapEl's waits for a still button, which on a busy computer took longer than that (issue 107)
+      await scrollTo('#concedeBtn');
+      const cb = await page.locator('#concedeBtn').boundingBox(); if (!cb) throw new Error('#concedeBtn not on screen');
+      await tapAt('#concedeBtn', cb.x + cb.width / 2, cb.y + cb.height / 2); await tapAt('#concedeBtn', cb.x + cb.width / 2, cb.y + cb.height / 2);
       await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
       const end = await page.evaluate(() => ({ over, winner, title: document.querySelector('#end h1, #end h2')?.textContent || '', report: (document.getElementById('endReport') || {}).textContent?.length || 0 }));
       await sizeCheck('end screen', '#end button');
