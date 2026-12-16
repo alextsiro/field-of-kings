@@ -2763,3 +2763,12 @@ Chromium's ERR_ABORTED reports of the manifest's three icons for the newly contr
 reload did not help: none had started), and checks nothing else is left. build-check passed; unit-build 71; T1.1 passed;
 `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs offline about perf --browsers=chromium`: 36 passed, 0 failed, 2 speed
 targets missed (reported only). **T3.6: 158,372 bytes** with fonts (menu 114,586) against 158,720: passed, 348 bytes left.
+
+### T3.6 target raised to 165 KB, 16 Dec 2026
+
+The owner's yes (16 Dec 2026, in the sprint session after the 20:58 UTC sprint): T3.6 goes from 155 KB (158,720 bytes) to
+**165 KB (168,960 bytes)**, fonts included (`e2e.mjs` perf, `WEBSITE-PLAN.md`). After #123 (install as an app), #124
+(Woods) and #125 (Challenges), `main` (083cb62) sent 158,331 bytes with both fonts (menu 114,545), 389 under the old
+target. The time targets, which are what a player feels, held with room: menu usable after about 0.9 s on a fast line
+(target 2 s) and 1.4 s on a 1.6 Mbit/s line (target 5 s); each further KB costs about 5 ms on the slow line. Only the
+number changed; the check and the time targets are as before.

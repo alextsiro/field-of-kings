@@ -1456,7 +1456,7 @@ if (want('perf')) {
     out.perf['t36_' + (cond ? 'slow' : 'fast')] = { usable, menuBytes, withFonts: bytes };
     const limit = cond ? 5000 : 2000;
     R.perf(usable <= limit, `T3.6 ${label}: menu usable after ${usable} ms (target ${limit / 1000} s); ${Math.round(menuBytes / 1024)} KB for the menu, ${Math.round(bytes / 1024)} KB with both fonts`);
-    if (!cond) R.check(bytes <= 155 * 1024, `T3.6 155 KB or less sent, fonts included (${Math.round(bytes / 1024)} KB)`);
+    if (!cond) R.check(bytes <= 165 * 1024, `T3.6 165 KB or less sent, fonts included (${Math.round(bytes / 1024)} KB)`);
     await context.close();
   }
   await browser.close();
