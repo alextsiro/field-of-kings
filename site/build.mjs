@@ -74,6 +74,15 @@ export function shimSource(test) {
   return out;
 }
 
+// The service worker (issue 117): wrapper/sw.js with the build's version and the files it keeps for offline play: the
+// page, the app's manifest and icons, and the fonts. A new version means a new worker, which keeps the new files.
+export const KEEP_FILES = ['manifest.webmanifest', 'favicon.svg', 'icon-192.png', 'icon-512.png'];
+export function serviceWorker(dist, v) {
+  const fonts = fs.existsSync(path.join(dist, 'fonts')) ? fs.readdirSync(path.join(dist, 'fonts')).filter(f => f.endsWith('.woff2')).sort().map(f => 'fonts/' + f) : [];
+  const keep = ['/'].concat(KEEP_FILES.filter(f => fs.existsSync(path.join(dist, f))), fonts).map(f => f === '/' ? f : '/' + f);
+  return W('sw.js').replace('{{VERSION}}', v.replace(/[^\w.+-]/g, '')).replace('{{FILES}}', JSON.stringify(keep));
+}
+
 // `src` and `dist` exist for tests/unit-build.mjs (an altered copy of the game file, output in a temporary folder);
 // left out, the build reads the game file and writes dist/ as always.
 export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR } = {}) {
@@ -88,7 +97,7 @@ export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR 
   const tags = ownFonts ? s.tags.replace(/<link rel="stylesheet" href="https:\/\/fonts\.googleapis\.com\/[^"]*">\r?\n?/, '') : s.tags;
   const fontStyle = ownFonts ? '<style>\n' + fs.readFileSync(fontsCss, 'utf8').trim() + '\n</style>\n' : '';
   const headJs = `window.__BUILD = ${JSON.stringify(v)};\n` + W('head.js');
-  const pageJs = W('page.js');
+  const pageJs = W('page.js') + W('app.js');   // app.js: the service worker's registration and the offline note (issue 117)
   const shimJs = shimSource(test);
   const fontLine = ownFonts
     ? 'The lettering is Cinzel and Inter, both under the SIL Open Font License, served by this site.'
@@ -101,6 +110,7 @@ export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR 
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
     '<meta name="theme-color" content="#15120d">\n' +
     '<link rel="icon" href="/favicon.svg" type="image/svg+xml">\n' +
+    '<link rel="manifest" href="/manifest.webmanifest">\n' +
     `<meta property="og:type" content="website">\n<meta property="og:title" content="${esc(s.title)}">\n` +
     `<meta property="og:description" content="${esc(s.description)}">\n` +
     (siteUrl ? `<meta property="og:url" content="${esc(siteUrl)}/">\n` : '') +
@@ -128,18 +138,22 @@ export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR 
     "font-src 'self'" + (ownFonts ? '' : ' https://fonts.gstatic.com'),
     "img-src 'self' data:",
     "connect-src 'self'",
-    "worker-src blob:",   // the host's timer while its tab is hidden (step 3.1)
+    "worker-src blob: 'self'",   // blob: the host's timer while its tab is hidden (step 3.1); 'self': the service worker (issue 117)
+    "manifest-src 'self'",
     "base-uri 'none'", "object-src 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join('; ');
   const headers = '/*\n' +
     `  Content-Security-Policy: ${csp}\n` +
-    '  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n';
+    '  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n' +
+    // the service worker is always checked with the site, so a new build's worker takes over at the next start
+    '/sw.js\n  Cache-Control: no-cache\n';
 
   fs.rmSync(DIST, { recursive: true, force: true });
   fs.mkdirSync(DIST, { recursive: true });
   if (fs.existsSync(STATIC)) fs.cpSync(STATIC, DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, 'index.html'), html);
   fs.writeFileSync(path.join(DIST, '_headers'), headers);
+  fs.writeFileSync(path.join(DIST, 'sw.js'), serviceWorker(DIST, v));
   for (const need of ['favicon.svg', 'preview.jpg']) if (!fs.existsSync(path.join(DIST, need))) console.warn(`note: static/${need} is missing`);
   return { version: v, bytes: Buffer.byteLength(html), hashes: hashes.length, ownFonts, test };
 }

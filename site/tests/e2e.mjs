@@ -17,6 +17,8 @@
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
 //            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
+//   offline  issue 117: the app's manifest and service worker; with the network off the kept page starts and a solo
+//            battle plays; a new build served on the same address is shown at the next online start; window-less Chromium
 //   perf     T3.1 to T3.6: speed of drawing and of loading; a real window (opens windows on the screen): Edge on Windows,
 //            Playwright's Chromium elsewhere (Linux without a screen: xvfb-run -a node tests/e2e.mjs perf)
 // PERF_REPORT_ONLY=1 (CI on Linux, never on Windows): the speed targets of T3.1 to T3.5, T3.6's load times and T6.3's
@@ -26,6 +28,13 @@
 import { startSite, newGamePage, gotoGame, pageHealth, toBattle, finishBattle, measureFrames, bigBattle, zoomOnMelee,
   BROWSERS, writeOut, reporter, launchWindowed, windowedName, PERF_SOFT } from './e2e/lib.mjs';
 import { chromium } from 'playwright';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startServer } from './serve.mjs';
+import { build } from '../build.mjs';
+const SITE_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const args = process.argv.slice(2);
 const groups = args.filter(a => !a.startsWith('--'));
@@ -1016,6 +1025,107 @@ if (want('tablet') && browsersFor(['chromium']).length) {
     console.log('');
   }
   if (browser) await browser.close();
+}
+
+// ---------- Issue 117: installed as an app, solo without a connection (window-less Chromium) ----------
+// Two builds of the site, A (this one) and B (the same with a mark in the page), each served by tests/serve.mjs in turn
+// on the same port, so the browser sees one site: A is opened and its service worker keeps the page; the network is
+// switched off (the context offline and the server stopped), the page starts from the kept copy and a solo battle plays
+// to the end; the online buttons are off with the note. Then B is served and the network is on again: the next start
+// shows B (network first), and a second offline start shows B from the renewed copy.
+if (want('offline') && browsersFor(['chromium']).length) {
+  console.log('Issue 117 installed app and solo play offline, chromium');
+  const res = out.offline = {};
+  const browser = await launch('chromium');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'fok-offline-'));
+  let server = null;
+  if (browser) try {
+    const port = Number(new URL(site.url).port) + 7, url = `http://localhost:${port}/`;
+    const distA = path.join(tmp, 'a'), distB = path.join(tmp, 'b');
+    build({ dist: distA });
+    const game = fs.readFileSync(path.join(SITE_DIR, '..', 'gaugamela-poc', 'index.html'), 'utf8');
+    build({ src: (fs.writeFileSync(path.join(tmp, 'b.html'), game.replace('<script>', '<p id="buildB" hidden>B</p>\r\n<script>')), path.join(tmp, 'b.html')), dist: distB });
+    server = await startServer(port, distA);
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const { page, errors } = await newGamePage(context, url);
+    // the app: the manifest the page links, its icons, and the service worker once the page has loaded
+    const man = await page.evaluate(async () => {
+      const href = document.querySelector('link[rel="manifest"]').href;
+      const m = await (await fetch(href)).json();
+      const icons = [];
+      for (const i of m.icons) { const r = await fetch(i.src); icons.push([i.sizes, r.status, r.headers.get('content-type')]); }
+      return { href, name: m.name, display: m.display, start: m.start_url, icons };
+    });
+    res.manifest = man;
+    R.check(man.name === 'Field of Kings' && man.display === 'standalone' && man.start === '/' && man.icons.length === 3 && man.icons.every(i => i[1] === 200 && /^image\//.test(i[2])),
+      `manifest ${man.href.replace(url, '/')}: "${man.name}", ${man.display}, icons ${man.icons.map(i => i[0] + ' ' + i[2]).join(', ')}`);
+    const s0 = Date.now();
+    const reg = await page.evaluate(async () => {
+      const r = await Promise.race([navigator.serviceWorker.ready, new Promise(ok => setTimeout(ok, 20000))]);
+      if (!r) return null;
+      const keys = [];
+      for (const n of await caches.keys()) for (const q of await (await caches.open(n)).keys()) keys.push(new URL(q.url).pathname);
+      return { scope: r.scope, script: r.active && r.active.scriptURL, keys };
+    });
+    res.registered = reg && { ...reg, after: Date.now() - s0 };
+    R.check(reg && reg.scope === url && /\/sw\.js$/.test(reg.script) && ['/', '/fonts/cinzel-latin.woff2', '/fonts/inter-latin.woff2', '/manifest.webmanifest'].every(k => reg.keys.includes(k)),
+      `service worker registered (scope ${reg && reg.scope.replace(url, '/')}) ${res.registered ? res.registered.after : '-'} ms after the check began; kept: ${reg ? reg.keys.join(', ') : 'nothing'}`);
+    // a page of the site that the worker controls still reaches /lobbies on the network (the server answers 404 here)
+    await page.reload(); await page.waitForFunction(() => window.__stats && document.querySelector('#modeSeg button'));
+    const lob = await page.evaluate(async () => ({ ctl: !!navigator.serviceWorker.controller, st: (await fetch('/lobbies')).status }));
+    R.check(lob.ctl && lob.st === 404, `a controlled page's GET /lobbies goes to the server (status ${lob.st})`);
+    // (that 404, and Chromium's report of the worker letting the request pass to the network, are not errors here)
+    await page.waitForTimeout(300);
+    errors.length = 0;
+
+    // offline: the context has no network and the server is gone
+    await new Promise(r => { server.closeAllConnections?.(); server.close(r); }); server = null;
+    await context.setOffline(true);
+    await page.reload();
+    await page.waitForFunction(() => window.__stats && document.querySelector('#modeSeg button'), null, { timeout: 15000 });
+    const off = await page.evaluate(() => ({
+      online: navigator.onLine, note: getComputedStyle(document.getElementById('siteOffline')).display !== 'none' && document.getElementById('siteOffline').textContent,
+      host: document.getElementById('hostBtn').disabled, join: document.getElementById('joinBtn').disabled, find: document.getElementById('findBtn').disabled,
+      fonts: [...document.fonts].filter(f => f.status !== 'error').length, B: !!document.getElementById('buildB'), build: window.__BUILD,
+    }));
+    await page.evaluate(async () => { await document.fonts.load('600 20px Cinzel'); await document.fonts.load('400 14px Inter'); });
+    const fontsOk = await page.evaluate(() => document.fonts.check('600 20px Cinzel') && document.fonts.check('400 14px Inter'));
+    res.offline = { ...off, fontsOk };
+    R.check(!off.online && !off.B, `offline start: the kept page (build ${off.build}) starts with no network`);
+    R.check(off.note && off.host && off.join && off.find, `offline: Host, Join and Find are off, note "${off.note}"`);
+    R.check(fontsOk, 'offline: both fonts load from the kept copy');
+    const s1 = Date.now();
+    await toBattle(page, 'classic');
+    const r = await finishBattle(page);
+    await page.waitForSelector('#end:not(.hidden)', { timeout: 20000 });
+    res.battle = { time: Math.round(r.time), winner: r.winner, real: Date.now() - s1, errors: errors.slice() };
+    R.check(r.over && !errors.length, `offline: a solo Classic battle of ${Math.round(r.time)} s to the end screen` + (errors.length ? '; errors: ' + errors.join(' | ') : ', no errors'));
+    await page.click('#menuBtn');
+
+    // build B is served and the network is back: the next start shows B
+    server = await startServer(port, distB);
+    await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine && getComputedStyle(document.getElementById('siteOffline')).display === 'none' && !document.getElementById('hostBtn').disabled, null, { timeout: 5000 });
+    R.check(true, 'back online: the note hides and the online buttons are on again');
+    await page.close();
+    const { page: p2, errors: e2 } = await newGamePage(context, url);
+    const nb = await p2.evaluate(() => !!document.getElementById('buildB'));
+    R.check(nb, `next online start after a new build: the new build is shown (${nb ? 'B' : 'still A'})`);
+    // its worker (or the renewed copy) keeps B, so an offline start now shows B too
+    await p2.waitForFunction(async () => { const h = await caches.match('/'); return h && (await h.text()).includes('id="buildB"'); }, null, { timeout: 20000, polling: 250 });
+    await new Promise(r => { server.closeAllConnections?.(); server.close(r); }); server = null;
+    await context.setOffline(true);
+    await p2.reload();
+    await p2.waitForFunction(() => window.__stats && document.querySelector('#modeSeg button'), null, { timeout: 15000 });
+    const nb2 = await p2.evaluate(() => !!document.getElementById('buildB'));
+    R.check(nb2 && !e2.length, `offline start after that: the new build from the renewed copy` + (e2.length ? '; errors: ' + e2.join(' | ') : ''));
+    res.newBuild = { online: nb, offline: nb2 };
+    await context.close();
+  } catch (e) { R.check(false, `offline stopped: ${e.message.split('\n')[0]}`); }
+  if (server) await new Promise(r => { server.closeAllConnections?.(); server.close(r); });
+  if (browser) await browser.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log('');
 }
 
 // ---------- T6.3 refresh rates ----------
