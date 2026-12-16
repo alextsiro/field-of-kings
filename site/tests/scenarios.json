@@ -1610,6 +1610,414 @@
     "conceded": 0,
     "drowned": 0
    }
+  },
+  "chal-hill-won": {
+   "w": 0,
+   "t": 179.733,
+   "lost": [
+    696,
+    653,
+    269,
+    395
+   ],
+   "h": 268668062,
+   "units": 64,
+   "men": [
+    2632,
+    872,
+    572,
+    696
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 2,
+    "rally": 13,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-hill-lost": {
+   "w": 1,
+   "t": 161.6,
+   "lost": [
+    1238,
+    125,
+    167,
+    129
+   ],
+   "h": 630431329,
+   "units": 64,
+   "men": [
+    2632,
+    872,
+    572,
+    696
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "idleUp": false,
+    "idleLost": true,
+    "obj": true,
+    "ability": 0,
+    "rally": 2,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-water-won": {
+   "w": 0,
+   "t": 268.567,
+   "lost": [
+    304,
+    609,
+    539,
+    490
+   ],
+   "h": 181614804,
+   "units": 44,
+   "men": [
+    872,
+    860,
+    792,
+    792
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 3,
+    "rally": 4,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 247,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-water-lost": {
+   "w": 1,
+   "t": 258.8,
+   "lost": [
+    548,
+    502,
+    391,
+    667
+   ],
+   "h": 882959361,
+   "units": 44,
+   "men": [
+    792,
+    792,
+    872,
+    860
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 2,
+    "rally": 3,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 318,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-few-won": {
+   "w": 0,
+   "t": 140.567,
+   "lost": [
+    643,
+    398,
+    223
+   ],
+   "h": 337482894,
+   "units": 43,
+   "men": [
+    1574,
+    920,
+    920
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 2,
+    "rally": 1,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 1,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "kings",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-few-lost": {
+   "w": 1,
+   "t": 163.2,
+   "lost": [
+    640,
+    284,
+    320
+   ],
+   "h": 50184968,
+   "units": 43,
+   "men": [
+    1404,
+    920,
+    920
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 1,
+    "rally": 2,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-hill-won-at-clock": {
+   "w": 0,
+   "t": 360,
+   "lost": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "h": 821082072,
+   "units": 64,
+   "men": [
+    2632,
+    872,
+    572,
+    696
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "clock",
+    "chalAtClock": true,
+    "chalAtFlood": false
+   }
+  },
+  "chal-hill-lost-at-clock": {
+   "w": 1,
+   "t": 360,
+   "lost": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "h": 48833853,
+   "units": 64,
+   "men": [
+    2632,
+    872,
+    572,
+    696
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "clock",
+    "chalAtClock": true,
+    "chalAtFlood": false
+   }
+  },
+  "chal-water-won-at-flood": {
+   "w": 0,
+   "t": 480,
+   "lost": [
+    848,
+    470,
+    528,
+    699
+   ],
+   "h": 193499428,
+   "units": 44,
+   "men": [
+    872,
+    860,
+    792,
+    792
+   ],
+   "byClock": false,
+   "byFlood": true,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 2545,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "flood",
+    "chalAtClock": false,
+    "chalAtFlood": true
+   }
+  },
+  "chal-water-lost-at-flood": {
+   "w": 1,
+   "t": 480,
+   "lost": [
+    702,
+    528,
+    482,
+    820
+   ],
+   "h": 378497207,
+   "units": 44,
+   "men": [
+    792,
+    792,
+    872,
+    860
+   ],
+   "byClock": false,
+   "byFlood": true,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 2532,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "flood",
+    "chalAtClock": false,
+    "chalAtFlood": true
+   }
   }
  }
 }

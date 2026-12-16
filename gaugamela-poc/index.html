@@ -412,7 +412,9 @@
       <button id="joinBtn" class="ghost hidden">Join a friend's game</button>
       <button id="findBtn" class="ghost hidden">Find a game</button>
       <button id="tutBtn" class="ghost" title="A short guided battle that teaches the controls">First battle: a short lesson</button>
+      <button id="chalBtn" class="ghost" title="Three short solo battles, each with a goal" aria-expanded="false">Challenges</button>
     </div>
+    <div id="chalList" class="hidden"></div>
     <div class="sidepick hidden" id="nickRow" style="margin:10px 0 0"><span class="label" style="margin:0">Your name</span>
       <input id="nickIn" maxlength="16" autocomplete="nickname" placeholder="for online games" aria-label="Your name for online games" style="font:inherit;padding:6px 8px;background:#0005;color:inherit;border:1px solid #4a3d2a;border-radius:4px;width:12em">
     </div>
@@ -2430,7 +2432,7 @@ const teamStrength = team => strengthOf(r => r.team === team);
 const enemyStrength = team => strengthOf(r => r.team !== team);
 // the battle ends when only one team has units left that have not routed; winner is that team
 function checkEnd() {
-  if (over) return;
+  if (over || (chal && chalEnd())) return;
   const up = new Set();
   for (const r of regs) if (r.alive && !r.flee && !r.wait) up.add(r.team);
   if (up.size > 1) {
@@ -2485,12 +2487,14 @@ function showEnd(win, title, sub) {
     `Battle time ${fmtTime(endT)}` + (obj ? ' · Score ' + teamsL.map(tm => `${tLabel(tm)} ${obj.score[tm] || 0}`).join(' – ') : '') +
     (!N && mode === 'solo' ? ` · Computer: ${LEVELS[level].name}` : '');
   sampleHist(true); histFinal = true; renderReport(); reportT = 1;
+  if (chal) chalDone(win);
   document.getElementById('end').classList.remove('hidden');
   renderEnd();
 }
 // the end screen's buttons: a rematch with sides swapped, a new army (solo), or the menu
 function renderEnd() {
   const online = mode === 'host' || mode === 'guest', live = online && net.state === 'playing';
+  if (chal) { chalEndScreen(); return; }
   if (tutBack) {
     for (const id of ['rematchBtn', 'againBtn']) document.getElementById(id).classList.add('hidden');
     document.getElementById('endMatch').textContent = '';
@@ -3681,7 +3685,7 @@ for (const id of ['facSeg', 'foeSeg']) {
 }
 function backToMenu() {
   leaveGame();
-  if (tutBack) { KIND = tutBack.kind; level = tutBack.level; tutBack = null; LINEUP = null; }
+  if (tutBack) { KIND = tutBack.kind; level = tutBack.level; tutBack = null; LINEUP = null; chal = null; }
   resetBattleExtras();
   started = false; mode = 'solo'; mySide = 'mac'; deploying = false; deployDrag = null;
   if (KIND === 'classic') { setMap(prefMap); rulesFor('mac'); setupBattle(defaultSpec('mac', prefFaction), defaultSpec('per', prefFoe)); fitCam(); }
@@ -3796,6 +3800,7 @@ function swappedArmies(a) {
   return { mac: validateSpec('mac', mirrorSpec(a.per)), per: validateSpec('per', mirrorSpec(a.mac)) };
 }
 document.getElementById('rematchBtn').onclick = () => {
+  if (chal) { startChallenge(chal.k); return; }
   if (mode === 'host' || mode === 'guest') { askRematch(); return; }
   if (KIND !== 'classic') { soloRematchN(); return; }
   const a = lastArmies;
@@ -4603,7 +4608,8 @@ function applyKindUI() {
   document.getElementById('lobby').classList.toggle('hidden', !N);
   document.getElementById('startBtn').textContent = N ? 'Play (the computer fills the other places)' : 'Play against the computer';
   document.getElementById('hostBtn').textContent = N ? 'Host a game for friends' : 'Host a game for a friend';
-  document.getElementById('tutBtn').classList.toggle('hidden', inGame);
+  for (const id of ['tutBtn', 'chalBtn']) document.getElementById(id).classList.toggle('hidden', inGame);
+  if (inGame) document.getElementById('chalList').classList.add('hidden');
   const ids = KIND === 'ffa' ? ['crossroads', 'plain', 'woods'] : ['plain', 'river', 'hills', 'woods'];
   document.getElementById('mapSeg').innerHTML = ids.map(id => `<button data-map="${id}" aria-pressed="false">${esc(MAPS[id].name)}</button>`).join('');
   markMap(N ? (LINEUP ? LINEUP.map : ids[0]) : prefMap);
@@ -5575,6 +5581,88 @@ function updateTut() {
   if (!tut.done && TUT_STEPS[tut.step].k === 'select' && [...selected].some(r => mine(r) && r.alive)) tutEvent('select');
   document.getElementById('tutBox').classList.toggle('hidden', over || !started || !!tut.hidden);
 }
+// ---------- challenges (issue 119): three short solo battles with set armies and a goal ----------
+// chal is null outside a challenge, so every other battle (Classic, the new modes, online) is unchanged; the menu's mode and
+// level come back through tutBack, as after the lesson. pref.ch keeps the best result: the share of your men still standing
+// in your best win, 0 when tried and not yet won.
+let chal = null;
+pref.ch = {};
+const CHAL = {
+  hill: { name: 'Hold the hill', d: 'Your army stands on the centre hill of Crossroads and three armies come for it. Hold its standard at 6:00.' },
+  water: { name: 'Before the water', d: 'Two against two as a fast flood closes in: be ahead when the waters meet.' },
+  few: { name: 'Outnumbered', d: 'Your army against two of the same nation at Captain. Break both their Kings.' },
+};
+// the armies and rules of a challenge for the nation fac; returns [armies, specs] for setupBattleN or startBattleN
+function chalSetup(k, fac) {
+  const rv = FACTIONS[fac].rival, foe = rv !== fac ? rv : fac === 'persia' ? 'macedon' : 'persia', others = Object.keys(FACTIONS).filter(f => f !== fac);
+  const S = (k2, team, f, lvl) => ({ k: k2, team, fac: f, lvl: lvl || 'major', hc: 100, peer: 0 });
+  const sl = k === 'hill' ? [S('h', 0, fac), S('x', 0, fac), S('x', 0, fac), S('x', 0, fac), S('a', 1, others[0]), S('a', 1, others[2]), S('a', 1, others[4])]
+    : k === 'water' ? [S('h', 0, fac), S('a', 0, fac), S('x', 0, fac), S('x', 0, fac), S('a', 1, foe), S('a', 1, foe)]
+    : [S('h', 0, fac), S('x', 0, fac), S('x', 0, fac), S('x', 0, fac), S('a', 1, foe, 'captain'), S('a', 1, foe, 'captain')];
+  while (sl.length < 8) sl.push(S('x', 1, foe));
+  KIND = 'team'; LINEUP = { kind: 'team', map: k === 'hill' ? 'crossroads' : 'plain', sl, sw: 0 };
+  rules = { obj: k === 'hill', clock: k === 'hill' ? 6 : 12, hc: { mac: 100, per: 100 }, x: EX.ab, fl: k === 'water' ? 3 : 0 };
+  const A = buildArmies(LINEUP, 0), cx = WORLD.w / 2, cy = WORLD.h / 2;
+  if (k === 'hill') A.forEach((B, j) => {   // you on the hill, facing north; the three round you, facing it
+    const a = j ? -Math.PI / 2 + (j - 2) * 2.1 : 0, x = j ? Math.round(cx + Math.cos(a) * 1150) : cx, y = j ? Math.round(cy + Math.sin(a) * 700) : cy, r = j ? 240 : 300;
+    A[j] = makeArmy(j, { ...B, facing: j ? Math.atan2(cy - y, cx - x) : -Math.PI / 2, zone: { shape: 'circle', cx: x, cy: y, r, x0: x - r, x1: x + r, y0: y - r, y1: y + r }, ox: x, oy: y });
+  });
+  if (k === 'few') { A[0].bk *= 0.75; A[2].hero = A[1].hero; }   // fewer men than the two together; both enemy armies under a King
+  ARMIES = A;
+  return [A, A.map(B => defaultSpec(B))];
+}
+function startChallenge(k) {
+  if (net.state !== 'idle' && net.state !== 'browsing') return;
+  leaveGame();
+  if (!tutBack) tutBack = { kind: KIND, level };
+  match.me = match.foe = match.draw = 0;
+  document.getElementById('chalList').classList.add('hidden'); document.getElementById('chalBtn').setAttribute('aria-expanded', 'false');
+  const [A, sp] = chalSetup(k, prefFaction);
+  startBattleN('solo', A, sp);
+  chal = { k };
+  banner(CHAL[k].name + ': ' + CHAL[k].d);
+}
+// the goal, checked before checkEnd's own ending: true once it has ended the battle
+function chalEnd() {
+  const k = chal.k, up = time >= rules.clock * 60;
+  let w = null, s = '';
+  if (k === 'hill' && up) {   // holding: the centre standard is yours and a unit of yours still stands within 300 of it
+    const p = obj.points[0];
+    w = p.owner === myTeam() && regs.some(r => mine(r) && r.alive && !r.flee && Math.hypot(r.x - p.x, r.y - p.y) < 300);
+    s = w ? 'The hill is still yours at 6:00' : 'The hill is not yours at 6:00';
+  }
+  if (k === 'few') {
+    if (regs.filter(r => r.hero && r.team !== myTeam()).every(r => !r.alive || r.flee)) { w = true; s = 'Both enemy Kings have fled'; }
+    else if (up) { w = false; s = 'Time is up: a King still stands'; }
+  }
+  if (w === null) return false;
+  over = true; endByClock = false; endByFlood = false; winner = w ? myTeam() : 1 - myTeam(); chal.why = k === 'few' && !up ? 'kings' : 'clock';
+  setTimeout(() => showEnd(w, w ? 'Victory' : 'Defeat', s), 1500);
+  return true;
+}
+const chalBest = v => v === undefined ? '' : v ? `Best: won with ${v}% of your men standing.` : 'Not won yet.';
+function chalDone(win) {
+  const [n, n0] = strength(myArmy), v = win ? Math.max(1, Math.round(100 * n / (n0 || 1))) : 0, b = pref.ch[chal.k];
+  if (b === undefined || v > b) pref.ch[chal.k] = v;
+  savePrefs();
+}
+function chalEndScreen() {
+  const rb = document.getElementById('rematchBtn');
+  rb.classList.remove('hidden'); rb.disabled = false; rb.textContent = 'Try again';
+  for (const id of ['againBtn', 'lobbyBtn']) document.getElementById(id).classList.add('hidden');
+  document.getElementById('endMatch').textContent = '';
+  document.getElementById('endNote').textContent = CHAL[chal.k].name + '. ' + chalBest(pref.ch[chal.k]);
+}
+function renderChal() {
+  document.getElementById('chalList').innerHTML = Object.entries(CHAL).map(([k, c]) =>
+    `<p class="note"><button class="ghost" data-chal="${k}">${c.name}</button> ${c.d} ${chalBest(pref.ch[k])}</p>`).join('');
+}
+document.getElementById('chalBtn').onclick = () => {
+  const L = document.getElementById('chalList'), on = L.classList.toggle('hidden');
+  document.getElementById('chalBtn').setAttribute('aria-expanded', String(!on));
+  renderChal();
+};
+document.getElementById('chalList').onclick = e => { const b = e.target.closest('button[data-chal]'); if (b) startChallenge(b.dataset.chal); };
 // a new battle: no groups, no concession, an empty report, no lesson (the lesson sets itself up after)
 function resetBattleExtras() {
   groups = {}; lastRecall = { g: 0, t: 0 }; tch.order = false;
@@ -5982,8 +6070,8 @@ let prefsLoaded = false;
 function savePrefs() {
   if (!prefsLoaded) return;
   try {
-    localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
-      obj: pref.obj, objN: pref.objN, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, fl: pref.fl, mm: showMini, snd: pref.snd, nick: pref.nick }));
+    localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: chal && tutBack ? tutBack.kind : KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
+      obj: pref.obj, objN: pref.objN, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, fl: pref.fl, mm: showMini, snd: pref.snd, nick: pref.nick, ch: pref.ch }));
   } catch (e) { /* storage blocked or full: nothing to do */ }
 }
 // read the saved choices into the menu's variables; returns the saved mode, or null
@@ -6005,6 +6093,7 @@ function loadPrefs() {
   if (bits(d.xn)) pref.xn = d.xn;
   if ([0, 1, 2, 3].includes(d.fl)) pref.fl = d.fl;
   pref.nick = cleanNick(d.nick);
+  if (d.ch && typeof d.ch === 'object') for (const k in CHAL) if (Number.isInteger(d.ch[k]) && d.ch[k] >= 0 && d.ch[k] <= 100) pref.ch[k] = d.ch[k];
   if (typeof d.mm === 'boolean') showMini = d.mm;
   if (Number.isInteger(d.snd) && d.snd >= 0 && d.snd <= 3) pref.snd = d.snd;
   return KINDS[d.kind] ? d.kind : null;

@@ -19,6 +19,7 @@
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
 //            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
+//   challenges  issue 119: each challenge from the menu to its end screen, Try again, a concession, Main menu; Chromium only
 //   perf     T3.1 to T3.6: speed of drawing and of loading; a real window (opens windows on the screen): Edge on Windows,
 //            Playwright's Chromium elsewhere (Linux without a screen: xvfb-run -a node tests/e2e.mjs perf)
 // PERF_REPORT_ONLY=1 (CI on Linux, never on Windows): the speed targets of T3.1 to T3.5, T3.6's load times and T6.3's
@@ -271,8 +272,9 @@ if (want('touch')) {
 // endscreen  concede (two clicks), the report's table and chart with the battle's armies, Rematch, Change your army, Main menu
 // turned   (issue 27) all against all from a side start: the view turned, click, right-click, right-drag line, box, minimap
 // lesson   the lesson from its first step to "Lesson complete" by mouse and keys
+// challenges  (issue 119) each challenge from the menu to its end screen, Try again, a concession, Main menu, best result kept
 // Each step checks the page's state or a visible element; any console or script error fails the group.
-const SCREENS = ['menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'find'];
+const SCREENS = ['menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'find', 'challenges'];
 if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only for now (Firefox and WebKit could not be run where they were written)
   out.screens = {};
   const browser = await launch('chromium');
@@ -754,6 +756,50 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       await page.click('#tutSkip');
       const hid = await page.evaluate(() => document.getElementById('tutBox').classList.contains('hidden'));
       R.check(hid, '"Hide" closes the lesson box');
+    });
+
+    // issue 119: each challenge from the menu's list to the end screen (the goal reached by setting the battle's state through
+    // page JS), Try again, a concession, Main menu, and the best result kept in the remembered choices
+    await group('challenges', 'challenges', async page => {
+      const kind0 = await page.evaluate(() => KIND);
+      const FF = {
+        hill: () => { countdown = 0; for (let i = 0; i < 300; i++) update(1 / 30); const held = obj.points[0].owner === myTeam(); time = 359.99; update(1 / 30); return held; },
+        water: () => { countdown = 0; time = 479.99; update(1 / 30); return endByFlood; },
+        few: () => { countdown = 0; for (const r of regs) if (r.hero && r.team !== myTeam()) r.flee = true; update(1 / 30); return true; },
+      };
+      const TITLE = { hill: /^Victory$/, water: /^(Victory|Defeat|A draw)$/, few: /^Victory$/ };
+      for (const k of ['hill', 'water', 'few']) {
+        await page.click('#chalBtn');
+        const list = await page.evaluate(() => [...document.querySelectorAll('#chalList button[data-chal]')].map(b => [b.dataset.chal, b.parentElement.textContent.length]));
+        R.check(list.length === 3 && list.every(([, n]) => n > 40) && await visible(page, '#chalList'), `${k}: Challenges lists ${list.map(x => x[0]).join(', ')}, each with its description`);
+        await page.click(`#chalList button[data-chal="${k}"]`);
+        await page.waitForFunction(k => started && chal && chal.k === k, k, { timeout: 15000 });
+        const st = await page.evaluate(() => ({ armies: ARMIES.length, teams: ARMIES.map(A => A.team).join(''), clock: rules.clock, fl: rules.fl, obj: !!obj, map: mapId }));
+        const reached = await page.evaluate(FF[k]);
+        await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
+        const e = await page.evaluate(() => ({ t: document.getElementById('endTitle').textContent, sub: document.getElementById('endSub').textContent, note: document.getElementById('endNote').textContent,
+          again: document.getElementById('rematchBtn').textContent, change: document.getElementById('againBtn').classList.contains('hidden'), best: pref.ch[chal.k],
+          saved: (JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').ch || {})[chal.k], kind: JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').kind }));
+        R.check(e.kind === kind0, `${k}: the saved mode is still the menu's (${e.kind}), not the challenge's`);
+        R.check(reached && TITLE[k].test(e.t) && e.again === 'Try again' && e.change && e.best !== undefined && e.saved === e.best,
+          `${k}: ${JSON.stringify(st)}, end screen "${e.t}: ${e.sub}", "${e.note}", Try again shown, Change your army hidden, best ${e.best} remembered`);
+        await page.click('#rematchBtn');
+        await page.waitForFunction(k => started && !over && chal && chal.k === k && time < 5 && document.getElementById('end').classList.contains('hidden'), k, { timeout: 15000 });
+        await page.evaluate(() => { countdown = 0; });
+        await page.click('#concedeBtn'); await page.click('#concedeBtn');
+        await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
+        const e2 = await page.evaluate(() => ({ t: document.getElementById('endTitle').textContent, best: pref.ch[chal.k] }));
+        R.check(e2.t === 'Defeat' && e2.best === e.best, `${k}: Try again starts it anew; conceded, "${e2.t}", the best result stays ${e2.best}`);
+        await page.click('#menuBtn');
+        const m = await page.evaluate(() => ({ intro: !document.getElementById('intro').classList.contains('hidden'), started, chal, kind: KIND }));
+        R.check(m.intro && !m.started && m.chal === null && m.kind === kind0, `${k}: Main menu: back on the menu, in the mode it had (${m.kind})`);
+      }
+      // after a reload the menu opens in the mode it had, with the best results kept
+      const best = await page.evaluate(() => JSON.stringify(pref.ch));
+      await page.reload();
+      await page.waitForFunction(() => typeof prefsLoaded !== 'undefined' && prefsLoaded, null, { timeout: 15000 });
+      const rl = await page.evaluate(() => ({ kind: KIND, best: JSON.stringify(pref.ch), saved: JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').kind }));
+      R.check(rl.kind === kind0 && rl.saved === kind0 && rl.best === best, `after a reload: the menu's mode ${rl.kind} (saved ${rl.saved}, was ${kind0}), best results ${rl.best}`);
     });
     await browser.close();
   }
