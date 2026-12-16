@@ -2756,3 +2756,10 @@ old battles passed unchanged, the three Woods battles rewritten with `--update` 
 Classic round-robin on the new Woods (same 112 jobs, seeds 7000-7111): Vikings 85.7%, India 67.9, Rome 57.1, Macedon
 46.4, Sparta 46.4, Athens 42.9, Qin 35.7, Persia 17.9; mean 165 s. Still not within 40-60% (Vikings, India, Persia,
 Qin out): reported, not tuned.
+
+Review round 1 (PR #123), 16 Dec 2026, after merging `main` (#124 Woods, #125 Challenges): the `offline` group no longer
+clears every error after the `/lobbies` check; it sets aside, by exact text, only that 404 and its console line and
+Chromium's ERR_ABORTED reports of the manifest's three icons for the newly controlled page (waiting for them before the
+reload did not help: none had started), and checks nothing else is left. build-check passed; unit-build 71; T1.1 passed;
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs offline about perf --browsers=chromium`: 36 passed, 0 failed, 2 speed
+targets missed (reported only). **T3.6: 158,372 bytes** with fonts (menu 114,586) against 158,720: passed, 348 bytes left.
