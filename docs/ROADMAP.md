@@ -120,7 +120,7 @@ Goal: know how the game is used and where it breaks, without tracking anyone.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 30 | Visitor counts in the Worker (no script, no cookie, nothing about a person): decided 16 Dec 2026; install as an app split out to #117 | M | |
+| 30 | Visitor counts in the Worker (no script, no cookie, nothing about a person): decided 16 Dec 2026, built, pull request #122 (not deployed); install as an app split out to #117 | M | |
 
 Faults found in the play tests (#11) become issues here.
 

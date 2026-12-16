@@ -62,7 +62,7 @@ export async function coverPage(page) {
 export async function startSite(port = 8790) {
   const b = build();
   const server = await startServer(port, DIST);
-  return { url: `http://localhost:${port}/`, version: b.version,
+  return { url: `http://localhost:${port}/`, version: b.version, views: () => server.views || 0,
     close: () => new Promise(r => { server.closeAllConnections?.(); server.close(r); }) };
 }
 

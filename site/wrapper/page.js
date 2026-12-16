@@ -49,6 +49,9 @@
     var v = about.querySelector('.version');
     if (v) v.textContent = 'Version ' + (window.__BUILD || 'dev');
   }
+  // ---- Visitor counts (issue 30): one page view, a bodyless POST to this site's /v, counted by the Worker as a daily
+  // total. It sends nothing about the visitor, and any failure is ignored: the page loads and plays the same without it.
+  try { fetch('/v', { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e) { /* not counted */ }
   // (The Phase 1 fix of the note under the menu buttons is gone: the room stand-in gives the game a room, so the game
   // writes the website's own note.)
 })();
