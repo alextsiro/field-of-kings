@@ -2522,3 +2522,22 @@ share, cap, commander, zone, nation, team and `defaultSpec` compared between `ma
 four Roman armies. 24 seeded battles (12 of a 2 v 2 and 12 of a 3 v 3 round-robin of Macedon, Rome and two other nations
 each; seeds 2424, 2425) gave byte-identical result lines. The scenarios have no team battle of seven or eight armies and
 were unchanged (all 40 passed); T1.1 identical.
+
+## Public games: the list of open lobbies (issue 29), 16 Dec 2026, branch issue-29-public-games on 674c4e3
+
+Linux, 4 cores, window-less Chromium 158 (Playwright 1.65.2). Free-plan figures (100,000 Durable Object requests a day) are
+from memory and were not re-checked online in this session.
+
+| Command | Result |
+|---|---|
+| CRLF check of the game file | every line CRLF |
+| `node tests/build-check.mjs`, `node tests/unit-build.mjs` | passed; 53 build tests passed |
+| `npm run test:unit` | 66 checks passed |
+| `node tests/t1.mjs 1.1` | passed (Classic identical) |
+| `npm run test:relay-unit` | 166 checks passed (121 before; group `list`: 45) |
+| `npm run test:relay -- --minutes=2 --rooms-minutes=1` | 36 passed, T2.3 failed on p95 34.6 ms against 30 while the full `online.mjs` ran on the same 4 cores (0 lost, 0 out of order, 0 dropped); T2.3 alone afterwards: passed (72,940 messages, p95 14.9 ms) |
+| `npm run test:scenarios` (in the coverage run) | all passed |
+| `node tests/online.mjs` (Chromium, `PERF_REPORT_ONLY=1`) | 168 checks passed, 0 failed, 7 timing targets missed (T4.2 jumps, T4.3, reported only); `public`: 10 passed |
+| `node tests/e2e.mjs` groups solo, input, storage, touch, refresh, menu, muster, orders, endscreen, lesson, tablet, find (Chromium, coverage run) | all passed, 1 speed target missed (reported only); `find`: 10 passed |
+| `xvfb-run -a node tests/e2e.mjs perf` (`PERF_REPORT_ONLY=1`) | **T3.6 bytes failed: 152 KB against 150** (main: 150 KB, at the limit; the page grows by 1.7 KB brotli, 109,474 bytes against 107,757); 5 speed targets missed, reported only |
+| `npm run coverage -- --quick` (`PERF_REPORT_ONLY=1`) | gate passed: game 91.4%, relay 100%, stand-in 100%, build 97.4%, overall 92.3% |

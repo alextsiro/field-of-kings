@@ -5095,19 +5095,14 @@ document.getElementById('joinBtn').onclick = showJoinList;
 // D3: the host's page runs the battle, so every lobby says what happens if the host leaves (menu text only)
 function hostNote() { return '<p class="note" id="hostNote">The host\'s page runs the battle: if the host leaves, it ends for everyone.</p>'; }
 // the website's invite link (net.room.link exists only there; the published page has none)
-// ---------- issue 29: public games (the website only, new modes only; the Classic duel stays private) ----------
-// The host's lobby has a Public game switch, off at every new lobby and never remembered: while it is on, the lobby is
-// open and a place is free, the host's g carries pub 1 and the relay's room lists it on the site-wide list (the page never
-// writes the list). Find a game on the menu reads GET /lobbies every 15 s while it is open and the tab is visible, and
-// stops after 5 minutes without a click. Join opens that room as the invite link does (the address gets its id and the
-// page loads again), and the join list follows as today, name first.
+// ---------- issue 29: public games (website only, new modes only; see CLAUDE.md, Website, "Public games") ----------
 function pubBox() {
   if (!net.room || !net.room.link || net.ph !== 'lobby') return '';
   return `<label style="display:flex;gap:8px;align-items:center;margin:10px 0 0"><input type="checkbox" id="mpPub"${net.pub ? ' checked' : ''}> Public game: anyone can find it under Find a game</label>
       <p class="note" id="pubNote">Listed while a place is open. Turning it off hides the game, but someone who already opened it could still take an open place: close open places or host anew. Remove keeps a player out of this game.</p>`;
 }
 document.getElementById('mp').addEventListener('change', e => { if (e.target.id === 'mpPub' && net.v2 && net.role === 'host') { net.pub = e.target.checked; lobbyChanged(); } });
-// the relay's word filter (site/worker.js), on the pages for names shown in a public lobby: a name that fails reads "A player"
+// the relay's word filter (site/worker.js) for names shown in a public lobby
 const BAD_STEMS = ['fuck', 'fuk', 'shit', 'cunt', 'nigg', 'nigga', 'fagg', 'bitch', 'whore', 'slut', 'nazi', 'hitler', 'penis', 'vagina',
   'twat', 'wank', 'retard', 'kike', 'porn', 'pussy', 'dildo', 'rapist', 'bastard', 'asshole', 'jizz', 'cumshot', 'molest', 'pedo'];
 const BAD_WORDS = ['ass', 'arse', 'cock', 'dick', 'fag', 'rape', 'spic', 'chink', 'sex', 'tits', 'cum', 'kkk', 'nsfw', 'isis', 'jew', 'gay', 'homo', 'coon'];
@@ -5129,14 +5124,14 @@ function findClose() { FIND.on = false; clearTimeout(FIND.timer); const b = docu
 async function findFetch() {
   clearTimeout(FIND.timer);
   if (!FIND.on) return;
-  if (performance.now() - FIND.last > FIND.stop) { FIND.idle = true; renderFind(); return; }   // 5 minutes without a click
+  if (performance.now() - FIND.last > FIND.stop) { FIND.idle = true; renderFind(); return; }
   if (!document.hidden) {
     try { const r = await fetch('/lobbies', { cache: 'no-store' }), j = await r.json(); FIND.games = Array.isArray(j.games) ? j.games : []; FIND.rest = !!j.rest; FIND.err = false; }
     catch (e) { FIND.err = true; FIND.rest = false; }
     if (!FIND.on) return;
     renderFind();
   }
-  FIND.timer = setTimeout(findFetch, FIND.every);   // a hidden tab asks nothing, and looks again 15 s later
+  FIND.timer = setTimeout(findFetch, FIND.every);
 }
 function renderFind() {
   const box = document.getElementById('find');
@@ -5163,7 +5158,7 @@ document.getElementById('find').addEventListener('click', e => {
   if (!b) return;
   if (b.id === 'findClose') { findClose(); return; }
   if (b.id === 'findRefresh') { FIND.idle = false; findFetch(); return; }
-  if (b.dataset.room && !needNick()) { findClose(); location.hash = b.dataset.room; location.reload(); }   // the room opens as from an invite link
+  if (b.dataset.room && !needNick()) { findClose(); location.hash = b.dataset.room; location.reload(); }
 });
 document.getElementById('findBtn').onclick = () => FIND.on ? findClose() : findOpen();
 document.addEventListener('visibilitychange', () => { if (FIND.on && !document.hidden && !FIND.idle) findFetch(); });
