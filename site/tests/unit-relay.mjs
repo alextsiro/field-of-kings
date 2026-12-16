@@ -431,7 +431,7 @@ const settle = () => new Promise(r => saved.setTimeout(r, 0));
 
 async function countsTests() {
   const G = 'counts';
-  const { Counts, COUNTS, dayOf, isView, viewsReset } = worker;
+  const { Counts, COUNTS, dayOf, viewsReset } = worker;
   check(G, eq(COUNTS, { keep: 400, show: 90, flush: 10000, statsCache: 60000, most: 1000000 }),
     'the counting limits are exactly 400 days kept, 90 shown, views sent on every 10 s, /stats kept 60 s, at most 1,000,000 at once', COUNTS);
   // ---- the Counts object ----
@@ -493,43 +493,64 @@ async function countsTests() {
     const ctx4 = makeCtx(), R4 = new Room(ctx4, {});
     check(G, (await R4.fetch({ url: 'https://fok.test/room/QQQQ', headers: headers({ Upgrade: 'websocket' }) })).status === 101, 'and when there are no counts at all (tests, wrangler without the binding)');
   }
-  // ---- page views ----
+  // ---- page views: one POST /v per page load (sent by wrapper/page.js), batched in the Worker for 10 s ----
   {
     clock = makeClock(Date.parse('2026-12-16T23:59:50Z'));
     viewsReset();
     const added = [], waited = [];
-    let status = 200, assetCalls = 0;
-    const page = { status: 200, marker: 'the page from ASSETS' };
-    const env = {
-      ASSETS: { fetch: async () => { assetCalls++; return { ...page, status }; } },
-      COUNTS: { getByName: () => ({ add: async (d, w) => { added.push([d, w]); return true; }, list: async () => [] }) },
-    };
+    const env = { COUNTS: { getByName: () => ({ add: async (d, w) => { added.push([d, w]); return true; }, list: async () => [] }) } };
     const ctx = { waitUntil: p => waited.push(p) };
-    const go = (h = { 'Sec-Fetch-Dest': 'document' }, method = 'GET', url = 'https://fok.test/') => worker.default.fetch({ url, method, headers: headers(h) }, env, ctx);
+    const go = (method = 'POST', e = env, url = 'https://fok.test/v') => worker.default.fetch({ url, method, headers: headers({}) }, e, ctx);
     const r = await go(); await settle();
-    check(G, r.marker === page.marker && assetCalls === 1, 'the page itself comes from the static files, untouched (so its headers and content policy are those of _headers)');
-    check(G, eq(added, [['2026-12-16', { views: 1 }]]) && waited.length === 1, 'a browser loading the page counts a view, sent on without holding up the page', added);
-    await go(); await go(); await settle();
-    check(G, added.length === 1, 'more views within 10 s are kept in the Worker, not sent one by one', added);
-    clock.advance(10000);   // past midnight now
-    await go(); await settle();
-    check(G, eq(added.slice(1), [['2026-12-16', { views: 2 }], ['2026-12-17', { views: 1 }]]), 'after 10 s they are sent on together, each under its own UTC day', added);
-    const n0 = added.length; clock.advance(10000);
-    await go({}); await go({ 'Sec-Fetch-Dest': 'image' }); await go({ 'Sec-Fetch-Dest': 'document' }, 'HEAD'); await go({ 'Sec-Fetch-Dest': 'document' }, 'POST');
-    status = 404; await go(); status = 500; await go(); await settle();
-    check(G, added.length === n0, 'no view for a script or robot without Sec-Fetch-Dest: document, another kind of fetch, HEAD, POST, or a failed answer', added.slice(n0));
-    status = 304; await go(); await settle();
-    check(G, eq(added.slice(n0), [['2026-12-17', { views: 1 }]]), 'a browser revalidating the page (304) is a view');
-    check(G, isView({ method: 'GET', headers: headers({ 'sec-fetch-dest': 'document' }) }, { status: 200 }), 'the header is read in any case');
-    viewsReset(); clock.advance(10000); status = 200;
-    const failing = { ...env, COUNTS: { getByName: () => ({ add: async () => { throw new Error('Exceeded'); } }) } };
-    const r2 = await worker.default.fetch({ url: 'https://fok.test/', method: 'GET', headers: headers({ 'Sec-Fetch-Dest': 'document' }) }, failing, ctx); await settle();
-    check(G, r2.status === 200, 'the page is served when the counts are unavailable');
-    const r3 = await worker.default.fetch({ url: 'https://fok.test/', method: 'GET', headers: headers({ 'Sec-Fetch-Dest': 'document' }) }, { COUNTS: env.COUNTS }, ctx);
-    check(G, r3.status === 404, 'without the ASSETS binding / is not answered by the Worker (wrangler serves it before)');
+    check(G, r.status === 204 && r.body === null, 'POST /v is answered 204 with no body', r.status);
+    check(G, eq(added, [['2026-12-16', { views: 1 }]]) && waited.length === 1, 'the first view is sent on at once, kept alive with waitUntil', added);
+    clock.advance(1000); await go(); await go(); await settle();
+    check(G, added.length === 1 && waited.length === 2 && clock.timers.length === 1, 'more views within 10 s wait in the Worker under one timer (one waitUntil), not sent one by one', [added.length, waited.length]);
+    clock.advance(8999); await settle();
+    check(G, added.length === 1, 'not before the 10 s are up');
+    clock.advance(1); await settle();   // 00:00:00, the timer fires on its own, no request needed
+    check(G, eq(added.slice(1), [['2026-12-16', { views: 2 }]]) && clock.timers.length === 0, 'the timer sends them when the 10 s are up, with no later request', added);
+    const w = waited[1]; let done = false; w.then(() => { done = true; }); await settle();
+    check(G, done, 'the timer\'s waitUntil promise ends once they are sent');
+    // the quiet case: four views within 10 s, then nothing at all
+    viewsReset(); added.length = 0; waited.length = 0;
+    clock.advance(10000);
+    for (let i = 0; i < 4; i++) { await go(); clock.advance(2000); }
+    await settle();
+    check(G, added.length === 1 && eq(added[0], [dayOf(clock.now), { views: 1 }]), 'quiet case: the first of four views is sent at once', added);
+    clock.advance(10000); await settle();
+    const total = added.reduce((n, a) => n + a[1].views, 0);
+    check(G, total === 4 && added.length === 2 && waited.length === 2, `quiet case: four views in 10 s and then no request at all: all four counted (${total}), in two sends`, added);
+    check(G, clock.timers.length === 0, 'and no timer is left waiting');
+    // views either side of midnight in one wait go under their own days
+    viewsReset(); added.length = 0;
+    clock = makeClock(Date.parse('2026-12-17T23:59:58Z')); viewsReset();
+    await go(); clock.advance(1000); await go(); clock.advance(2000); await go(); clock.advance(10000); await settle();
+    check(G, eq(added, [['2026-12-17', { views: 1 }], ['2026-12-17', { views: 1 }], ['2026-12-18', { views: 1 }]]), 'each view under its own UTC day', added);
+    // anything but POST is not counted
+    viewsReset(); added.length = 0; clock.advance(20000);
+    for (const m of ['GET', 'HEAD', 'PUT', 'DELETE']) check(G, (await go(m)).status === 405, `${m} /v gets 405`);
+    clock.advance(20000); await settle();
+    check(G, added.length === 0 && clock.timers.length === 0, 'and nothing is counted for them', added);
+    check(G, (await go('POST', env, 'https://fok.test/v/x')).status === 404 && (await go('POST', env, 'https://fok.test/')).status === 404,
+      'only /v itself counts (/v/x and / are not the Worker\'s: the page is a static file)');
+    clock.advance(20000); await settle();
+    check(G, added.length === 0, 'nothing counted for those either');
+    // counting never breaks the answer
+    viewsReset(); clock.advance(20000);
+    const failing = { COUNTS: { getByName: () => ({ add: async () => { throw new Error('Exceeded'); } }) } };
+    const r2 = await go('POST', failing); await settle();
+    check(G, r2.status === 204, 'Counts failing (its allowance used up): still 204');
+    viewsReset(); clock.advance(20000);
+    const throwing = { COUNTS: { getByName: () => { throw new Error('binding broken'); } } };
+    let r3; try { r3 = await go('POST', throwing); } catch (e) { r3 = { status: 'threw ' + e.message }; }
+    check(G, r3.status === 204, 'the Counts binding throwing: still 204', r3.status);
+    let r3s; try { r3s = await worker.default.fetch({ url: 'https://fok.test/stats', method: 'GET', headers: headers({}) }, throwing, {}); } catch (e) { r3s = { status: 'threw' }; }
+    check(G, r3s.status === 503, '/stats with the binding throwing: 503, no throw', r3s.status);
+    viewsReset(); clock.advance(20000);
+    const r4 = await go('POST', {}); await settle();
+    check(G, r4.status === 204 && clock.timers.length === 0, 'no COUNTS binding: 204, nothing kept');
     viewsReset();
-    const r4 = await worker.default.fetch({ url: 'https://fok.test/', method: 'GET', headers: headers({ 'Sec-Fetch-Dest': 'document' }) }, { ASSETS: env.ASSETS }, ctx);
-    check(G, r4.status === 200, 'without the COUNTS binding the page is served and nothing is counted');
   }
   // ---- GET /stats ----
   {

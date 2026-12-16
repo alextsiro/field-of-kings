@@ -2595,10 +2595,26 @@ test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 pa
 
 ## Visitor counts in the Worker (issue 30), 16 Dec 2026, branch issue-30-visitor-counts on 2218a2b
 
-Counted in the Worker itself (no script on the page, no cookie, the content policy unchanged): page views (a browser's own load of `/`, `run_worker_first: ["/"]`), rooms opened and friends joined, per UTC day, in one Durable Object `Counts`; `GET /stats` gives the totals.
+(First design, replaced after review below.) Counted in the Worker itself (no script on the page, no cookie, the content policy unchanged): page views (a browser's own load of `/`, `run_worker_first: ["/"]`), rooms opened and friends joined, per UTC day, in one Durable Object `Counts`; `GET /stats` gives the totals.
 
 - Under `wrangler dev` (4.170.0, this computer): `/` through the Worker still carries `_headers` (the same content policy, X-Frame-Options DENY, nosniff, no-referrer); three page loads with `Sec-Fetch-Dest: document` and one without gave views 1 at first (the other two kept in the Worker until a view 10 s later, as designed), two WebSocket pages in room ABCD gave rooms 1, joins 1; `/stats` answered `{"day":"2026-12-16","views":1,"rooms":1,"joins":1}`. A page load through the Worker took 6.5 ms on this computer (curl, local).
 - `npm run test:relay-unit`: 153 checks passed (121 before, 32 new in group `counts`, 0.1 s).
 - `node tests/build-check.mjs`: all passed, with four new checks (content policy and headers exactly as before apart from the script hashes, no counting code in the page, the About sentence, `run_worker_first` only `/`).
 - `node tests/e2e.mjs about` (new, Chromium): 6 checks passed (the dialog at 1366 x 768 and 820 x 600, 2 requests, all to the site, none to `/stats`).
 - `npm run coverage -- --quick`: gate passed; game 89.9%, relay 100% (198 lines, the new code included), stand-in 100%, build 97.4%, overall 90.9%. The e2e run had one failure, T6.3's "camera speed the same at every rate" (617 / 697 / 701 map units a second; the window-less shell reaches 124-135 frames a second, not 144); it fails the same way on `main` (2218a2b: 687 / 618 / 697), so it is this computer's timing, not this change.
+
+### Review round 1 (PR #122): the page a static file again, views from `POST /v`, 16 Dec 2026, after merging `main` f0340a9 (#115)
+
+`run_worker_first` is gone: every page load through the Worker would have used the free plan's 100,000 Worker requests a day, and once they ran out the page itself would fail to load. Now the page is a static file again and the site's wrapper script (`wrapper/page.js`) sends one bodyless `POST /v` per load, failures ignored; the Worker answers 204 and counts it. Views waiting in a Worker instance are sent by a `waitUntil` timer at the end of the 10 s window, so none are lost when no later request comes. Counting is inside `try`/`catch`. Migrations v1 Room, v2 Directory, v3 Counts. Same Linux machine, window-less Chromium 1243 under Playwright 1.65.2:
+
+| Command | Result |
+|---|---|
+| CRLF check of the game file | 5,963 of 5,963 lines |
+| `node tests/build-check.mjs` | all passed (the one `POST /v`, the About sentence, no `run_worker_first`, content policy and headers as before) |
+| `node tests/unit-build.mjs` | 53 passed |
+| `npm run test:unit` | 66 passed |
+| `node tests/t1.mjs 1.1` | passed (Classic identical, 15 s) |
+| `npm run test:relay-unit` | 226 passed (group `counts` 43, including the quiet case: four views in 10 s then nothing, all four counted) |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs about perf` | 25 passed; 2 speed targets missed, reported only (T3.2 13, T3.3 13.6 frames/s); `about`: one POST /v per load at both sizes, `/v` aborted or 500 changes nothing; **T3.6: 155,318 bytes** with both fonts (menu 111,588) against 158,720 |
+| `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 17 passed, 0 failed |
+| `wrangler dev` by hand | `/` 200 with the full content policy, X-Frame-Options DENY, nosniff, no-referrer; three `POST /v` 204, `GET /v` 405; `/stats` showed views 1 at once and views 3 a minute later with no other request in between (the timer flushed the other two) |
