@@ -2592,3 +2592,41 @@ Same Linux machine, after merging `main` 0d1ff9d: CRLF every line; build-check p
 test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 passed** (171 before); scenarios 40 passed
 (36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
 `node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
+
+## Challenges: three solo battles with a goal (issue 119), 16 Dec 2026, branch issue-119-challenges on f0340a9
+
+Linux (cloud machine), window-less Chromium 1243's headless shell (Playwright 1.65.2 asks for 1255, which could not be
+installed here; the older shell was given to it under the expected name through `PLAYWRIGHT_BROWSERS_PATH`).
+
+Seeded scenarios (`npm run test:scenarios`), the player's army a stand-in commanded by the computer without handicap, or
+holding where it was drawn up (`idle: 0`):
+
+| Scenario | Nation | Seed | Result | Length | Losses (you / others) |
+|---|---|---|---|---|---|
+| `chal-hill-won` | Macedon | 501 | won (every enemy army broken) | 179.7 s | 696 / 653, 269, 395 |
+| `chal-hill-lost` | Macedon, holding | 501 | lost (army broken) | 161.6 s | 1238 / 125, 167, 129 |
+| `chal-water-won` | Persia | 502 | won | 268.6 s | 304, 609 / 539, 490 (drowned 247) |
+| `chal-water-lost` | Macedon | 502 | lost | 258.8 s | 548, 502 / 391, 667 (drowned 318) |
+| `chal-few-won` | Persia | 503 | won (both Kings fled) | 140.6 s | 643 / 398, 223 |
+| `chal-few-lost` | Macedon | 503 | lost | 163.2 s | 640 / 284, 320 |
+
+Screening before the seeds were fixed (seeds 1 and 2): Hold the hill, computer-commanded: won 7 of 8 (Macedon, Persia, Rome,
+Sparta); holding in place: Macedon lost both, Persia won both. Before the water: Persia won both, Macedon, Rome and the Vikings
+lost both. Outnumbered: Persia and the Vikings won both, Macedon and Rome lost both. No battle reached the 6-minute or
+12-minute clock, and no 2 v 2 lasted until the Fast flood closed (8:00), though the water drowned 247-318 men: the challenges
+are not tuned beyond showing each can be won and lost.
+
+`--update` wrote 46 results; the 40 earlier ones are byte-identical to `main` (compared entry by entry).
+
+Checks on this branch: CRLF on all 6,048 lines of the game file; build-check passed; unit-build 53 passed; `npm run
+test:unit` 66 passed; T1.1 passed (Classic identical); relay-unit 183 passed; scenarios 46 passed;
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs` (Chromium only, Firefox and WebKit absent): 174 passed, the only fails
+"firefox/webkit does not start"; group `challenges` 13 passed (19 s); T3.6 153 KB with both fonts (target 155 KB).
+
+Coverage, quick form (`npm run coverage -- --quick`): port 8790 was held by another checkout's run on this shared machine,
+so the e2e Chromium suite could not start inside it; that suite was run by hand with the same environment
+(`COVERAGE=1`, `NODE_V8_COVERAGE` and `COVERAGE_DIR` into `coverage/raw`, the same groups plus `challenges`, `--port=8851`)
+and the report then made with `-- --report`: game script 92.2%, relay 99.6%, stand-in 100%, build 97.4%, overall 92.9%
+(floor 90.9%); the gate passed. In that e2e run the only failed check was T6.3's camera speed (612 / 695 / 694 map units
+a second, a speed target this run did not soften with `PERF_REPORT_ONLY`; unrelated). `coverage.mjs`'s quick form now
+includes the group `challenges`.
