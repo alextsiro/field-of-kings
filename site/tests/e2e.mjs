@@ -383,7 +383,7 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       }
       // issue 118: Woods in Classic, its note, and the field drawn with its woods
       await page.click('#mapSeg button[data-map="woods"]');
-      R.check(await page.evaluate(() => prefMap === 'woods' && /woods/.test(document.getElementById('mapNote').textContent) && MAPS.woods.woods.length >= 3), 'Classic: Woods picked, its note shown');
+      R.check(await page.evaluate(() => prefMap === 'woods' && /woods/.test(document.getElementById('mapNote').textContent) && MAPS.woods.woods.length === 2), 'Classic: Woods picked, its note shown');
       await page.click('#facSeg button[data-fac="macedon"]'); await page.click('#foeSeg button[data-fac="persia"]'); await page.click('#mapSeg button[data-map="plain"]');
       // flood, extras, sound, objectives and clock
       let fl = 0;
@@ -434,9 +434,9 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       const maps = await page.evaluate(() => [...document.querySelectorAll('#mapSeg button')].map(b => b.dataset.map));
       let mp = 0; for (const m of maps) { await page.click(`#mapSeg button[data-map="${m}"]`); if (await page.evaluate(m => LINEUP.map === m, m)) mp++; }
       await page.click('#mapSeg button[data-map="woods"]');
-      R.check(await page.evaluate(() => LINEUP.map === 'woods' && MAP.woods && woodIdx(WORLD.w / 2, WORLD.h / 2) >= 0), 'all against all: Woods picked, the field has its woods');
+      R.check(await page.evaluate(() => LINEUP.map === 'woods' && MAP.woods && woodIdx(WORLD.w * 340 / 3200, WORLD.h / 2) >= 0 && woodIdx(WORLD.w / 2, WORLD.h / 2) < 0), 'all against all: Woods picked, the field has its woods');
       await page.click('#modeSeg button[data-kind="team"]'); await page.click('#mapSeg button[data-map="woods"]');
-      R.check(await page.evaluate(() => LINEUP.map === 'woods' && MAP.woods && woodIdx(WORLD.w / 2, WORLD.h / 2) >= 0), 'team battle: Woods picked, the field has its woods');
+      R.check(await page.evaluate(() => LINEUP.map === 'woods' && MAP.woods && woodIdx(WORLD.w * 340 / 3200, WORLD.h / 2) >= 0 && woodIdx(WORLD.w / 2, WORLD.h / 2) < 0), 'team battle: Woods picked, the field has its woods');
       await page.click('#modeSeg button[data-kind="ffa"]');
       R.check(mp === maps.length && maps.includes('crossroads'), `all against all battlefields: ${maps.join(', ')} each set the lineup's field`);
       // lobbyProblem: a team left empty, all against all with two armies, an open place without a friend
