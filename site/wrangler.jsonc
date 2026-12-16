@@ -6,14 +6,16 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-02",
   "workers_dev": true,
-  // The built page (npm run build). Files are served before the Worker runs; dist/_headers sets their headers.
-  // Except `/` (issue 30, visitor counts): the Worker runs first there, fetches the page through ASSETS and counts the view.
-  "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/"] },
+  // The built page (npm run build). Files, the page itself too, are served before the Worker runs and use none of the
+  // free plan's Worker requests; dist/_headers sets their headers. Page views are counted by the page's own `POST /v`
+  // (issue 30), which reaches the Worker like /room/ and /stats.
+  "assets": { "directory": "./dist" },
   "durable_objects": {
     // COUNTS (issue 30): the one object that keeps the visitor counts per day (worker.js, class Counts)
     "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "COUNTS", "class_name": "Counts" }]
   },
   // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it; Counts keeps
-  // one small record a day). Tag v3, not v2, so issue 29's v2 (Directory) can come before it whichever is merged first.
+  // one small record a day). Order: v2 (Directory, issue 29, pull request #115, merged first) then v3 (Counts). Never deploy
+  // v3 without v2 listed before it: a deployed v3 followed later by v2 would apply them out of order.
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v3", "new_sqlite_classes": ["Counts"] }]
 }

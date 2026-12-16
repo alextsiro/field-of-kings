@@ -12,7 +12,8 @@
 //   tablet   issue 26: a solo battle from the menu to the end screen by touch only on a tablet, 800 x 1100 and 1024 x 768;
 //            44 px touch targets; Chromium (WebKit to come)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
-//   about    the About dialog says what the site counts (issue 30), fits at 1366 x 768 and 820 x 600, and the page asks nothing but its own site; Chromium
+//   about    the About dialog says what the site counts (issue 30), fits at 1366 x 768 and 820 x 600, the page sends one POST /v per load and asks
+//            nothing but its own site, and plays the same when /v fails; Chromium
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
 //            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
@@ -973,23 +974,40 @@ if (want('about') && browsersFor(['chromium']).length) {
   const browser = await chromium.launch();
   for (const [w, h] of [[1366, 768], [820, 600]]) {
     const context = await browser.newContext({ viewport: { width: w, height: h } });
-    const asked = [];
-    context.on('request', r => asked.push(new URL(r.url())));
+    const asked = [], posted = [];
+    context.on('request', r => { const u = new URL(r.url()); asked.push(u); if (u.pathname === '/v') posted.push([r.method(), r.postData()]); });
+    const v0 = site.views();
     const { page, errors } = await newGamePage(context, site.url);
+    await page.waitForTimeout(300);
     await page.click('#siteAboutBtn');
     const d = await page.evaluate(() => {
       const dlg = document.getElementById('siteAbout'), r = dlg.getBoundingClientRect(), close = dlg.querySelector('[data-act="close"]').getBoundingClientRect();
       return { open: dlg.open, text: dlg.innerText, top: r.top, bottom: r.bottom, left: r.left, right: r.right, closeBottom: close.bottom, scroll: dlg.scrollHeight - dlg.clientHeight };
     });
-    const counts = /The site counts three totals a day: how many times the page was opened, how many online games were hosted and how many friends joined one\. Nothing about you is counted or kept/.test(d.text);
+    const counts = /The site counts page visits, games hosted and friends joining, as daily totals only\. Nothing about you is kept\./.test(d.text);
     const fits = d.top >= 0 && d.left >= 0 && d.right <= w && d.bottom <= h;
     await page.click('#siteAbout [data-act="close"]');
     const closed = await page.evaluate(() => !document.getElementById('siteAbout').open);
     const own = asked.every(u => u.host === new URL(site.url).host), stats = asked.some(u => u.pathname === '/stats');
-    out.about[w + 'x' + h] = { counts, fits, closed, requests: asked.length, own, scroll: d.scroll };
+    const oneView = posted.length === 1 && posted[0][0] === 'POST' && !posted[0][1] && site.views() - v0 === 1;
+    out.about[w + 'x' + h] = { counts, fits, closed, requests: asked.length, own, scroll: d.scroll, views: posted.length };
     R.check(d.open && counts && /no cookies, no tracking/.test(d.text), `${w} x ${h}: the About dialog opens and says what is counted (and still: no cookies, no tracking)`);
     R.check(fits && d.closeBottom <= h && closed, `${w} x ${h}: it fits the window (${Math.round(d.top)} to ${Math.round(d.bottom)} of ${h}, inner scroll ${d.scroll}) and Close closes it`);
     R.check(own && !stats && !errors.length, `${w} x ${h}: the page asked only its own site (${asked.length} requests), never /stats; no errors${errors.length ? ': ' + errors[0] : ''}`);
+    R.check(oneView, `${w} x ${h}: one page view sent, a POST /v with no body (${posted.length} sent, ${site.views() - v0} counted)`);
+    await context.close();
+  }
+  // /v failing (refused by the network, or a 500) changes nothing: no error, the menu and a battle work as before
+  for (const how of ['abort', 'status 500']) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await context.route('**/v', r => how === 'abort' ? r.abort('failed') : r.fulfill({ status: 500, body: '' }));
+    const { page, errors } = await newGamePage(context, site.url);
+    await page.waitForTimeout(300);
+    // the browser's own notes about the failed /v (its request, its status, "Failed to load resource") are expected
+    const own = errors.filter(e => !/\/v\b/.test(e) && !/^console: Failed to load resource/.test(e));
+    const res = await toBattle(page, 'classic').then(() => 'ok', e => 'failed: ' + e.message);
+    const hp = await pageHealth(page);
+    R.check(res === 'ok' && !own.length && hp.errors === 0 && !hp.errorBox, `/v ${how}: the menu and a battle work as before, no page error (${res}${own.length ? ', ' + own[0] : ''})`);
     await context.close();
   }
   await browser.close();

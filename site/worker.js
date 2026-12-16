@@ -29,11 +29,12 @@
 // only from pages on this site's own address (other origins get 403; a client that sends no Origin, such as a script,
 // is let in, since it could send any Origin it liked).
 // Visitor counts (issue 30, 16 Dec 2026): three numbers per UTC day, kept by one Durable Object `Counts` (see there):
-// page views (the Worker runs before the static files for `/` only, `run_worker_first` in wrangler.jsonc, and counts a
-// browser's own page load: GET, Sec-Fetch-Dest document, answer 200 or 304), rooms opened (a page connecting to an
+// page views (the page itself is a static file and never runs the Worker; the site's wrapper script sends one
+// `POST /v` with no body per page load, answered 204 and counted here; anything else at /v is not counted), rooms opened (a page connecting to an
 // empty room) and friends joined (a page connecting to a room someone is already in; a page coming back after a
-// drop-out is not counted again). Nothing about a person is read or kept: no address, no browser, no id, no cookie,
-// and the page runs no script for it. GET /stats gives the daily totals as JSON.
+// drop-out is not counted again). Nothing about a person is read or kept: no address, no browser, no id, no cookie.
+// GET /stats gives the daily totals as JSON. /v and /stats use Worker requests from the free plan's daily allowance;
+// the page and its files do not, so the page loads even when that allowance is used up.
 import { DurableObject } from 'cloudflare:workers';
 
 export const LIMITS = { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 };
@@ -43,35 +44,47 @@ const ROOM_ID = /^\/room\/([A-Za-z0-9]{4,16})$/;
 export const COUNTS = { keep: 400, show: 90, flush: 10000, statsCache: 60000, most: 1000000 };
 export const dayOf = t => new Date(t).toISOString().slice(0, 10);
 const counts = env => env.COUNTS ? env.COUNTS.getByName('all') : null;
-// page views not yet sent on, per day, in this Worker instance (lost if Cloudflare drops the instance within 10 s of a
-// view in a busy minute: the count may come out a little low, never high)
-const views = { pending: new Map(), sent: 0, cache: null, cacheT: 0 };
-export function viewsReset() { views.pending.clear(); views.sent = 0; views.cache = null; views.cacheT = 0; }
-
-// a browser loading the page itself (not a script, a preview robot, a HEAD or a failed answer)
-export function isView(request, res) {
-  return request.method === 'GET' && request.headers.get('Sec-Fetch-Dest') === 'document' && (res.status === 200 || res.status === 304);
+// page views not yet sent on, per day, in this Worker instance: sent at once if nothing was sent in the last 10 s,
+// otherwise by a timer at the end of those 10 s, kept alive with waitUntil (well within its 30 s), so a quiet minute
+// loses nothing. `timer` is that timer's id while one waits.
+const views = { pending: new Map(), sent: 0, timer: null, cache: null, cacheT: 0 };
+export function viewsReset() {
+  if (views.timer !== null) clearTimeout(views.timer);
+  views.pending.clear(); views.sent = 0; views.timer = null; views.cache = null; views.cacheT = 0;
 }
 
-function countView(env, ctx) {
-  const day = dayOf(Date.now());
-  views.pending.set(day, (views.pending.get(day) || 0) + 1);
-  const now = Date.now();
-  if (now - views.sent < COUNTS.flush) return;
-  views.sent = now;
-  const stub = counts(env);
-  if (!stub) return;
+// sends every day's views waiting in this instance to Counts; a failure loses them (the allowance is used up)
+function flushViews(env) {
+  views.sent = Date.now();
+  const stub = counts(env), all = [];
   for (const [d, n] of views.pending) {
     views.pending.delete(d);
-    const p = Promise.resolve().then(() => stub.add(d, { views: n })).catch(() => { /* the allowance is used up: lost */ });
-    if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+    if (stub) all.push(Promise.resolve().then(() => stub.add(d, { views: n })).catch(() => { /* lost */ }));
   }
+  return Promise.all(all);
+}
+
+// one view; never throws, so counting can never break an answer
+function countView(env, ctx) {
+  try {
+    if (!counts(env)) return;
+    const day = dayOf(Date.now());
+    views.pending.set(day, (views.pending.get(day) || 0) + 1);
+    const wait = COUNTS.flush - (Date.now() - views.sent);
+    const keep = p => { if (ctx && ctx.waitUntil) ctx.waitUntil(p); };
+    if (wait <= 0) { keep(flushViews(env)); return; }
+    if (views.timer !== null) return;
+    keep(new Promise(done => {
+      views.timer = setTimeout(() => { views.timer = null; flushViews(env).then(done, done); }, wait);
+    }));
+  } catch { /* not counted */ }
 }
 
 async function statsAnswer(request, env) {
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
   if (request.method !== 'GET') return json({ error: 'GET only' }, 405);
-  const stub = counts(env);
+  let stub;
+  try { stub = counts(env); } catch { return json({ error: 'counts unavailable, try later' }, 503); }
   if (!stub) return json({ error: 'no counts here' }, 404);
   const now = Date.now();
   if (!views.cache || now - views.cacheT >= COUNTS.statsCache) {
@@ -80,7 +93,7 @@ async function statsAnswer(request, env) {
   const asked = Number(new URL(request.url).searchParams.get('days'));
   const n = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, COUNTS.keep) : COUNTS.show;
   return json({
-    about: 'Field of Kings, totals per UTC day: page views (a browser loading the page), rooms opened (online games hosted) and friends joined (pages that joined a room someone was in). Nothing about any person is counted or kept.',
+    about: 'Field of Kings, totals per UTC day: page views (a page loaded in a browser), rooms opened (online games hosted) and friends joined (pages that joined a room someone was in). Nothing about any person is counted or kept.',
     days: views.cache.slice(0, n),
   });
 }
@@ -88,10 +101,11 @@ async function statsAnswer(request, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (url.pathname === '/' && env.ASSETS) {
-      const res = await env.ASSETS.fetch(request);
-      if (isView(request, res)) countView(env, ctx);
-      return res;
+    if (url.pathname === '/v') {
+      // a page view, sent by the site's wrapper script (wrapper/page.js) once per page load; only POST counts
+      if (request.method !== 'POST') return new Response('POST only', { status: 405, headers: { Allow: 'POST' } });
+      countView(env, ctx);
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/stats') return statsAnswer(request, env);
     const m = ROOM_ID.exec(url.pathname);
@@ -171,8 +185,10 @@ export class Room extends DurableObject {
     this.heard.set(server, Date.now());
     if (!back) {
       // a room opened (nobody there, nobody's place kept) or a friend joined; told to Counts without waiting for it
-      const p = Promise.resolve().then(() => { const c = counts(this.env); if (c) return c.add(dayOf(Date.now()), others.length || this.gone.size ? { joins: 1 } : { rooms: 1 }); }).catch(() => { /* lost */ });
-      if (this.ctx.waitUntil) this.ctx.waitUntil(p);
+      try {
+        const p = Promise.resolve().then(() => { const c = counts(this.env); if (c) return c.add(dayOf(Date.now()), others.length || this.gone.size ? { joins: 1 } : { rooms: 1 }); }).catch(() => { /* lost */ });
+        if (this.ctx.waitUntil) this.ctx.waitUntil(p);
+      } catch { /* not counted */ }
     }
     this.send(server, { t: 'hello', you: peer, peers: others.map(o => ({ peer: o.a.peer, presence: o.a.presence })).concat([{ peer, presence: me.presence }]) });
     if (!back) {
