@@ -2592,3 +2592,35 @@ Same Linux machine, after merging `main` 0d1ff9d: CRLF every line; build-check p
 test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 passed** (171 before); scenarios 40 passed
 (36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
 `node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
+
+## Woods: a new battlefield (issue 118), 16 Dec 2026, branch issue-118-woods on f0340a9
+
+`MAPS.woods`: three woods (west, centre, east) in the no man's land between the armies, clear of every deploy zone
+(unit check: Classic, team battles 1 v 1 to 4 v 4 and 4 v 3, all against all of 3 to 8). In a wood: speed x0.7 (horse and
+chariots x0.5), no charge, no pike wall, half the missile range out of it and into it; with fog, seen only within 250
+from outside it. The computer's horse goes round a wood on its way. Everything is guarded by `MAP.woods`, so no other
+map changes.
+
+**Classic round-robin on Woods** (computer on both sides at Major, Historical picks, no extras; every ordered pair of the
+eight nations twice, 112 battles, 28 a nation, seeds 7000-7111; a scratch script running `startBattle` as the scenarios do,
+since the balance tools have no Classic maker): Vikings 82.1%, India 75.0, Rome 64.3, Macedon 60.7, Sparta 42.9,
+Athens 39.3, Qin 32.1, Persia 3.6 (1 of 28); mean length 168 s, no draws. The same 112 jobs on the plain: Athens 64.3,
+Macedon 60.7, Persia 50.0, Rome 50.0, Qin 46.4, Sparta 46.4, Vikings 42.9, India 39.3 (155 s). Samples of 28 have a 95%
+range of about +/- 18 points, but Persia's fall is real: its chariots and horse are halved in the woods and cannot charge
+there. With the computer's going round the woods switched off, Persia's 14 battles of one round gave the same 3 of 14 as with
+it, so the steering is not the cause. **Not within 40-60%: the gap is reported, not tuned** (four nations out: Vikings,
+India, Rome high; Persia, Qin low). A Persian correction for this map (or a pick of its own here) is the next step.
+
+Checks on this branch (Linux, 4 cores, shared machine): CRLF on all 6,005 lines; no test words; build-check passed;
+unit-build 53 passed; `npm run test:unit` 73 passed (7 new in group `woods`); T1.1 passed (Classic identical);
+relay-unit 183 passed; `npm run test:scenarios` (before adding the three) 40 passed unchanged; `--update` then added
+`classic-woods` (winner 0, 135.7 s), `team-2v2-woods-fog` (winner 1, 211.4 s, fog reached), `ffa-4-woods` (winner 0,
+343.6 s), and `git diff` of scenarios.json shows only those added. `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs
+--browsers=chromium` (Playwright's Chromium 1243 build, pointed at by a local preload since 1255 is not installed here):
+all passed, 6 speed targets missed (reported only, the machine was busy), T3.6 152 KB with both fonts against 155 KB.
+`PERF_REPORT_ONLY=1 node tests/online.mjs team4`: all online checks passed, 3 timing targets missed (reported only).
+`npm run coverage -- --quick`: its e2e step could not start (port 8790 held by another checkout's run on this shared
+machine) and its online duel passed; the same e2e groups were then run by hand with the coverage settings on port 8811
+(one speed check, camera speed 578 / 612 / 688 against 10%, missed on the busy machine; everything else passed) and
+`npm run coverage -- --report` gave: game 91.5%, relay 99.6%, stand-in 100%, build 97.4%, overall 92.3% (browser reports
+23 / 23): **gate passed**.
