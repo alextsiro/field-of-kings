@@ -30,6 +30,9 @@ const cost = (fac, c) => ROSTER[fac].reduce((t, e) => t + e.cost * (c[e.type] ||
 const units = (fac, c) => ROSTER[fac].reduce((t, e) => t + (c[e.type] || 0), 0);
 const full = (fac, c) => Object.fromEntries(ROSTER[fac].map(e => [e.type, c[e.type] || 0]));
 const W = () => G.WORLD.w, H = () => G.WORLD.h;
+// issue 24: every n-th army of a nation within a team of seven or eight armies plays at NKH's value instead of NK's
+const halfK = (L, A, B) => { const h = G.NKH[B.faction]; return L.kind !== 'ffa' && A.length > 6 && h && A.filter(C => C.team === B.team && C.faction === B.faction && C.id <= B.id).length % h[1] === 0
+  ? h[0] / G.nkOf(B.faction, A.length) : 1; };
 
 // a lineup of eight places: on = [[k, team, fac, lvl?], ...] for the first places, the rest closed
 function lineup(kind, on, map = 'plain', sw = 0) {
@@ -115,7 +118,7 @@ function checkArmies(L, me, label) {
     assert.equal(B.nb, nb);
     const bud = L.kind === 'bots' && B.team === 1 ? LEVELS[B.level].bud : 1;
     const uk = L.kind === 'ffa' ? 1 : G.unevenK(n, big - size(B.team));   // issue 87: the smaller team's bonus
-    close(B.bk, G.BK(n) * (L.kind === 'ffa' ? G.nkfOf : G.nkOf)(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud * uk, 1e-12);
+    close(B.bk, G.BK(n) * (L.kind === 'ffa' ? G.nkfOf : G.nkOf)(B.faction, n) * (L.kind === 'ffa' ? 1 : big / size(B.team)) * bud * uk * halfK(L, A, B), 1e-12);
     assert.ok(B.cap >= 1, label + ': cap at least 1');
     assert.ok(HEROES[B.hero], label + ': hero exists ' + B.hero);
     // zones inside the field, the front centre inside its own zone
@@ -299,9 +302,9 @@ group('armies', () => {
     // the larger team's armies are exactly those of the same lineup before issue 87 (share without bonus, same cap)
     for (const f of NATIONS) for (const [a, b] of [[2, 1], [3, 1], [4, 1], [3, 2], [4, 2], [4, 3]]) {
       const A = G.buildArmies(teams(a, b, f), 0), n = a + b;
-      for (const B of A.filter(B => B.team === 0)) close(B.bk, G.BK(n) * nk(f, n), 1e-12);
+      for (const B of A.filter(B => B.team === 0)) close(B.bk, G.BK(n) * nk(f, n) * halfK(teams(a, b, f), A, B), 1e-12);
       const S = A.filter(B => B.team === 1);
-      for (const B of S) close(B.bk, G.BK(n) * nk(f, n) * a / b * (1 + G.UNEVEN[n <= 4 ? 4 : n <= 6 ? 6 : 8]) ** (a - b), 1e-12);
+      for (const B of S) close(B.bk, G.BK(n) * nk(f, n) * a / b * (1 + G.UNEVEN[n <= 4 ? 4 : n <= 6 ? 6 : 8]) ** (a - b) * halfK(teams(a, b, f), A, B), 1e-12);
       assert.ok(S.reduce((t, B) => t + G.budgetOf(B, f), 0) > A.filter(B => B.team === 0).reduce((t, B) => t + G.budgetOf(B, f), 0), `${a}v${b} ${f}: the smaller team has more budget`);
     }
   });
@@ -435,8 +438,10 @@ group('specs', () => {
     const P8 = PRESET_N[8];
     assert.ok(P8 && Object.keys(P8).length >= 1);
     for (const f of Object.keys(P8)) {
-      for (const B of G.buildArmies(teams(4, 4, f), 0)) {
+      const A8 = G.buildArmies(teams(4, 4, f), 0);
+      for (const B of A8) {
         assert.equal(B.nb, 8);
+        if (halfK(teams(4, 4, f), A8, B) !== 1) continue;   // the half-steps (issue 24), checked below
         assert.deepEqual(full(f, G.presetFor(B, f, 'Historical')), full(f, P8[f].Historical), `${f} at 4v4`);
       }
       // all against all of eight scales the nation's own pick as before
@@ -444,6 +449,30 @@ group('specs', () => {
       delete PRESET_N[8];
       try { assert.deepEqual(with8, F.map(B => G.presetFor(B, f, 'Historical')), `${f} all against all of eight`); } finally { PRESET_N[8] = P8; }
     }
+  });
+  check('4 v 4 half-steps (issue 24): every fourth Macedonian and every fourth Roman army in a team one unit off, caps unchanged', () => {
+    assert.deepEqual(G.NKH, { macedon: [1.00, 4], rome: [1.00, 4] });
+    const picks = L => G.buildArmies(L, 0).map(B => ROSTER[B.faction].map(e => G.defaultSpec(B).c[e.type] || 0).join('-'));
+    const caps = L => G.buildArmies(L, 0).map(B => B.cap);
+    const M = '2-1-0-0-1-1-1', m = '1-1-0-0-1-1-1', R = '3-0-1-2-1', r = '3-0-1-3-1', A = '4-0-1-1-0';
+    // a team of four Macedonian armies fields three of the pick and one a phalanx less; Rome one a velites more where its cap is 8
+    assert.deepEqual(picks(teams(4, 4, ['macedon', 'macedon', 'macedon', 'macedon', 'athens', 'athens', 'athens', 'athens'])), [M, M, M, m, A, A, A, A]);
+    assert.deepEqual(picks(teams(4, 4, ['rome', 'rome', 'rome', 'rome', 'athens', 'athens', 'athens', 'athens'])), [R, R, R, r, A, A, A, A]);
+    assert.deepEqual(picks(teams(4, 4, ['athens', 'athens', 'athens', 'athens', 'rome', 'rome', 'rome', 'rome'])), [A, A, A, A, R, R, R, r]);
+    // against Macedon Rome's cap is 7, so its half-step has no room; Macedon still steps down
+    assert.deepEqual(picks(teams(4, 4, ['rome', 'rome', 'rome', 'rome', 'macedon', 'macedon', 'macedon', 'macedon'])), [R, R, R, R, M, M, M, m]);
+    // counted per nation within a team: a mixed team's two Macedonian armies keep the pick, as does a lone one
+    assert.deepEqual(picks(teams(4, 4, ['macedon', 'athens', 'macedon', 'athens', 'athens', 'athens', 'athens', 'macedon'])), [M, A, M, A, A, A, A, M]);
+    // uneven 4 v 3 and Friends vs computer too; the caps are those without the half-steps
+    const L43 = teams(4, 3, 'macedon'), Lb = teams(4, 4, 'rome', 'bots'), keep = G.NKH;
+    const with43 = [picks(L43), caps(L43), caps(Lb)];
+    assert.deepEqual(with43[0], [M, M, M, m, '3-2-0-0-1-1-1', '3-2-0-0-1-1-1', '3-2-0-0-1-1-1']);   // the smaller team's larger budget fills its pick either way
+    for (const k of Object.keys(keep)) delete keep[k];
+    try { assert.deepEqual([caps(L43), caps(Lb)], with43.slice(1)); } finally { Object.assign(keep, { macedon: [1.00, 4], rome: [1.00, 4] }); }
+    // six armies or fewer, and all against all, never read NKH
+    assert.deepEqual(picks(teams(3, 3, 'macedon')).slice(0, 2), picks(teams(3, 3, 'macedon')).slice(1, 3));
+    const F8 = picks(ffa(8, 'macedon'));
+    assert.ok(F8.every(p => p === F8[0]), 'all against all of eight: every Macedonian army alike');
   });
   check('validateSpec accepts every preset unchanged, in every formation, Classic and scaled', () => {
     const forms = FORMATIONS.map(x => x.id).filter(x => x !== 'custom');
