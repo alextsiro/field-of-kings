@@ -522,16 +522,43 @@ addEventListener('resize', () => { resize(); clampCam(); });
 let mode = 'solo', mySide = 'mac', myArmy = 0;
 // your own army is always at the bottom of the screen: turn the view when it faces down the map
 const flipped = () => { const A = ARMIES[myArmy]; return A ? A.fwd[1] > 0.5 : mySide === 'per'; };
+// all against all (issue 27): the view turns freely about the field's centre by your army's facing, so every start
+// begins at the bottom facing up; [cos, sin] of the turn, or null (every other mode, a watcher, the menu's preview)
+const viewRot = () => {
+  if (KIND !== 'ffa' || !(started || deploying)) return null;
+  const A = ARMIES[myArmy]; if (!A || !A.fwd) return null;
+  const a = -Math.PI / 2 - Math.atan2(A.fwd[1], A.fwd[0]);
+  return [Math.cos(a), Math.sin(a)];
+};
+// world to view space and back (the camera lives in view space)
+const w2v = (x, y) => {
+  const R = viewRot();
+  if (R) { const cx = WORLD.w / 2, cy = WORLD.h / 2, dx = x - cx, dy = y - cy; return [cx + R[0] * dx - R[1] * dy, cy + R[1] * dx + R[0] * dy]; }
+  return flipped() ? [WORLD.w - x, WORLD.h - y] : [x, y];
+};
+const v2w = (x, y) => {
+  const R = viewRot();
+  if (R) { const cx = WORLD.w / 2, cy = WORLD.h / 2, dx = x - cx, dy = y - cy; return [cx + R[0] * dx + R[1] * dy, cy - R[1] * dx + R[0] * dy]; }
+  return flipped() ? [WORLD.w - x, WORLD.h - y] : [x, y];
+};
+// the field's bounding box in view space: [x0, y0, x1, y1]
+const viewBox = () => {
+  const R = viewRot();
+  if (!R) return [0, 0, WORLD.w, WORLD.h];
+  const cx = WORLD.w / 2, cy = WORLD.h / 2, ex = Math.abs(R[0]) * cx + Math.abs(R[1]) * cy, ey = Math.abs(R[1]) * cx + Math.abs(R[0]) * cy;
+  return [cx - ex, cy - ey, cx + ex, cy + ey];
+};
 const toView = (sx, sy) => [(sx - W / 2) / cam.z + cam.x, (sy - H / 2) / cam.z + cam.y];
-const toWorld = (sx, sy) => { const [vx, vy] = toView(sx, sy); return flipped() ? [WORLD.w - vx, WORLD.h - vy] : [vx, vy]; };
+const toWorld = (sx, sy) => { const [vx, vy] = toView(sx, sy); return v2w(vx, vy); };
 const toScreen = (x, y) => {
-  if (flipped()) { x = WORLD.w - x; y = WORLD.h - y; }
+  [x, y] = w2v(x, y);
   return [(x - cam.x) * cam.z + W / 2, (y - cam.y) * cam.z + H / 2];
 };
 function clampCam() {
-  cam.z = Math.max(Math.min(W / WORLD.w, H / WORLD.h) * 0.9, Math.min(3, cam.z));
-  cam.x = Math.max(0, Math.min(WORLD.w, cam.x));
-  cam.y = Math.max(0, Math.min(WORLD.h, cam.y));
+  const [x0, y0, x1, y1] = viewBox();
+  cam.z = Math.max(Math.min(W / (x1 - x0), H / (y1 - y0)) * 0.9, Math.min(3, cam.z));
+  cam.x = Math.max(x0, Math.min(x1, cam.x));
+  cam.y = Math.max(y0, Math.min(y1, cam.y));
 }
 
 // ---------- math helpers ----------
@@ -2696,7 +2723,11 @@ function render() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.fillStyle = '#15120d'; ctx.fillRect(0, 0, W, H);
   const z = cam.z;
-  if (flipped()) ctx.setTransform(-DPR * z, 0, 0, -DPR * z, DPR * (W / 2 + (WORLD.w - cam.x) * z), DPR * (H / 2 + (WORLD.h - cam.y) * z));
+  const VR = viewRot();
+  if (VR) {   // all against all: turned freely about the field's centre
+    const [c, s] = VR, cx = WORLD.w / 2, cy = WORLD.h / 2;
+    ctx.setTransform(DPR * z * c, DPR * z * s, -DPR * z * s, DPR * z * c, DPR * (W / 2 + (cx - c * cx + s * cy - cam.x) * z), DPR * (H / 2 + (cy - s * cx - c * cy - cam.y) * z));
+  } else if (flipped()) ctx.setTransform(-DPR * z, 0, 0, -DPR * z, DPR * (W / 2 + (WORLD.w - cam.x) * z), DPR * (H / 2 + (WORLD.h - cam.y) * z));
   else ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - cam.x * z), DPR * (H / 2 - cam.y * z));
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h);
@@ -2718,8 +2749,8 @@ function render() {
   }
   ctx.setLineDash([]);
 
-  const [vx0, vy0] = toWorld(0, 0), [vx1, vy1] = toWorld(W, H);
-  const minX = Math.min(vx0, vx1) - 120, maxX = Math.max(vx0, vx1) + 120, minY = Math.min(vy0, vy1) - 120, maxY = Math.max(vy0, vy1) + 120;
+  const [vx0, vy0] = toWorld(0, 0), [vx1, vy1] = toWorld(W, H), [vx2, vy2] = toWorld(W, 0), [vx3, vy3] = toWorld(0, H);   // four corners: the view may be turned
+  const minX = Math.min(vx0, vx1, vx2, vx3) - 120, maxX = Math.max(vx0, vx1, vx2, vx3) + 120, minY = Math.min(vy0, vy1, vy2, vy3) - 120, maxY = Math.max(vy0, vy1, vy2, vy3) + 120;
 
   // order effects: what each unit has been told to do
   const px1 = 1 / cam.z;   // one screen pixel in world units
@@ -3552,11 +3583,11 @@ function viewOwn() {
   if (!A || !(FS > 1 || KIND === 'ffa')) return;   // the standard field already fits the screen
   cam.z *= 1.45;
   const x = A.ox + (WORLD.w / 2 - A.ox) * 0.4, y = A.oy + (WORLD.h / 2 - A.oy) * 0.4;
-  cam.x = flipped() ? WORLD.w - x : x; cam.y = flipped() ? WORLD.h - y : y;
+  [cam.x, cam.y] = w2v(x, y);
   // keep the view on the field where it fits
-  const hw = W / 2 / cam.z, hh = H / 2 / cam.z;
-  if (hw * 2 < WORLD.w) cam.x = clamp(cam.x, hw, WORLD.w - hw);
-  if (hh * 2 < WORLD.h) cam.y = clamp(cam.y, hh, WORLD.h - hh);
+  const hw = W / 2 / cam.z, hh = H / 2 / cam.z, [x0, y0, x1, y1] = viewBox();
+  if (hw * 2 < x1 - x0) cam.x = clamp(cam.x, x0 + hw, x1 - hw);
+  if (hh * 2 < y1 - y0) cam.y = clamp(cam.y, y0 + hh, y1 - hh);
   clampCam();
 }
 const teamName = t => {
@@ -4010,7 +4041,7 @@ function openDeploy() {
     if (fit(U) >= fit(Z) * 0.75) Z = U;
     const cx = (Z.x0 + Z.x1) / 2, cy = (Z.y0 + Z.y1) / 2;
     cam.z = fit(Z);
-    cam.x = flipped() ? WORLD.w - cx : cx; cam.y = (flipped() ? WORLD.h - cy : cy) - 40 / cam.z;
+    [cam.x, cam.y] = w2v(cx, cy); cam.y -= 40 / cam.z;
   } else {
     // frame your own zone (always at the bottom of your view) between the two bars, with the middle of the field above it
     cam.z = Math.min(W / 3100, Math.max(160, H - 280) / 1050); cam.x = WORLD.w / 2; cam.y = 1420;
@@ -5140,14 +5171,23 @@ function drawMini() {
     mini.style.width = mw + 'px'; mini.style.height = mh + 'px';
     document.body.style.setProperty('--mmh', mh + 'px');
   }
-  const k = WORLD.w / mw, f = flipped();   // world units per minimap pixel; drawn in view space, like the battlefield
-  const V = (x, y) => f ? [WORLD.w - x, WORLD.h - y] : [x, y];
+  const k = WORLD.w / mw, f = flipped(), R = viewRot(), q = miniQ();   // world units per minimap pixel; drawn in view space, like the battlefield
+  const V = (x, y) => R ? miniOf(...w2v(x, y), q) : f ? [WORLD.w - x, WORLD.h - y] : [x, y];
   mctx.setTransform(DPR / k, 0, 0, DPR / k, 0, 0);
-  if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h); mctx.restore(); }
+  if (R) {   // all against all: the field turned about its centre and shrunk to fit; under it, the dark of the page
+    mctx.fillStyle = '#15120d'; mctx.fillRect(0, 0, WORLD.w, WORLD.h);
+    const cx = WORLD.w / 2, cy = WORLD.h / 2;
+    mctx.save(); mctx.transform(q * R[0], q * R[1], -q * R[1], q * R[0], cx - q * (R[0] * cx - R[1] * cy), cy - q * (R[1] * cx + R[0] * cy));
+    mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h);
+    mctx.fillStyle = 'rgba(20,15,10,.18)'; mctx.fillRect(0, 0, WORLD.w, WORLD.h);
+    if (rules.fl) drawFlood(mctx, k / q);
+    if (fogShown()) mctx.drawImage(fogCvs, 0, 0, fogCvs.width * 16, fogCvs.height * 16);
+    mctx.restore();
+  } else if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h); mctx.restore(); }
   else mctx.drawImage(bg, 0, 0, WORLD.w, WORLD.h);
-  mctx.fillStyle = 'rgba(20,15,10,.18)'; mctx.fillRect(0, 0, WORLD.w, WORLD.h);
-  if (rules.fl) drawFlood(mctx, k);   // symmetric about the centre, so the turned view needs nothing more
-  if (fogShown()) {   // the fog, turned with the view like the ground
+  if (!R) mctx.fillStyle = 'rgba(20,15,10,.18)', mctx.fillRect(0, 0, WORLD.w, WORLD.h);
+  if (rules.fl && !R) drawFlood(mctx, k);   // symmetric about the centre, so the half turn needs nothing more
+  if (fogShown() && !R) {   // the fog, turned with the view like the ground
     const fw = fogCvs.width * 16, fh = fogCvs.height * 16;
     if (f) { mctx.save(); mctx.translate(WORLD.w, WORLD.h); mctx.rotate(Math.PI); mctx.drawImage(fogCvs, 0, 0, fw, fh); mctx.restore(); }
     else mctx.drawImage(fogCvs, 0, 0, fw, fh);
@@ -5176,12 +5216,20 @@ function drawMini() {
   }
   mctx.globalAlpha = 1;
   for (const p of pings) { const [x, y] = V(p.x, p.y); mctx.strokeStyle = hexA(p.col, Math.max(0, 1 - p.t / 4).toFixed(3)); mctx.lineWidth = 1.5 * k; mctx.beginPath(); mctx.arc(x, y, (4 + (p.t * 8) % 8) * k, 0, 7); mctx.stroke(); }
-  const [ax, ay] = toView(0, 0), [bx, by] = toView(W, H);
+  const [ax, ay] = miniOf(...toView(0, 0), q), [bx, by] = miniOf(...toView(W, H), q);
   mctx.strokeStyle = '#f5d27a'; mctx.lineWidth = 1.3 * k; mctx.strokeRect(ax, ay, bx - ax, by - ay);
 }
+// the minimap shows view space; in all against all the turned field is shrunk by miniQ() about the centre to fit
+function miniQ() {
+  const [x0, y0, x1, y1] = viewBox();
+  return Math.min(1, WORLD.w / (x1 - x0), WORLD.h / (y1 - y0));
+}
+const miniOf = (vx, vy, q) => [WORLD.w / 2 + (vx - WORLD.w / 2) * q, WORLD.h / 2 + (vy - WORLD.h / 2) * q];
 function miniLook(e) {
   const b = mini.getBoundingClientRect();
-  cam.x = clamp((e.clientX - b.left) / b.width, 0, 1) * WORLD.w; cam.y = clamp((e.clientY - b.top) / b.height, 0, 1) * WORLD.h; clampCam();
+  cam.x = clamp((e.clientX - b.left) / b.width, 0, 1) * WORLD.w; cam.y = clamp((e.clientY - b.top) / b.height, 0, 1) * WORLD.h;
+  if (viewRot()) { const q = miniQ(); cam.x = WORLD.w / 2 + (cam.x - WORLD.w / 2) / q; cam.y = WORLD.h / 2 + (cam.y - WORLD.h / 2) / q; }
+  clampCam();
 }
 mini.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); if (e.button === 0) { miniDrag = true; miniLook(e); } });
 mini.addEventListener('contextmenu', e => e.preventDefault());
@@ -5204,7 +5252,7 @@ function recallGroup(g) {
   const now = performance.now();
   if (lastRecall.g === g && now - lastRecall.t < 450) {   // pressed twice: look at the group
     const x = units.reduce((s, r) => s + r.x, 0) / units.length, y = units.reduce((s, r) => s + r.y, 0) / units.length;
-    cam.x = flipped() ? WORLD.w - x : x; cam.y = flipped() ? WORLD.h - y : y; clampCam();
+    [cam.x, cam.y] = w2v(x, y); clampCam();
   }
   lastRecall = { g, t: now };
   updateHud();
