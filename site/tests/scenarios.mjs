@@ -85,6 +85,10 @@ export const SCENARIOS = [
   { name: 'chal-hill-lost-at-clock', chal: 'hill', kind: 'team', facs: ['macedon'], hold: [0, 1, 2, 3], back: 1, seed: 504, need: ['chalLost', 'chalAtClock'] },
   { name: 'chal-water-won-at-flood', chal: 'water', kind: 'team', facs: ['persia'], hold: [0, 1, 2, 3], stand: 1, seed: 505, need: ['chalWon', 'chalAtFlood'] },
   { name: 'chal-water-lost-at-flood', chal: 'water', kind: 'team', facs: ['macedon'], hold: [0, 1, 2, 3], stand: 1, seed: 505, need: ['chalLost', 'chalAtFlood'] },
+  // issue 118: the Woods battlefield (forest slows, hides, breaks charges and pike walls; the computer's horse goes round)
+  { name: 'classic-woods', kind: 'classic', map: 'woods', facs: ['macedon', 'persia'], lvl: 'major', x: 0, seed: 501 },
+  { name: 'team-2v2-woods-fog', kind: 'team', map: 'woods', facs: ['sparta', 'india', 'rome', 'qin'], teams: [0, 0, 1, 1], x: 3, seed: 502, need: ['fog'] },
+  { name: 'ffa-4-woods', kind: 'ffa', map: 'woods', facs: ['athens', 'vikings', 'persia', 'macedon'], x: 1, clock: 8, seed: 503, need: ['armyOut'] },
 ];
 
 // code run inside the game's scope (after tests/lib/harness.mjs): set up, run and check one scenario

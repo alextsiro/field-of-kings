@@ -2593,6 +2593,38 @@ test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 pa
 (36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
 `node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
 
+## Woods: a new battlefield (issue 118), 16 Dec 2026, branch issue-118-woods on f0340a9
+
+`MAPS.woods`: three woods (west, centre, east) in the no man's land between the armies, clear of every deploy zone
+(unit check: Classic, team battles 1 v 1 to 4 v 4 and 4 v 3, all against all of 3 to 8). In a wood: speed x0.7 (horse and
+chariots x0.5), no charge, no pike wall, half the missile range out of it and into it; with fog, seen only within 250
+from outside it. The computer's horse goes round a wood on its way. Everything is guarded by `MAP.woods`, so no other
+map changes.
+
+**Classic round-robin on Woods** (computer on both sides at Major, Historical picks, no extras; every ordered pair of the
+eight nations twice, 112 battles, 28 a nation, seeds 7000-7111; a scratch script running `startBattle` as the scenarios do,
+since the balance tools have no Classic maker): Vikings 82.1%, India 75.0, Rome 64.3, Macedon 60.7, Sparta 42.9,
+Athens 39.3, Qin 32.1, Persia 3.6 (1 of 28); mean length 168 s, no draws. The same 112 jobs on the plain: Athens 64.3,
+Macedon 60.7, Persia 50.0, Rome 50.0, Qin 46.4, Sparta 46.4, Vikings 42.9, India 39.3 (155 s). Samples of 28 have a 95%
+range of about +/- 18 points, but Persia's fall is real: its chariots and horse are halved in the woods and cannot charge
+there. With the computer's going round the woods switched off, Persia's 14 battles of one round gave the same 3 of 14 as with
+it, so the steering is not the cause. **Not within 40-60%: the gap is reported, not tuned** (four nations out: Vikings,
+India, Rome high; Persia, Qin low). A Persian correction for this map (or a pick of its own here) is the next step.
+
+Checks on this branch (Linux, 4 cores, shared machine): CRLF on all 6,005 lines; no test words; build-check passed;
+unit-build 53 passed; `npm run test:unit` 73 passed (7 new in group `woods`); T1.1 passed (Classic identical);
+relay-unit 183 passed; `npm run test:scenarios` (before adding the three) 40 passed unchanged; `--update` then added
+`classic-woods` (winner 0, 135.7 s), `team-2v2-woods-fog` (winner 1, 211.4 s, fog reached), `ffa-4-woods` (winner 0,
+343.6 s), and `git diff` of scenarios.json shows only those added. `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs
+--browsers=chromium` (Playwright's Chromium 1243 build, pointed at by a local preload since 1255 is not installed here):
+all passed, 6 speed targets missed (reported only, the machine was busy), T3.6 152 KB with both fonts against 155 KB.
+`PERF_REPORT_ONLY=1 node tests/online.mjs team4`: all online checks passed, 3 timing targets missed (reported only).
+`npm run coverage -- --quick`: its e2e step could not start (port 8790 held by another checkout's run on this shared
+machine) and its online duel passed; the same e2e groups were then run by hand with the coverage settings on port 8811
+(one speed check, camera speed 578 / 612 / 688 against 10%, missed on the busy machine; everything else passed) and
+`npm run coverage -- --report` gave: game 91.5%, relay 99.6%, stand-in 100%, build 97.4%, overall 92.3% (browser reports
+23 / 23): **gate passed**.
+
 ## Visitor counts in the Worker (issue 30), 16 Dec 2026, branch issue-30-visitor-counts on 2218a2b
 
 (First design, replaced after review below.) Counted in the Worker itself (no script on the page, no cookie, the content policy unchanged): page views (a browser's own load of `/`, `run_worker_first: ["/"]`), rooms opened and friends joined, per UTC day, in one Durable Object `Counts`; `GET /stats` gives the totals.
@@ -2669,3 +2701,21 @@ includes the group `challenges`.
   ended (`chalBy`): the first five end by a rout, `chal-few-won` by both Kings fleeing. 50 results; the 40 earlier ones are
   byte-identical to `main`.
 - Checks: CRLF 6,052 / 6,052; build-check passed; unit-build 53; test:unit 66; T1.1 passed; relay-unit 226; scenarios 50 passed.
+
+### Woods, review round 1: forward camps kept clear of the woods, 16 Dec 2026
+
+The review found that a forward camp (`zoneFor` grows the zone 150 forward) put Classic's zones into the woods (390
+grid points of each side's zone, 1 unit of 20 laid out in a wood). Now the woods are 110 deep instead of 150 (band y 890
+to 1110) and on Woods a forward camp reaches only as far as its zone stays clear of every wood (`fwdD`: Classic 60, all
+against all of four 80 or 150); every other map keeps 150. The unit check covers every zone with and without a forward
+camp and every unit a forward camp lays out, in Classic, team battles, Friends vs computer and all against all of 3 to 8.
+
+Checks after the change (merged with main at #122): CRLF on all 6,019 lines; no test words; build-check passed;
+unit-build 53 passed; `npm run test:unit` 73 passed; T1.1 passed; relay-unit 226 passed; `npm run test:scenarios` 40
+old battles passed unchanged, the three Woods battles rewritten with `--update` (diff only in their entries:
+`classic-woods` winner 0, 162.8 s; `team-2v2-woods-fog` winner 1, 205.5 s; `ffa-4-woods` winner 2, 319.9 s);
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs menu --port=8831` all passed (26 checks).
+
+Classic round-robin on the new Woods (same 112 jobs, seeds 7000-7111): Vikings 85.7%, India 67.9, Rome 57.1, Macedon
+46.4, Sparta 46.4, Athens 42.9, Qin 35.7, Persia 17.9; mean 165 s. Still not within 40-60% (Vikings, India, Persia,
+Qin out): reported, not tuned.
