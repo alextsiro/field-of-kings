@@ -92,7 +92,7 @@ Goal: more people can play. All optional; most need the owner's yes.
 | 27 | All against all: a view turned toward the centre for every player: built 16 Dec 2026 (owner's yes 16 Dec 2026; every player's view turns freely by the army's facing, Chromium tested) | M | owner |
 | 28 | Own domain for the site | S | 13 |
 | 29 | A list of open games anyone can join | L | 7, 11 |
-| 30 | Visitor counts without cookies, and install as an app | M | 11 |
+| 30 | Visitor counts without cookies: built 16 Dec 2026 (counted in the Worker, `GET /stats`, not deployed); install as an app split out into its own issue | M | 11 |
 
 ## Labels
 

@@ -41,6 +41,18 @@ ok(html.includes('name="viewport"') && html.includes('rel="icon"') && html.inclu
 ok(r.ownFonts ? !html.includes('fonts.googleapis.com') && !csp.includes('google') : html.includes('fonts.googleapis.com'),
   r.ownFonts ? 'own fonts: no Google Fonts link' : 'no own fonts yet: Google Fonts link kept');
 
+// Visitor counts (issue 30): counted in the Worker, so the content policy is exactly what it was before them (only the
+// script hashes change with the page), the page has no counting code, the About dialog says what is counted, and the
+// Worker runs before the static files for `/` alone.
+ok(csp.replace(/script-src [^;]*/, 'script-src HASHES') === "default-src 'self'; script-src HASHES; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src blob:; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'"
+  && headers.replace(/Content-Security-Policy: .*/, 'CSP') === '/*\n  CSP\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n',
+  'the content policy and the other headers are unchanged by the visitor counts');
+ok(!/sendBeacon|\/stats|analytics|document\.cookie/i.test(html), 'the page has no counting code (no beacon, no /stats, no analytics, no cookie)');
+ok(/The site counts three totals a day: how many times the page was opened, how many online games were hosted and how many friends joined one\. Nothing about you is counted or kept/.test(html),
+  'the About dialog says what is counted');
+const wr = JSON.parse(fs.readFileSync(path.join(site, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+ok(JSON.stringify(wr.assets.run_worker_first) === '["/"]' && wr.assets.binding === 'ASSETS', 'the Worker runs first for / only, every other file is served before it');
+
 const refuses = (bad, what) => { let threw = false; try { splitSource(bad); } catch { threw = true; } ok(threw, 'refuses a source with ' + what); };
 refuses('<!doctype html>\n' + src, 'a doctype');
 refuses(src.replace('<style>', '<head><style>'), 'a <head> tag');

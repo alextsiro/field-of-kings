@@ -80,7 +80,7 @@ let clock = makeClock();
 globalThis.WebSocketPair = class { constructor() { const a = new FakeWS(), b = new FakeWS(); a.other = b; b.other = a; this[0] = a; this[1] = b; } };
 globalThis.WebSocketRequestResponsePair = class { constructor(request, response) { this.request = request; this.response = response; } };
 // Node's own Response refuses status 101
-globalThis.Response = class { constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.webSocket = init.webSocket; } };
+globalThis.Response = class { constructor(body, init = {}) { this.body = body; this.status = init.status ?? 200; this.webSocket = init.webSocket; this.headers = init.headers || {}; } };
 Date.now = () => clock.now;
 globalThis.setTimeout = (fn, ms) => clock.setTimeout(fn, ms);
 globalThis.clearTimeout = id => clock.clearTimeout(id);
@@ -404,6 +404,154 @@ async function relayTests() {
     check(G, r.webSocket.closed && r.webSocket.closed.code === 4002, 'a room refused for the daily allowance closes with 4002', r.webSocket.closed);
     r = await go('https://fok.test/room/K7QD2M', {}, failing('something else'));
     check(G, r.webSocket.closed && r.webSocket.closed.code === 1011, 'any other failure closes with 1011', r.webSocket.closed);
+  }
+  // ---- visitor counts (issue 30): the Counts object, the rooms' counting, page views and GET /stats ----
+  await countsTests();
+}
+
+// A Durable Object's storage with the calls Counts uses (get, put, delete of a list, list with prefix/end/reverse/limit).
+function fakeStorage() {
+  const m = new Map();
+  return {
+    m,
+    async get(k) { return m.has(k) ? structuredClone(m.get(k)) : undefined; },
+    async put(k, v) { m.set(k, structuredClone(v)); },
+    async delete(keys) { let n = 0; for (const k of [].concat(keys)) n += m.delete(k) ? 1 : 0; return n; },
+    async list({ prefix = '', end, reverse = false, limit = Infinity } = {}) {
+      let keys = [...m.keys()].filter(k => k.startsWith(prefix) && (end === undefined || k < end)).sort();
+      if (reverse) keys.reverse();
+      return new Map(keys.slice(0, limit).map(k => [k, structuredClone(m.get(k))]));
+    },
+  };
+}
+const settle = () => new Promise(r => saved.setTimeout(r, 0));
+
+async function countsTests() {
+  const G = 'counts';
+  const { Counts, COUNTS, dayOf, isView, viewsReset } = worker;
+  check(G, eq(COUNTS, { keep: 400, show: 90, flush: 10000, statsCache: 60000, most: 1000000 }),
+    'the counting limits are exactly 400 days kept, 90 shown, views sent on every 10 s, /stats kept 60 s, at most 1,000,000 at once', COUNTS);
+  // ---- the Counts object ----
+  {
+    clock = makeClock();
+    const st = fakeStorage(), C = new Counts({ storage: st }, {});
+    check(G, await C.add('2026-12-16', { views: 3 }) && await C.add('2026-12-16', { rooms: 1 }) && await C.add('2026-12-16', { joins: 2, views: 1 }),
+      'views, rooms and friends joined are added to the day');
+    check(G, eq(st.m.get('d:2026-12-16'), { views: 4, rooms: 1, joins: 2 }), 'one record a day, the totals added up', st.m.get('d:2026-12-16'));
+    await C.add('2026-12-17', { views: 1, ip: '203.0.113.9', ua: 'Mozilla', peer: 'p0123456789ab' });
+    check(G, eq(st.m.get('d:2026-12-17'), { views: 1, rooms: 0, joins: 0 }) && eq([...st.m.keys()], ['d:2026-12-16', 'd:2026-12-17']),
+      'nothing but the three totals is stored, whatever else is passed (no address, browser or id)', [...st.m]);
+    const bad = [['2026-12-16', { views: 0 }], ['2026-12-16', { views: -1 }], ['2026-12-16', { views: 1.5 }], ['2026-12-16', { views: '1' }],
+      ['2026-12-16', { views: COUNTS.most + 1 }], ['2026-12-16', { other: 1 }], ['2026-12-16', null], ['16-12-2026', { views: 1 }], [12, { views: 1 }],
+      ['2026-12-16', { views: 1, rooms: -1 }]];
+    let refused = 0;
+    for (const [d, w] of bad) if (await C.add(d, w) === false) refused++;
+    check(G, refused === bad.length && eq(st.m.get('d:2026-12-16'), { views: 4, rooms: 1, joins: 2 }) && st.m.size === 2,
+      `bad days and counts (zero, negative, fractions, text, over 1,000,000, unknown, a wrong date) are refused and change nothing (${refused} of ${bad.length})`);
+    check(G, eq(await C.list(90), [{ day: '2026-12-17', views: 1, rooms: 0, joins: 0 }, { day: '2026-12-16', views: 4, rooms: 1, joins: 2 }])
+      && eq(await C.list(1), [{ day: '2026-12-17', views: 1, rooms: 0, joins: 0 }]), 'list gives the newest days first, at most the number asked');
+    // kept 400 days: a new day deletes the records older than that
+    const st2 = fakeStorage(), C2 = new Counts({ storage: st2 }, {});
+    const at = d => dayOf(Date.parse('2026-12-16T00:00:00Z') - d * 86400000);
+    for (const d of [401, 400, 399, 1]) await st2.put('d:' + at(d), { views: 1, rooms: 0, joins: 0 });
+    await C2.add('2026-12-16', { views: 1 });
+    check(G, eq([...st2.m.keys()].sort(), ['d:' + at(400), 'd:' + at(399), 'd:' + at(1), 'd:2026-12-16'].sort()),
+      'a new day deletes the days older than 400 (401 days gone, 400 and 399 kept)', [...st2.m.keys()]);
+  }
+  // ---- rooms: opened and friends joined ----
+  {
+    const told = [];
+    const env = { COUNTS: { getByName: name => ({ add: async (d, w) => { told.push([name, d, w]); return true; } }) } };
+    clock = makeClock();
+    const ctx = makeCtx(), R = { ctx, room: new Room(ctx, env) };
+    R.join = async (q = '') => { const res = await R.room.fetch({ url: 'https://fok.test/room/ABCD' + (q ? '?' + q : ''), headers: headers({ Upgrade: 'websocket' }) }); clock.advance(1); return player(R, res); };
+    const day = dayOf(clock.now);
+    const a = await R.join('peer=p0000000000a1&key=aaaaaaaaaaaaaaaa'); await settle();
+    check(G, eq(told, [['all', day, { rooms: 1 }]]), 'the first page in an empty room counts a room opened, in the one Counts object, nothing about the page', told);
+    const b = await R.join(), c = await R.join(); await settle();
+    check(G, eq(told.slice(1), [['all', day, { joins: 1 }], ['all', day, { joins: 1 }]]), 'each page joining someone counts a friend joined', told);
+    await a.close(1006);
+    const a2 = await R.join('peer=p0000000000a1&key=aaaaaaaaaaaaaaaa'); await settle();
+    check(G, told.length === 3 && a2.id() === 'p0000000000a1', 'a page taking its place back after a drop-out is not counted again', told.length);
+    await a2.close(1000); await b.close(1000); await c.close(1000);
+    clock.advance(86400000);
+    await R.join(); await settle();
+    check(G, eq(told.at(-1), ['all', dayOf(clock.now), { rooms: 1 }]) && told.length === 4, 'a room emptied and used again the next day counts as opened again, on that day', told.at(-1));
+    // a dropped page's place kept: the next page joins someone, it does not open the room
+    const ctx2 = makeCtx(), R2 = { ctx: ctx2, room: new Room(ctx2, env) };
+    const j2 = async q => player(R2, await R2.room.fetch({ url: 'https://fok.test/room/WXYZ' + (q ? '?' + q : ''), headers: headers({ Upgrade: 'websocket' }) }));
+    const x = await j2('peer=p0000000000b1&key=bbbbbbbbbbbbbbbb'); await x.close(1006);
+    await j2(); await settle();
+    check(G, eq(told.slice(-2).map(t => t[2]), [{ rooms: 1 }, { joins: 1 }]), 'a page arriving while a dropped page\'s place is kept counts as joining, not as a new room');
+    // the counts failing never troubles the room
+    const ctx3 = makeCtx(), R3 = new Room(ctx3, { COUNTS: { getByName: () => ({ add: async () => { throw new Error('Exceeded allowed volume of requests'); } }) } });
+    const res = await R3.fetch({ url: 'https://fok.test/room/QQQQ', headers: headers({ Upgrade: 'websocket' }) }); await settle();
+    check(G, res.status === 101 && res.webSocket.inbox.length === 1, 'a room still opens when the counts are unavailable');
+    const ctx4 = makeCtx(), R4 = new Room(ctx4, {});
+    check(G, (await R4.fetch({ url: 'https://fok.test/room/QQQQ', headers: headers({ Upgrade: 'websocket' }) })).status === 101, 'and when there are no counts at all (tests, wrangler without the binding)');
+  }
+  // ---- page views ----
+  {
+    clock = makeClock(Date.parse('2026-12-16T23:59:50Z'));
+    viewsReset();
+    const added = [], waited = [];
+    let status = 200, assetCalls = 0;
+    const page = { status: 200, marker: 'the page from ASSETS' };
+    const env = {
+      ASSETS: { fetch: async () => { assetCalls++; return { ...page, status }; } },
+      COUNTS: { getByName: () => ({ add: async (d, w) => { added.push([d, w]); return true; }, list: async () => [] }) },
+    };
+    const ctx = { waitUntil: p => waited.push(p) };
+    const go = (h = { 'Sec-Fetch-Dest': 'document' }, method = 'GET', url = 'https://fok.test/') => worker.default.fetch({ url, method, headers: headers(h) }, env, ctx);
+    const r = await go(); await settle();
+    check(G, r.marker === page.marker && assetCalls === 1, 'the page itself comes from the static files, untouched (so its headers and content policy are those of _headers)');
+    check(G, eq(added, [['2026-12-16', { views: 1 }]]) && waited.length === 1, 'a browser loading the page counts a view, sent on without holding up the page', added);
+    await go(); await go(); await settle();
+    check(G, added.length === 1, 'more views within 10 s are kept in the Worker, not sent one by one', added);
+    clock.advance(10000);   // past midnight now
+    await go(); await settle();
+    check(G, eq(added.slice(1), [['2026-12-16', { views: 2 }], ['2026-12-17', { views: 1 }]]), 'after 10 s they are sent on together, each under its own UTC day', added);
+    const n0 = added.length; clock.advance(10000);
+    await go({}); await go({ 'Sec-Fetch-Dest': 'image' }); await go({ 'Sec-Fetch-Dest': 'document' }, 'HEAD'); await go({ 'Sec-Fetch-Dest': 'document' }, 'POST');
+    status = 404; await go(); status = 500; await go(); await settle();
+    check(G, added.length === n0, 'no view for a script or robot without Sec-Fetch-Dest: document, another kind of fetch, HEAD, POST, or a failed answer', added.slice(n0));
+    status = 304; await go(); await settle();
+    check(G, eq(added.slice(n0), [['2026-12-17', { views: 1 }]]), 'a browser revalidating the page (304) is a view');
+    check(G, isView({ method: 'GET', headers: headers({ 'sec-fetch-dest': 'document' }) }, { status: 200 }), 'the header is read in any case');
+    viewsReset(); clock.advance(10000); status = 200;
+    const failing = { ...env, COUNTS: { getByName: () => ({ add: async () => { throw new Error('Exceeded'); } }) } };
+    const r2 = await worker.default.fetch({ url: 'https://fok.test/', method: 'GET', headers: headers({ 'Sec-Fetch-Dest': 'document' }) }, failing, ctx); await settle();
+    check(G, r2.status === 200, 'the page is served when the counts are unavailable');
+    const r3 = await worker.default.fetch({ url: 'https://fok.test/', method: 'GET', headers: headers({ 'Sec-Fetch-Dest': 'document' }) }, { COUNTS: env.COUNTS }, ctx);
+    check(G, r3.status === 404, 'without the ASSETS binding / is not answered by the Worker (wrangler serves it before)');
+    viewsReset();
+    const r4 = await worker.default.fetch({ url: 'https://fok.test/', method: 'GET', headers: headers({ 'Sec-Fetch-Dest': 'document' }) }, { ASSETS: env.ASSETS }, ctx);
+    check(G, r4.status === 200, 'without the COUNTS binding the page is served and nothing is counted');
+  }
+  // ---- GET /stats ----
+  {
+    clock = makeClock(Date.parse('2026-12-16T12:00:00Z'));
+    viewsReset();
+    const days = Array.from({ length: 400 }, (_, i) => ({ day: dayOf(clock.now - i * 86400000), views: 400 - i, rooms: i % 3, joins: i % 5 }));
+    let lists = 0, fail = false;
+    const env = { COUNTS: { getByName: () => ({ list: async n => { lists++; if (fail) throw new Error('Exceeded'); return days.slice(0, n); } }) } };
+    const get = (q = '', method = 'GET', e = env) => worker.default.fetch({ url: 'https://fok.test/stats' + q, method, headers: headers({}) }, e, {});
+    const body = r => JSON.parse(r.body);
+    let r = await get();
+    const b = body(r);
+    check(G, r.status === 200 && r.headers['Content-Type'].startsWith('application/json') && r.headers['Cache-Control'] === 'no-store',
+      '/stats answers JSON, never stored by a cache', r.headers);
+    check(G, b.days.length === 90 && eq(b.days[0], days[0]) && b.days.every(d => eq(Object.keys(d), ['day', 'views', 'rooms', 'joins'])) && eq(Object.keys(b), ['about', 'days']),
+      'the last 90 days by default, newest first, each only day, views, rooms and joins', b.days[0]);
+    check(G, body(await get('?days=1')).days.length === 1 && body(await get('?days=9999')).days.length === 400 && body(await get('?days=x')).days.length === 90 && body(await get('?days=0')).days.length === 90,
+      '?days= picks 1 to 400 days; anything else gives 90');
+    check(G, lists === 1, 'answers within 60 s come from the Worker\'s copy (one read of Counts for five answers)', lists);
+    clock.advance(60000); await get();
+    check(G, lists === 2, 'after 60 s Counts is read again', lists);
+    check(G, (await get('', 'POST')).status === 405, 'only GET (others get 405)');
+    viewsReset(); fail = true;
+    check(G, (await get()).status === 503, 'Counts unavailable: 503');
+    check(G, (await get('', 'GET', {})).status === 404, 'no Counts binding: 404');
   }
 }
 

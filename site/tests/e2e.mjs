@@ -12,6 +12,7 @@
 //   tablet   issue 26: a solo battle from the menu to the end screen by touch only on a tablet, 800 x 1100 and 1024 x 768;
 //            44 px touch targets; Chromium (WebKit to come)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
+//   about    the About dialog says what the site counts (issue 30), fits at 1366 x 768 and 820 x 600, and the page asks nothing but its own site; Chromium
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
 //            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
@@ -963,6 +964,35 @@ if (want('tablet') && browsersFor(['chromium']).length) {
     console.log('');
   }
   if (browser) await browser.close();
+}
+
+// ---------- About this game (issue 30): it says what the site counts, fits the window, and the page sends nothing for it ----------
+if (want('about') && browsersFor(['chromium']).length) {
+  out.about = {};
+  console.log('About this game: the visitor counts sentence, at 1366 x 768 and 820 x 600 (Chromium)');
+  const browser = await chromium.launch();
+  for (const [w, h] of [[1366, 768], [820, 600]]) {
+    const context = await browser.newContext({ viewport: { width: w, height: h } });
+    const asked = [];
+    context.on('request', r => asked.push(new URL(r.url())));
+    const { page, errors } = await newGamePage(context, site.url);
+    await page.click('#siteAboutBtn');
+    const d = await page.evaluate(() => {
+      const dlg = document.getElementById('siteAbout'), r = dlg.getBoundingClientRect(), close = dlg.querySelector('[data-act="close"]').getBoundingClientRect();
+      return { open: dlg.open, text: dlg.innerText, top: r.top, bottom: r.bottom, left: r.left, right: r.right, closeBottom: close.bottom, scroll: dlg.scrollHeight - dlg.clientHeight };
+    });
+    const counts = /The site counts three totals a day: how many times the page was opened, how many online games were hosted and how many friends joined one\. Nothing about you is counted or kept/.test(d.text);
+    const fits = d.top >= 0 && d.left >= 0 && d.right <= w && d.bottom <= h;
+    await page.click('#siteAbout [data-act="close"]');
+    const closed = await page.evaluate(() => !document.getElementById('siteAbout').open);
+    const own = asked.every(u => u.host === new URL(site.url).host), stats = asked.some(u => u.pathname === '/stats');
+    out.about[w + 'x' + h] = { counts, fits, closed, requests: asked.length, own, scroll: d.scroll };
+    R.check(d.open && counts && /no cookies, no tracking/.test(d.text), `${w} x ${h}: the About dialog opens and says what is counted (and still: no cookies, no tracking)`);
+    R.check(fits && d.closeBottom <= h && closed, `${w} x ${h}: it fits the window (${Math.round(d.top)} to ${Math.round(d.bottom)} of ${h}, inner scroll ${d.scroll}) and Close closes it`);
+    R.check(own && !stats && !errors.length, `${w} x ${h}: the page asked only its own site (${asked.length} requests), never /stats; no errors${errors.length ? ': ' + errors[0] : ''}`);
+    await context.close();
+  }
+  await browser.close();
 }
 
 // ---------- T6.3 refresh rates ----------

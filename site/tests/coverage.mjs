@@ -37,7 +37,7 @@ const SUITES = QUICK ? [
   ['t1 1.1 1.4', ['tests/t1.mjs', '1.1', '1.4']],
   ['scenarios', ['tests/scenarios.mjs']],
   ['t2 short', ['--no-warnings', 'tests/t2.mjs', '2.1', '2.4', '2.6', '2.7', '2.8', '2.9']],
-  ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', 'menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'tablet', '--browsers=chromium']],
+  ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', 'menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'tablet', 'about', '--browsers=chromium']],
   ['online duel', ['tests/online.mjs', 'duel']],
 ] : [
   ['build-check', ['tests/build-check.mjs']],

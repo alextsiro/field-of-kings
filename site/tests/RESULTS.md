@@ -2522,3 +2522,13 @@ share, cap, commander, zone, nation, team and `defaultSpec` compared between `ma
 four Roman armies. 24 seeded battles (12 of a 2 v 2 and 12 of a 3 v 3 round-robin of Macedon, Rome and two other nations
 each; seeds 2424, 2425) gave byte-identical result lines. The scenarios have no team battle of seven or eight armies and
 were unchanged (all 40 passed); T1.1 identical.
+
+## Visitor counts in the Worker (issue 30), 16 Dec 2026, branch issue-30-visitor-counts on 2218a2b
+
+Counted in the Worker itself (no script on the page, no cookie, the content policy unchanged): page views (a browser's own load of `/`, `run_worker_first: ["/"]`), rooms opened and friends joined, per UTC day, in one Durable Object `Counts`; `GET /stats` gives the totals.
+
+- Under `wrangler dev` (4.170.0, this computer): `/` through the Worker still carries `_headers` (the same content policy, X-Frame-Options DENY, nosniff, no-referrer); three page loads with `Sec-Fetch-Dest: document` and one without gave views 1 at first (the other two kept in the Worker until a view 10 s later, as designed), two WebSocket pages in room ABCD gave rooms 1, joins 1; `/stats` answered `{"day":"2026-12-16","views":1,"rooms":1,"joins":1}`. A page load through the Worker took 6.5 ms on this computer (curl, local).
+- `npm run test:relay-unit`: 153 checks passed (121 before, 32 new in group `counts`, 0.1 s).
+- `node tests/build-check.mjs`: all passed, with four new checks (content policy and headers exactly as before apart from the script hashes, no counting code in the page, the About sentence, `run_worker_first` only `/`).
+- `node tests/e2e.mjs about` (new, Chromium): 6 checks passed (the dialog at 1366 x 768 and 820 x 600, 2 requests, all to the site, none to `/stats`).
+- `npm run coverage -- --quick`: gate passed; game 89.9%, relay 100% (198 lines, the new code included), stand-in 100%, build 97.4%, overall 90.9%. The e2e run had one failure, T6.3's "camera speed the same at every rate" (617 / 697 / 701 map units a second; the window-less shell reaches 124-135 frames a second, not 144); it fails the same way on `main` (2218a2b: 687 / 618 / 697), so it is this computer's timing, not this change.

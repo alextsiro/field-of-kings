@@ -253,8 +253,8 @@ All changes are in the online paths (`mode` 'host' or 'guest') or behind `net.ro
 - A custom domain (owner buys it; pointing it at the Worker takes a few minutes).
 - A list of open games anyone can join, for players without friends at hand. This needs a second, site-wide room and some thought about strangers.
 - Touch controls for tablets. A larger piece of work: selecting, dragging lines and the order bar all assume a mouse.
-- Visitor counts without cookies (Cloudflare Web Analytics).
-- Install as an app and play offline (solo only).
+- Visitor counts without cookies. *Built 16 Dec 2026 (issue 30, the sprint's choice after the owner's "take initiative"): counted in the Worker itself, not with Cloudflare Web Analytics, so the page gets no script and the content policy stays as it was. Three totals a UTC day (page views, rooms opened, friends joined) in one Durable Object `Counts`; nothing about a person; `GET /stats` gives them as JSON; the About dialog says so. Not deployed: waits for the owner's yes. See `CLAUDE.md`, "Website".*
+- Install as an app and play offline (solo only). *Split out of issue 30 on 16 Dec 2026 into an issue of its own.*
 
 ## What the tests cannot show
 
