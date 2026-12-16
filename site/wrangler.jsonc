@@ -6,13 +6,18 @@
   "main": "worker.js",
   "compatibility_date": "2026-12-02",
   "workers_dev": true,
-  // The built page (npm run build). Files are served before the Worker runs; dist/_headers sets their headers.
+  // The built page (npm run build). Files, the page itself too, are served before the Worker runs and use none of the
+  // free plan's Worker requests; dist/_headers sets their headers. Page views are counted by the page's own `POST /v`
+  // (issue 30), which reaches the Worker like /room/ and /stats.
   "assets": { "directory": "./dist" },
   "durable_objects": {
+    // COUNTS (issue 30): the one object that keeps the visitor counts per day (worker.js, class Counts)
     // DIRECTORY (issue 29): the single site-wide list of public lobbies (worker.js, class Directory)
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "DIRECTORY", "class_name": "Directory" }]
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "DIRECTORY", "class_name": "Directory" }, { "name": "COUNTS", "class_name": "Counts" }]
   },
   // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it; the list keeps
-  // one small record and the room sets an alarm while its lobby is listed).
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Directory"] }]
+  // one small record and the room sets an alarm while its lobby is listed; Counts keeps one small record a day).
+  // Order: v2 (Directory, issue 29) then v3 (Counts, issue 30). Never deploy v3 without v2 listed before it, and never add
+  // a tag between or before them: migrations apply in this order.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Directory"] }, { "tag": "v3", "new_sqlite_classes": ["Counts"] }]
 }
