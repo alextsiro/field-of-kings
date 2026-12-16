@@ -2374,6 +2374,78 @@ in the eleventh step: an exact copy of `NKF[6]` first, then Rome down and Persia
 Left: five armies (three nations out; a key of its own); at seven armies Persia and Qin stay the lowest (9.5 and 8.8%
 pooled, inside the target); three armies' last confirmation was seed 9991 (180 a nation).
 
+## All against all: thirteenth step, five armies a key of their own (issue 88), 16 Dec 2026, branch issue-88-ffa-five on ec71c84: kept
+
+Aim (from the twelfth step's "Left"): five armies shared `NKF[6]` with six, and the first five-army run (seed 10251)
+left three nations outside 20 +/- 8 (Rome 32.7%, the Vikings 11.3, Persia 9.3). Give five armies a key of their own
+(`NKF[5]`, `nkfOf`: `n <= 5 ? 5`), first an exact copy of `NKF[6]`, then Rome down and Persia and the Vikings up,
+judged on **paired** runs (the same `ffamix` job lists played with `main` and with each candidate through
+`run.mjs --game`). `nf` stays 6 for five armies (`PRESET_F` has keys 3 and 4 only, so nothing reads it). Linux cloud
+session, 4 cores, 4 workers: 240 five-army battles in about 3 minutes. No draws, none unfinished, no errors in any run.
+
+```sh
+node tests/balance/make.mjs ffamix --armies 5 --count 240 --seed 10251   # the twelfth step's list
+node tests/balance/make.mjs ffamix --armies 5 --count 240 --seed 10351   # fresh
+node tests/balance/run.mjs <list> --out <res> --workers 4 --game <main or candidate copy>
+```
+
+**The copy first.** With `NKF[5]` an exact copy of `NKF[6]`, the 4,000 seeded random lineups (own script: team battles
+of 1 to 4 a side, Friends vs computer, all against all of 3 to 8; each army's faction, team, `bk`, cap, `nb`, `nf`,
+owner, level, commander and `defaultSpec` compared between `main` and the branch) were identical in every kind and size,
+five armies 252 of 252; `main` on seed 10251 gave the twelfth step's table exactly (Rome 32.7% ... Persia 9.3).
+
+What each value fields at five armies (Historical picks scaled; the caps share 72 by weight): Rome 1.12 4-1-1-3-1, 1.04
+3-1-1-4-1, **1.0** to 0.96 **3-1-1-3-1** (a hastati less), 0.94 to 0.88 3-1-1-2-1; Persia 1.58 to 1.66 2-1-4-3-3,
+**1.7 1-1-5-4-3** (a levy less, a horse and a chariot more), 1.75 2-1-5-3-3 (a horse more), 1.85 2-1-5-4-3; the
+Vikings 0.88 and 0.9 2-2-1-1-1, 0.92 and 0.95 2-3-1-1-1 (a bondi more), 0.98 to 1.06 3-2-1-1-1.
+
+Candidates (`NKF[5]`; everything else as `NKF[6]`): **A** Rome 1.0, Persia 1.75, Vikings 0.92; **B** Rome 1.0, Persia
+1.7, Vikings 0.92; **D** Rome 1.0, Persia 1.7, the Vikings unchanged (0.88). (C, Rome and the Vikings only, was stopped
+after B's runs and not counted.) Win rates, 150 battles a nation per seed, 300 pooled (95% ranges about +/- 4.5 pooled):
+
+| Nation | `main` 10251 | A 10251 | B 10251 | **D 10251** | `main` 10351 | A 10351 | B 10351 | **D 10351** | `main` both | A both | B both | **D both** |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Macedon | 23.3% | 20.0 | 22.0 | 20.0 | 23.3 | 22.0 | 22.0 | 26.0 | 23.3 | 21.0 | 22.0 | **23.0** |
+| Persia | **9.3** | **39.3** | 22.0 | 22.7 | **8.0** | **29.3** | 18.7 | 20.7 | **8.7** | **34.3** | 20.3 | **21.7** |
+| Athens | 22.0 | 15.3 | 14.0 | 16.0 | 24.7 | 19.3 | 16.7 | 18.7 | 23.3 | 17.3 | 15.3 | **17.3** |
+| India | 21.3 | 15.3 | 18.0 | 20.0 | 15.3 | 14.7 | 18.0 | 20.7 | 18.3 | 15.0 | 18.0 | **20.3** |
+| Qin | 24.7 | 15.3 | 16.0 | 20.7 | 13.3 | 18.7 | 17.3 | 18.0 | 19.0 | 17.0 | 16.7 | **19.3** |
+| Sparta | 15.3 | 22.0 | 23.3 | 28.0 | 25.3 | 18.0 | 23.3 | 24.0 | 20.3 | 20.0 | 23.3 | **26.0** |
+| Rome | **32.7** | 15.3 | 16.7 | 15.3 | **32.7** | 17.3 | 16.0 | 16.0 | **32.7** | 16.3 | 16.3 | **15.7** |
+| Vikings | **11.3** | 17.3 | 28.0 | 17.3 | 17.3 | 20.7 | 28.0 | 16.0 | 14.3 | 19.0 | 28.0 | **16.7** |
+| Largest gap from 20 | 12.7 | 19.3 | 8.0 | 8.0 | 12.7 | 9.3 | 8.0 | 6.0 | 12.7 (Rome) | 14.3 (Persia) | 8.0 (Vikings) | **6.0** (Sparta) |
+| Nations outside +/- 8 | 3 | 1 | 0 | 0 | 2 | 1 | 0 | 0 | 2 (Persia, Rome) | 1 (Persia) | 0 | **0** |
+| Root mean square gap | 7.2 | 7.7 | 4.3 | 3.8 | 7.4 | 4.1 | 3.9 | 3.4 | 6.6 | 5.7 | 4.0 | **3.3** |
+
+- A: Rome down is right (32.7 to 16.3 pooled), but a fifth horse unit takes Persia from 8.7 to 34.3%, far over.
+- B: Persia at 1.7 lands at 20.3, but the Vikings' extra bondi takes them to 28.0% on both seeds, right on the edge.
+- D: with the Vikings left alone they come to 16.7% (Rome's and Persia's changes alone lift them from 14.3): none
+  outside on either seed, largest gap 6.0 against 12.7, RMS 3.3 against 6.6. Sparta (26.0) is now the highest,
+  Rome (15.7) the lowest. 436 of the 480 battles changed (every battle with Rome or Persia), 294 winners; average length
+  5.3 min against 5.4-5.5. Start places 17.9-23.1%; leader at half time won 52.9%.
+
+**Kept: D, `NKF[5]` = `NKF[6]` with persia 1.7 and rome 1.** The Vikings' candidate (0.92) was not kept.
+
+**Unchanged elsewhere** (the same 4,000 seeded lineups, `main` against the branch): team battles 1,342 of 1,342 and
+Friends vs computer 1,225 of 1,225 identical; all against all of 3, 4, 6, 7 and 8 armies 242, 245, 225, 252 and 217
+all identical; five armies 59 of 252 identical (those without Rome and Persia, or where neither the army nor the caps
+move). `NK` is untouched, so team battles are byte-identical.
+
+**Scenarios**: the five all-against-all scenarios of five armies changed and were rewritten with
+`npm run test:scenarios -- --update`: `ffa-clock-03` (winner unchanged; it ended at 353.2 s on `main` and now lasts to the 8:00 clock), `ffa-clock-07`
+(winner 4 to 1), `ffa-clock-11` (0 to 3), `ffa-clock-15` (2 to 3), `ffa-clock-19` (0 to 3); the other 35 unchanged.
+Unit checks: `NKF[5]` and `NKF[6]` pinned, `nkfOf(f, 5)` reads `NKF[5]`, the five-army armies of the first five nations
+(Persia 1-1-5-4-3 cap 17, Athens cap 9) and of India to the Vikings (Rome 3-1-1-3-1 cap 11, `nf` 6).
+
+**Checks** (Linux cloud session): CRLF 5,880 of 5,880 lines; `classic.html` unchanged; `build-check.mjs` passed;
+`unit-build.mjs` 53 passed; `npm run test:unit` 65 passed; `t1.mjs 1.1` all passed (Classic identical, 14 s);
+`test:relay-unit` 121 passed; `test:scenarios` 40 of 40 after the update; `node tests/online.mjs ffa7` in window-less Chromium (build 1243 linked as 1255) all 18 checks passed
+(seven armies, which this step does not change; no script errors).
+
+Every size of all against all is now inside its target on its last run: three armies (seed 9991), four (10041), five
+(this step, 10251 and 10351), six (10061), seven (10271 and 10272) and eight (10081, 10101, 10281). Left: five armies
+on a larger fresh run (300 a nation here); Sparta at five armies is the highest (26.0%), Rome the lowest (15.7).
+
 ## e2e `tablet`: "Halt, Charge, the King's ability" flaky in Chromium (issue 107), 15 Dec 2026, branch issue-107-tablet-flake on 8e76f19 (fix 2b90ba0)
 
 Window-less Chromium only (Playwright 1.65.2 wants Chromium build 1255; the machine has 1243, used through `PLAYWRIGHT_BROWSERS_PATH` pointing at a scratch folder of links; Firefox and WebKit are not installed). The game file is unchanged; only `tests/e2e.mjs` (group `tablet`) changed.
