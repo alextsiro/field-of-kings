@@ -5570,13 +5570,17 @@ function startChallenge(k) {
 function chalEnd() {
   const k = chal.k, up = time >= rules.clock * 60;
   let w = null, s = '';
-  if (k === 'hill' && up) { w = obj.points[0].owner === myTeam(); s = w ? 'The hill is still yours at 6:00' : 'The hill is not yours at 6:00'; }
+  if (k === 'hill' && up) {   // holding: the centre standard is yours and a unit of yours still stands within 300 of it
+    const p = obj.points[0];
+    w = p.owner === myTeam() && regs.some(r => mine(r) && r.alive && !r.flee && Math.hypot(r.x - p.x, r.y - p.y) < 300);
+    s = w ? 'The hill is still yours at 6:00' : 'The hill is not yours at 6:00';
+  }
   if (k === 'few') {
     if (regs.filter(r => r.hero && r.team !== myTeam()).every(r => !r.alive || r.flee)) { w = true; s = 'Both enemy Kings have fled'; }
     else if (up) { w = false; s = 'Time is up: a King still stands'; }
   }
   if (w === null) return false;
-  over = true; endByClock = false; endByFlood = false; winner = w ? myTeam() : 1 - myTeam();
+  over = true; endByClock = false; endByFlood = false; winner = w ? myTeam() : 1 - myTeam(); chal.why = k === 'few' && !up ? 'kings' : 'clock';
   setTimeout(() => showEnd(w, w ? 'Victory' : 'Defeat', s), 1500);
   return true;
 }
@@ -6010,7 +6014,7 @@ let prefsLoaded = false;
 function savePrefs() {
   if (!prefsLoaded) return;
   try {
-    localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
+    localStorage.setItem(PREF_KEY, JSON.stringify({ v: 1, kind: chal && tutBack ? tutBack.kind : KIND, fac: prefFaction, foe: prefFoe, map: prefMap, lvl: level,
       obj: pref.obj, objN: pref.objN, clock: pref.clock, hcMe: pref.hcMe, hcFoe: pref.hcFoe, xc: pref.xc, xn: pref.xn, fl: pref.fl, mm: showMini, snd: pref.snd, nick: pref.nick, ch: pref.ch }));
   } catch (e) { /* storage blocked or full: nothing to do */ }
 }

@@ -1542,7 +1542,10 @@
     "conceded": 0,
     "drowned": 0,
     "chalWon": true,
-    "chalLost": false
+    "chalLost": false,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
    }
   },
   "chal-hill-lost": {
@@ -1582,7 +1585,10 @@
     "conceded": 0,
     "drowned": 0,
     "chalWon": false,
-    "chalLost": true
+    "chalLost": true,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
    }
   },
   "chal-water-won": {
@@ -1620,7 +1626,10 @@
     "conceded": 0,
     "drowned": 247,
     "chalWon": true,
-    "chalLost": false
+    "chalLost": false,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
    }
   },
   "chal-water-lost": {
@@ -1658,7 +1667,10 @@
     "conceded": 0,
     "drowned": 318,
     "chalWon": false,
-    "chalLost": true
+    "chalLost": true,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
    }
   },
   "chal-few-won": {
@@ -1694,7 +1706,10 @@
     "conceded": 0,
     "drowned": 0,
     "chalWon": true,
-    "chalLost": false
+    "chalLost": false,
+    "chalBy": "kings",
+    "chalAtClock": false,
+    "chalAtFlood": false
    }
   },
   "chal-few-lost": {
@@ -1730,7 +1745,174 @@
     "conceded": 0,
     "drowned": 0,
     "chalWon": false,
-    "chalLost": true
+    "chalLost": true,
+    "chalBy": "rout",
+    "chalAtClock": false,
+    "chalAtFlood": false
+   }
+  },
+  "chal-hill-won-at-clock": {
+   "w": 0,
+   "t": 360,
+   "lost": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "h": 821082072,
+   "units": 64,
+   "men": [
+    2632,
+    872,
+    572,
+    696
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "clock",
+    "chalAtClock": true,
+    "chalAtFlood": false
+   }
+  },
+  "chal-hill-lost-at-clock": {
+   "w": 1,
+   "t": 360,
+   "lost": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "h": 48833853,
+   "units": 64,
+   "men": [
+    2632,
+    872,
+    572,
+    696
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": true,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "clock",
+    "chalAtClock": true,
+    "chalAtFlood": false
+   }
+  },
+  "chal-water-won-at-flood": {
+   "w": 0,
+   "t": 480,
+   "lost": [
+    848,
+    470,
+    528,
+    699
+   ],
+   "h": 193499428,
+   "units": 44,
+   "men": [
+    872,
+    860,
+    792,
+    792
+   ],
+   "byClock": false,
+   "byFlood": true,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 2545,
+    "chalWon": true,
+    "chalLost": false,
+    "chalBy": "flood",
+    "chalAtClock": false,
+    "chalAtFlood": true
+   }
+  },
+  "chal-water-lost-at-flood": {
+   "w": 1,
+   "t": 480,
+   "lost": [
+    702,
+    528,
+    482,
+    820
+   ],
+   "h": 378497207,
+   "units": 44,
+   "men": [
+    792,
+    792,
+    872,
+    860
+   ],
+   "byClock": false,
+   "byFlood": true,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 2532,
+    "chalWon": false,
+    "chalLost": true,
+    "chalBy": "flood",
+    "chalAtClock": false,
+    "chalAtFlood": true
    }
   }
  }

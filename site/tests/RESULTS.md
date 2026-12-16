@@ -2656,3 +2656,16 @@ and the report then made with `-- --report`: game script 92.2%, relay 99.6%, sta
 (floor 90.9%); the gate passed. In that e2e run the only failed check was T6.3's camera speed (612 / 695 / 694 map units
 a second, a speed target this run did not soften with `PERF_REPORT_ONLY`; unrelated). `coverage.mjs`'s quick form now
 includes the group `challenges`.
+
+### Review round 1, 16 Dec 2026
+
+- The saved mode: `chalDone` saved the challenge's `KIND` ('team'), so after a reload the menu opened in Team battle. While a
+  challenge is on, `savePrefs` now stores the menu's mode (`tutBack.kind`). e2e `challenges` reads the saved `kind` after
+  each challenge and reloads the page: 17 passed (20 s), the mode Classic before and after, best results kept.
+- The goals themselves: four more scenarios with every army held where drawn up. `chal-hill-won-at-clock` won at 360 s and
+  `chal-hill-lost-at-clock` (the player's army south of the standard) lost at 360 s, both on who holds the hill, no man lost.
+  `chal-water-won-at-flood` (Persia) won and `chal-water-lost-at-flood` (Macedon) lost at 480 s by the flood's end (2,545
+  and 2,532 drowned). The hill's rule now also needs a unit of yours within 300 of the standard. Each result records how it
+  ended (`chalBy`): the first five end by a rout, `chal-few-won` by both Kings fleeing. 50 results; the 40 earlier ones are
+  byte-identical to `main`.
+- Checks: CRLF 6,052 / 6,052; build-check passed; unit-build 53; test:unit 66; T1.1 passed; relay-unit 226; scenarios 50 passed.

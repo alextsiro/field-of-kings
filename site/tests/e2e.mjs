@@ -771,7 +771,8 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
         await page.waitForSelector('#end:not(.hidden)', { timeout: 10000 });
         const e = await page.evaluate(() => ({ t: document.getElementById('endTitle').textContent, sub: document.getElementById('endSub').textContent, note: document.getElementById('endNote').textContent,
           again: document.getElementById('rematchBtn').textContent, change: document.getElementById('againBtn').classList.contains('hidden'), best: pref.ch[chal.k],
-          saved: (JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').ch || {})[chal.k] }));
+          saved: (JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').ch || {})[chal.k], kind: JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').kind }));
+        R.check(e.kind === kind0, `${k}: the saved mode is still the menu's (${e.kind}), not the challenge's`);
         R.check(reached && TITLE[k].test(e.t) && e.again === 'Try again' && e.change && e.best !== undefined && e.saved === e.best,
           `${k}: ${JSON.stringify(st)}, end screen "${e.t}: ${e.sub}", "${e.note}", Try again shown, Change your army hidden, best ${e.best} remembered`);
         await page.click('#rematchBtn');
@@ -785,6 +786,12 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
         const m = await page.evaluate(() => ({ intro: !document.getElementById('intro').classList.contains('hidden'), started, chal, kind: KIND }));
         R.check(m.intro && !m.started && m.chal === null && m.kind === kind0, `${k}: Main menu: back on the menu, in the mode it had (${m.kind})`);
       }
+      // after a reload the menu opens in the mode it had, with the best results kept
+      const best = await page.evaluate(() => JSON.stringify(pref.ch));
+      await page.reload();
+      await page.waitForFunction(() => typeof prefsLoaded !== 'undefined' && prefsLoaded, null, { timeout: 15000 });
+      const rl = await page.evaluate(() => ({ kind: KIND, best: JSON.stringify(pref.ch), saved: JSON.parse(localStorage.getItem('gaugamela.prefs') || '{}').kind }));
+      R.check(rl.kind === kind0 && rl.saved === kind0 && rl.best === best, `after a reload: the menu's mode ${rl.kind} (saved ${rl.saved}, was ${kind0}), best results ${rl.best}`);
     });
     await browser.close();
   }
