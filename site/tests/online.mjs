@@ -295,12 +295,15 @@ async function turnedViewTest(S, host, friends) {
         ctx.drawImage = d;
         const z = cam.z, [ax, ay] = toScreen(A.ox, A.oy), [bx, by] = toScreen(A.ox + A.fwd[0] * 100, A.oy + A.fwd[1] * 100), [cx, cy] = toScreen(WORLD.w / 2, WORLD.h / 2);
         const M = window.__bgT, mx = (M.a * A.ox + M.c * A.oy + M.e) / DPR, my = (M.b * A.ox + M.d * A.oy + M.f) / DPR;
-        res({ facing: Math.round(A.facing * 180 / Math.PI), ux: (bx - ax) / (100 * z), uy: (by - ay) / (100 * z), below: (ay - cy) / z, side: Math.abs(ax - cx) / z, drawn: Math.hypot(mx - ax, my - ay) });
+        res({ facing: Math.round(A.facing * 180 / Math.PI), ux: (bx - ax) / (100 * z), uy: (by - ay) / (100 * z), below: (ay - cy) / z, side: Math.abs(ax - cx) / z, drawn: Math.hypot(mx - ax, my - ay),
+          sx: Math.round(ax), sy: Math.round(ay), W, H });
       }));
     }));
     rows.push(v);
   }
   const ok = v => Math.abs(v.ux) < 0.01 && Math.abs(v.uy + 1) < 0.01 && v.below > 300 && v.side < 1 && v.drawn < 0.5;
+  const shown = v => Math.abs(v.sx - v.W / 2) < 40 && v.sy > v.H / 2 && v.sy < v.H - 20;
+  check(S, rows.every(shown), `on every page the battle opens with the army's front centre on screen, centred and in the lower half (${rows.map(v => v.sx + ',' + v.sy).join(' ')})`, rows);
   check(S, rows.every(ok) && new Set(rows.map(v => v.facing)).size === all.length,
     `on every page (${all.length} starts, facings ${rows.map(v => v.facing).join(', ')} degrees) the own army stands below the field's centre (${rows.map(v => Math.round(v.below)).join(', ')}) and faces straight up the screen; the field is drawn turned the same way`, rows);
   const pings = [], lines = [], own = [];
