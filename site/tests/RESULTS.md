@@ -2432,7 +2432,7 @@ all identical; five armies 59 of 252 identical (those without Rome and Persia, o
 move). `NK` is untouched, so team battles are byte-identical.
 
 **Scenarios**: the five all-against-all scenarios of five armies changed and were rewritten with
-`npm run test:scenarios -- --update`: `ffa-clock-03` (winner unchanged, still ends by the clock), `ffa-clock-07`
+`npm run test:scenarios -- --update`: `ffa-clock-03` (winner unchanged; it ended at 353.2 s on `main` and now lasts to the 8:00 clock), `ffa-clock-07`
 (winner 4 to 1), `ffa-clock-11` (0 to 3), `ffa-clock-15` (2 to 3), `ffa-clock-19` (0 to 3); the other 35 unchanged.
 Unit checks: `NKF[5]` and `NKF[6]` pinned, `nkfOf(f, 5)` reads `NKF[5]`, the five-army armies of the first five nations
 (Persia 1-1-5-4-3 cap 17, Athens cap 9) and of India to the Vikings (Rome 3-1-1-3-1 cap 11, `nf` 6).

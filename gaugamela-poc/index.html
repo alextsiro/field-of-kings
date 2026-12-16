@@ -1491,7 +1491,7 @@ const NK = {
 const nkOf = (fac, n) => n <= 2 ? 1 : NK[n <= 4 ? 4 : n <= 6 ? 6 : 8][fac] || 1;
 // all against all has its own correction (issue 88), so team battles keep NK: with every army alone, the nations that lean on
 // archers, crossbows and chariots (Persia, Qin, India) won far below chance with the team values. Keyed by the number of
-// armies (3, 4, 5, 6; 7 and 8 below); 8 (seven or eight armies) began as a copy of NK[8] as it stood on 14 Dec 2026, so
+// armies (3, 4, 5, 6; 7 and 8 below); 8 (eight armies; 7 since the eleventh step) began as a copy of NK[8] as it stood on 14 Dec 2026, so
 // no later change to NK reaches it. Tuned on computer-only ffamix
 // battles (site/tests/balance, mixed nations on Crossroads); see CLAUDE.md, Balance. Seventh step (paired seeds): the Vikings
 // at three armies a bondi less (2-4-1-2-1), Macedon at four a phalanx more (4-1-1-0-2-1-1), Persia at four an immortal more
