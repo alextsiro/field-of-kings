@@ -22,7 +22,7 @@ GitHub runs build-check, unit-build, the unit tests of the game's helpers, T1.1 
 |---|---|---|---|
 | Battle rules, combat, movement, computer | `npm test` (build-check + T1.1 to T1.5) | about 4 min, 14 threads | yes |
 | Any change to the game file | `npm run test:scenarios` (15 seeded battles: every mode, stratagem and extra, compared with `tests/scenarios.json`; `--update` rewrites them only when a change was meant to alter battles, and the pull request must say so and why) | about 40 s, 3 threads | no |
-| Menu, HUD, input, storage, drawing | `node tests/e2e.mjs` (groups: solo, input, storage, touch, refresh, menu, muster, orders, turned, endscreen, lesson, tablet, perf) | about 6 min | medium |
+| Menu, HUD, input, storage, drawing | `node tests/e2e.mjs` (groups: solo, input, storage, touch, refresh, menu, muster, orders, turned, endscreen, lesson, tablet, about, perf) | about 6 min | medium |
 | Online play in the game file | `npm run test:online` (duel, team4, team6, ffa7, team8; `--fog`, `--flood`, `--net=`) | about 4 min | medium |
 | Relay (`worker.js`) or stand-in (`room-shim.js`) | `npm run test:relay-unit` (`tests/unit-relay.mjs`: both in plain Node with a fake clock, every limit and drop-out case; also in CI), then `npm run test:relay` (T2.1 to T2.9 against the real runtime; shorten with `--minutes=` and `--rooms-minutes=`) | under 1 s; 25 min full | no; yes |
 | Drop-outs, limits, slow or hidden pages | `npm run test:trouble` | long | yes |

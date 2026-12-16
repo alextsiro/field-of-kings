@@ -253,8 +253,8 @@ All changes are in the online paths (`mode` 'host' or 'guest') or behind `net.ro
 - A custom domain (owner buys it; pointing it at the Worker takes a few minutes).
 - A list of open games anyone can join, for players without friends at hand. **Built 16 Dec 2026 (issue 29, the owner's yes to the design note on the issue)**: the `Directory` Durable Object (one for the site), fed by each room for its own public lobby, `GET /lobbies`, a "Public game" switch in the host's lobby of the new modes (off by default), "Find a game" on the menu, Remove for a joined place, a name filter, 2 public lobbies per address, 30 entries, 3-minute expiry, a daily cap of 20,000 requests to the list. Not live until the owner deploys; the design note recommends that only after the play tests (#11) and the name check (#13). See CLAUDE.md, Website, "Public games".
 - Touch controls for tablets. A larger piece of work: selecting, dragging lines and the order bar all assume a mouse.
-- Visitor counts without cookies (Cloudflare Web Analytics).
-- Install as an app and play offline (solo only).
+- Visitor counts without cookies. *Built 16 Dec 2026 (issue 30, the sprint's choice after the owner's "take initiative"): counted in the Worker, not with Cloudflare Web Analytics: no analytics script, no cookie, the content policy as it was. The page stays a static file (it never runs the Worker, so it loads even when the free plan's daily Worker requests are used up); the site's own wrapper script sends one bodyless `POST /v` per page load, failures ignored. Three totals a UTC day (page views, rooms opened, friends joined) in one Durable Object `Counts`; nothing about a person; `GET /stats` gives them as JSON; `/v` and `/stats` use Worker requests from the daily allowance; the About dialog says so. Not deployed: waits for the owner's yes. See `CLAUDE.md`, "Website".*
+- Install as an app and play offline (solo only). *Split out of issue 30 on 16 Dec 2026 into an issue of its own.*
 
 ## What the tests cannot show
 

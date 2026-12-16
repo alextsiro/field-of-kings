@@ -28,6 +28,13 @@
 // 8,192 bytes (closed with 1009), 30 messages a second on average with bursts to 60 (closed with 4003), and connections
 // only from pages on this site's own address (other origins get 403; a client that sends no Origin, such as a script,
 // is let in, since it could send any Origin it liked).
+// Visitor counts (issue 30, 16 Dec 2026): three numbers per UTC day, kept by one Durable Object `Counts` (see there):
+// page views (the page itself is a static file and never runs the Worker; the site's wrapper script sends one
+// `POST /v` with no body per page load, answered 204 and counted here; anything else at /v is not counted), rooms opened (a page connecting to an
+// empty room) and friends joined (a page connecting to a room someone is already in; a page coming back after a
+// drop-out is not counted again). Nothing about a person is read or kept: no address, no browser, no id, no cookie.
+// GET /stats gives the daily totals as JSON. /v and /stats use Worker requests from the free plan's daily allowance;
+// the page and its files do not, so the page loads even when that allowance is used up.
 // Public games (issue 29): a host may list its lobby of the new modes on one site-wide list (the Durable Object
 // `Directory`, a single one named "all"). The page never writes the list: the room reads the host's own lobby entry
 // (its presence `g` with pub 1, phase 'lobby' and an open place) and tells the list, so a page cannot list a room that does
@@ -44,6 +51,65 @@ import { DurableObject } from 'cloudflare:workers';
 
 export const LIMITS = { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 };
 const ROOM_ID = /^\/room\/([A-Za-z0-9]{4,16})$/;
+// Counts: days kept, days /stats gives by default, how often one Worker instance sends its page views on, and how long
+// it keeps a /stats answer (so neither page loads nor /stats can use up the Durable Object allowance the rooms need).
+export const COUNTS = { keep: 400, show: 90, flush: 10000, statsCache: 60000, most: 1000000 };
+export const dayOf = t => new Date(t).toISOString().slice(0, 10);
+const counts = env => env.COUNTS ? env.COUNTS.getByName('all') : null;
+// page views not yet sent on, per day, in this Worker instance: sent at once if nothing was sent in the last 10 s,
+// otherwise by a timer at the end of those 10 s, kept alive with waitUntil (well within its 30 s), so a quiet minute
+// loses nothing. `timer` is that timer's id while one waits.
+const views = { pending: new Map(), sent: 0, timer: null, cache: null, cacheT: 0 };
+export function viewsReset() {
+  if (views.timer !== null) clearTimeout(views.timer);
+  views.pending.clear(); views.sent = 0; views.timer = null; views.cache = null; views.cacheT = 0;
+}
+
+// sends every day's views waiting in this instance to Counts; a failure loses them (the allowance is used up)
+function flushViews(env) {
+  views.sent = Date.now();
+  const stub = counts(env), all = [];
+  for (const [d, n] of views.pending) {
+    views.pending.delete(d);
+    if (stub) all.push(Promise.resolve().then(() => stub.add(d, { views: n })).catch(() => { /* lost */ }));
+  }
+  return Promise.all(all);
+}
+
+// one view; never throws, so counting can never break an answer
+function countView(env, ctx) {
+  try {
+    if (!counts(env)) return;
+    const day = dayOf(Date.now());
+    views.pending.set(day, (views.pending.get(day) || 0) + 1);
+    const wait = COUNTS.flush - (Date.now() - views.sent);
+    const keep = p => { if (ctx && ctx.waitUntil) ctx.waitUntil(p); };
+    if (wait <= 0) { keep(flushViews(env)); return; }
+    if (views.timer !== null) return;
+    keep(new Promise(done => {
+      views.timer = setTimeout(() => { views.timer = null; flushViews(env).then(done, done); }, wait);
+    }));
+  } catch { /* not counted */ }
+}
+
+async function statsAnswer(request, env) {
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  if (request.method !== 'GET') return json({ error: 'GET only' }, 405);
+  let stub;
+  try { stub = counts(env); } catch { return json({ error: 'counts unavailable, try later' }, 503); }
+  if (!stub) return json({ error: 'no counts here' }, 404);
+  const now = Date.now();
+  if (!views.cache || now - views.cacheT >= COUNTS.statsCache) {
+    try { views.cache = await stub.list(COUNTS.keep); views.cacheT = now; } catch { return json({ error: 'counts unavailable, try later' }, 503); }
+  }
+  const asked = Number(new URL(request.url).searchParams.get('days'));
+  const n = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, COUNTS.keep) : COUNTS.show;
+  return json({
+    about: 'Field of Kings, totals per UTC day: page views (a page loaded in a browser), rooms opened (online games hosted) and friends joined (pages that joined a room someone was in). Nothing about any person is counted or kept.',
+    days: views.cache.slice(0, n),
+  });
+}
+
 export const DIR = { ttl: 180000, beat: 120000, perAddr: 2, keep: 30, day: 20000, cache: 10000, gap: 5000 };
 
 // The name filter: a crude word list (letters only, common look-alike digits read as letters). Stems are found anywhere in
@@ -91,8 +157,15 @@ async function lobbies(env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (url.pathname === '/v') {
+      // a page view, sent by the site's wrapper script (wrapper/page.js) once per page load; only POST counts
+      if (request.method !== 'POST') return new Response('POST only', { status: 405, headers: { Allow: 'POST' } });
+      countView(env, ctx);
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/stats') return statsAnswer(request, env);
     if (url.pathname === '/lobbies' && env.DIRECTORY) return request.method === 'GET' ? lobbies(env) : new Response('GET only', { status: 405 });
     const m = ROOM_ID.exec(url.pathname);
     if (!m) return new Response('Not found', { status: 404 });
@@ -174,6 +247,13 @@ export class Room extends DurableObject {
       ...(back && back.owner && back.pub ? { pub: back.pub } : {}) };
     server.serializeAttachment(me);
     this.heard.set(server, Date.now());
+    if (!back) {
+      // a room opened (nobody there, nobody's place kept) or a friend joined; told to Counts without waiting for it
+      try {
+        const p = Promise.resolve().then(() => { const c = counts(this.env); if (c) return c.add(dayOf(Date.now()), others.length || this.gone.size ? { joins: 1 } : { rooms: 1 }); }).catch(() => { /* lost */ });
+        if (this.ctx.waitUntil) this.ctx.waitUntil(p);
+      } catch { /* not counted */ }
+    }
     this.send(server, { t: 'hello', you: peer, peers: others.map(o => ({ peer: o.a.peer, presence: o.a.presence })).concat([{ peer, presence: me.presence }]) });
     if (!back) {
       const join = JSON.stringify({ t: 'join', peer });
@@ -392,5 +472,38 @@ export class Directory extends DurableObject {
     // written when the list changed, and every 50 requests for the day's count (a restart forgets at most 49)
     if (changed || s.n % 50 === 0 || s.n === DIR.day + 1) await this.ctx.storage.put('s', s);
     return new Response(JSON.stringify(out), { status, headers: { 'Content-Type': 'application/json' } });
+  }
+}
+
+// The visitor counts (issue 30): one object for the whole site (`getByName('all')`), with one record per UTC day,
+// `d:<YYYY-MM-DD>` = { views, rooms, joins }, in its own storage (SQLite backend, free plan). Records older than 400 days
+// are deleted when a new day starts. Only the Worker and the rooms reach it (by RPC); nothing from a page is stored.
+export class Counts extends DurableObject {
+  async add(day, what) {
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !what || typeof what !== 'object') return false;
+    const st = this.ctx.storage, key = 'd:' + day;
+    const old = await st.get(key);
+    const rec = { views: 0, rooms: 0, joins: 0, ...(old || {}) };
+    let any = false;
+    for (const k of ['views', 'rooms', 'joins']) {
+      const n = what[k];
+      if (n === undefined) continue;
+      if (!Number.isInteger(n) || n < 1 || n > COUNTS.most) return false;
+      rec[k] = Math.min(rec[k] + n, Number.MAX_SAFE_INTEGER); any = true;
+    }
+    if (!any) return false;
+    await st.put(key, rec);
+    if (!old) {
+      const cut = 'd:' + dayOf(Date.parse(day + 'T00:00:00Z') - COUNTS.keep * 86400000);
+      const stale = await st.list({ prefix: 'd:', end: cut });
+      if (stale.size) await st.delete([...stale.keys()].slice(0, 128));
+    }
+    return true;
+  }
+
+  // newest first, at most n days: [{ day, views, rooms, joins }]
+  async list(n) {
+    const got = await this.ctx.storage.list({ prefix: 'd:', reverse: true, limit: Math.max(1, Math.min(COUNTS.keep, n | 0)) });
+    return [...got].map(([k, v]) => ({ day: k.slice(2), views: v.views || 0, rooms: v.rooms || 0, joins: v.joins || 0 }));
   }
 }
