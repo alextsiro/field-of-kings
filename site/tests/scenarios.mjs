@@ -71,6 +71,10 @@ export const SCENARIOS = [
   // one army is a person who gives no orders: its men stand where they were drawn up (they still fight back if struck)
   { name: 'ffa-6-idle-army', kind: 'ffa', map: 'crossroads', facs: ['athens', 'rome', 'persia', 'qin', 'sparta', 'india'], x: 3, clock: 8, idle: 0,
     seed: 401, need: ['idleLost'] },
+  // issue 118: the Woods battlefield (forest slows, hides, breaks charges and pike walls; the computer's horse goes round)
+  { name: 'classic-woods', kind: 'classic', map: 'woods', facs: ['macedon', 'persia'], lvl: 'major', x: 0, seed: 501 },
+  { name: 'team-2v2-woods-fog', kind: 'team', map: 'woods', facs: ['sparta', 'india', 'rome', 'qin'], teams: [0, 0, 1, 1], x: 3, seed: 502, need: ['fog'] },
+  { name: 'ffa-4-woods', kind: 'ffa', map: 'woods', facs: ['athens', 'vikings', 'persia', 'macedon'], x: 1, clock: 8, seed: 503, need: ['armyOut'] },
 ];
 
 // code run inside the game's scope (after tests/lib/harness.mjs): set up, run and check one scenario
