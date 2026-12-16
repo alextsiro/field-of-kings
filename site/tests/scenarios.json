@@ -1506,6 +1506,110 @@
     "conceded": 0,
     "drowned": 0
    }
+  },
+  "classic-woods": {
+   "w": 0,
+   "t": 162.8,
+   "lost": [
+    632,
+    769
+   ],
+   "h": 531288253,
+   "units": 37,
+   "men": [
+    1404,
+    1446
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 0,
+    "rally": 0,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 0,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "team-2v2-woods-fog": {
+   "w": 1,
+   "t": 205.533,
+   "lost": [
+    561,
+    491,
+    405,
+    499
+   ],
+   "h": 209139768,
+   "units": 46,
+   "men": [
+    756,
+    628,
+    816,
+    856
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 3,
+    "rally": 16,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": true,
+    "fogLifted": true,
+    "armyOut": 1,
+    "conceded": 0,
+    "drowned": 0
+   }
+  },
+  "ffa-4-woods": {
+   "w": 2,
+   "t": 319.867,
+   "lost": [
+    509,
+    621,
+    729,
+    547
+   ],
+   "h": 378264231,
+   "units": 49,
+   "men": [
+    780,
+    816,
+    1214,
+    920
+   ],
+   "byClock": false,
+   "byFlood": false,
+   "reached": {
+    "obj": false,
+    "ability": 5,
+    "rally": 6,
+    "flankIn": 0,
+    "stakes": 0,
+    "stakesBroke": 0,
+    "vet": 0,
+    "fwd": 0,
+    "outOfArrows": 0,
+    "fog": false,
+    "fogLifted": false,
+    "armyOut": 2,
+    "conceded": 0,
+    "drowned": 0
+   }
   }
  }
 }
