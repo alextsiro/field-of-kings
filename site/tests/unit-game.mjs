@@ -450,25 +450,25 @@ group('specs', () => {
       try { assert.deepEqual(with8, F.map(B => G.presetFor(B, f, 'Historical')), `${f} all against all of eight`); } finally { PRESET_N[8] = P8; }
     }
   });
-  check('4 v 4 half-steps (issue 24): every second Macedonian and every fourth Roman army in a team one unit off, caps unchanged', () => {
-    assert.deepEqual(G.NKH, { macedon: [1.00, 2], rome: [1.00, 4] });
+  check('4 v 4 half-steps (issue 24): every fourth Macedonian and every fourth Roman army in a team one unit off, caps unchanged', () => {
+    assert.deepEqual(G.NKH, { macedon: [1.00, 4], rome: [1.00, 4] });
     const picks = L => G.buildArmies(L, 0).map(B => ROSTER[B.faction].map(e => G.defaultSpec(B).c[e.type] || 0).join('-'));
     const caps = L => G.buildArmies(L, 0).map(B => B.cap);
     const M = '2-1-0-0-1-1-1', m = '1-1-0-0-1-1-1', R = '3-0-1-2-1', r = '3-0-1-3-1', A = '4-0-1-1-0';
-    // a team of four Macedonian armies fields two of the pick and two a phalanx less; Rome one a velites more where its cap is 8
-    assert.deepEqual(picks(teams(4, 4, ['macedon', 'macedon', 'macedon', 'macedon', 'athens', 'athens', 'athens', 'athens'])), [M, m, M, m, A, A, A, A]);
+    // a team of four Macedonian armies fields three of the pick and one a phalanx less; Rome one a velites more where its cap is 8
+    assert.deepEqual(picks(teams(4, 4, ['macedon', 'macedon', 'macedon', 'macedon', 'athens', 'athens', 'athens', 'athens'])), [M, M, M, m, A, A, A, A]);
     assert.deepEqual(picks(teams(4, 4, ['rome', 'rome', 'rome', 'rome', 'athens', 'athens', 'athens', 'athens'])), [R, R, R, r, A, A, A, A]);
     assert.deepEqual(picks(teams(4, 4, ['athens', 'athens', 'athens', 'athens', 'rome', 'rome', 'rome', 'rome'])), [A, A, A, A, R, R, R, r]);
     // against Macedon Rome's cap is 7, so its half-step has no room; Macedon still steps down
-    assert.deepEqual(picks(teams(4, 4, ['rome', 'rome', 'rome', 'rome', 'macedon', 'macedon', 'macedon', 'macedon'])), [R, R, R, R, M, m, M, m]);
-    // counted per nation within a team: a mixed team's second Macedonian army steps down, a lone one does not
-    assert.deepEqual(picks(teams(4, 4, ['macedon', 'athens', 'macedon', 'athens', 'athens', 'athens', 'athens', 'macedon'])), [M, A, m, A, A, A, A, M]);
+    assert.deepEqual(picks(teams(4, 4, ['rome', 'rome', 'rome', 'rome', 'macedon', 'macedon', 'macedon', 'macedon'])), [R, R, R, R, M, M, M, m]);
+    // counted per nation within a team: a mixed team's two Macedonian armies keep the pick, as does a lone one
+    assert.deepEqual(picks(teams(4, 4, ['macedon', 'athens', 'macedon', 'athens', 'athens', 'athens', 'athens', 'macedon'])), [M, A, M, A, A, A, A, M]);
     // uneven 4 v 3 and Friends vs computer too; the caps are those without the half-steps
     const L43 = teams(4, 3, 'macedon'), Lb = teams(4, 4, 'rome', 'bots'), keep = G.NKH;
     const with43 = [picks(L43), caps(L43), caps(Lb)];
-    assert.deepEqual(with43[0], [M, m, M, m, '3-2-0-0-1-1-1', '3-2-0-0-1-1-1', '3-2-0-0-1-1-1']);   // the smaller team's larger budget fills its pick either way
+    assert.deepEqual(with43[0], [M, M, M, m, '3-2-0-0-1-1-1', '3-2-0-0-1-1-1', '3-2-0-0-1-1-1']);   // the smaller team's larger budget fills its pick either way
     for (const k of Object.keys(keep)) delete keep[k];
-    try { assert.deepEqual([caps(L43), caps(Lb)], with43.slice(1)); } finally { Object.assign(keep, { macedon: [1.00, 2], rome: [1.00, 4] }); }
+    try { assert.deepEqual([caps(L43), caps(Lb)], with43.slice(1)); } finally { Object.assign(keep, { macedon: [1.00, 4], rome: [1.00, 4] }); }
     // six armies or fewer, and all against all, never read NKH
     assert.deepEqual(picks(teams(3, 3, 'macedon')).slice(0, 2), picks(teams(3, 3, 'macedon')).slice(1, 3));
     const F8 = picks(ffa(8, 'macedon'));
