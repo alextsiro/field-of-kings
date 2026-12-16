@@ -36,12 +36,15 @@
 // 3 minutes. At most 2 public lobbies per internet address and 30 entries (the oldest go), newest first; a name that fails
 // the word filter is listed as "A player". GET /lobbies reads the list, kept 10 s in the Worker's memory. Every request to
 // the list counts towards a daily cap (20% of the free plan's 100,000 Durable Object requests); past it the list answers
-// { rest: true } until midnight UTC, and invite links and battles keep the rest.
+// { rest: true } until midnight UTC, and invite links and battles keep the rest. A room tells the list at most once every
+// 5 s (DIR.gap): changes in between wait and only the newest is sent when the 5 s are up (a host flicking the switch costs
+// the list one request in 5 s, not one per message); a room told 409 (the list resting) asks nothing more until the next
+// UTC day, its heartbeat included.
 import { DurableObject } from 'cloudflare:workers';
 
 export const LIMITS = { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 };
 const ROOM_ID = /^\/room\/([A-Za-z0-9]{4,16})$/;
-export const DIR = { ttl: 180000, beat: 120000, perAddr: 2, keep: 30, day: 20000, cache: 10000 };
+export const DIR = { ttl: 180000, beat: 120000, perAddr: 2, keep: 30, day: 20000, cache: 10000, gap: 5000 };
 
 // The name filter: a crude word list (letters only, common look-alike digits read as letters). Stems are found anywhere in
 // the name; words only as a whole word, since they hide inside ordinary names (Hancock, Dickens, grape).
@@ -238,22 +241,51 @@ export class Room extends DurableObject {
   }
 
   // issue 29: this page's public lobby entry is (re)listed, or unlisted, when it changes; me.pub (on its connection, so a
-  // hibernating room keeps it) is the entry last sent. Decided at once (the caller saves me), told to the list in order.
+  // hibernating room keeps it) is the entry wanted. Decided at once (the caller saves me); told to the list in order, at
+  // most once every DIR.gap: a change within the gap waits for one trailing write of the newest state (sync).
   publish(me) {
     const e = lobbyEntry(me.presence.g), key = e ? JSON.stringify(e) : '';
     if (!me.owner || key === (me.pub || '') || !me.room || !(this.env && this.env.DIRECTORY)) return null;   // only the owner's lobby is listed
     me.pub = key;
     if (e) this.beat();
-    return e ? this.tellList('put', { room: me.room, ip: me.ip, e }) : this.tellList('del', { room: me.room });
+    return this.sync(me);
   }
+
+  // the room's list entry brought to `me.pub`: now if the last request was DIR.gap ago, else once the gap is up
+  sync(me) {
+    if (this.resting()) return null;
+    const now = Date.now(), wait = (this.toldAt || -Infinity) + DIR.gap - now;
+    if (wait > 0) {
+      this.want = me;   // the newest owner record; the trailing write reads its connection again if it is still there
+      if (!this.later) this.later = setTimeout(() => { this.later = null; const m = this.ownerNow() || this.want; this.want = null; if (m) this.sync(m); }, wait);
+      return null;
+    }
+    const key = me.pub || '';
+    if (this.sent !== undefined && key === this.sent) return null;   // back where the list already is: nothing to tell
+    this.toldAt = now; this.sent = key;
+    return key ? this.tellList('put', { room: me.room, ip: me.ip, e: JSON.parse(key) }) : this.tellList('del', { room: me.room });
+  }
+
+  // the owner's connection as saved now (its newest wanted entry), or null when it has left
+  ownerNow() {
+    for (const { a } of this.peers()) if (a.owner && a.room) return a;
+    return null;
+  }
+
+  // told 409 today (the list is resting): no request until the next UTC day
+  resting() { return !!this.restDay && this.restDay === new Date(Date.now()).toISOString().slice(0, 10); }
 
   // requests to the list go one after another, so an unlisting never overtakes the listing before it
   tellList(what, body) {
     const dir = this.env && this.env.DIRECTORY;
     if (!dir) return Promise.resolve(null);
     const go = async () => {
-      try { const r = await dir.getByName('all').fetch('https://directory/' + what, { method: 'POST', body: JSON.stringify(body) }); return r.status; }
-      catch { return null; }   // the list is unreachable or resting: the game goes on
+      if (this.resting()) return null;   // a 409 earlier today: nothing more until tomorrow
+      try {
+        const r = await dir.getByName('all').fetch('https://directory/' + what, { method: 'POST', body: JSON.stringify(body) });
+        if (r.status === 409) this.restDay = new Date(Date.now()).toISOString().slice(0, 10);
+        return r.status;
+      } catch { return null; }   // the list is unreachable: the game goes on
     };
     return (this.told = (this.told || Promise.resolve()).then(go));
   }
@@ -263,7 +295,8 @@ export class Room extends DurableObject {
   // every 2 minutes while a lobby here is listed: its entry again, so the list knows the host is still there
   async alarm() {
     let any = false;
-    for (const { a } of this.peers()) if (a.owner && a.pub && a.room) { any = true; await this.tellList('put', { room: a.room, ip: a.ip, e: JSON.parse(a.pub) }); }
+    if (this.resting()) return;   // the list rests until the next UTC day: no heartbeat either (the entry expires there anyway)
+    for (const { a } of this.peers()) if (a.owner && a.pub && a.room) { any = true; this.toldAt = Date.now(); this.sent = a.pub; await this.tellList('put', { room: a.room, ip: a.ip, e: JSON.parse(a.pub) }); }
     if (any) this.beat();
   }
 
@@ -287,23 +320,31 @@ export class Room extends DurableObject {
     me.left = true;
     try { ws.serializeAttachment(null); } catch { /* already closed */ }
     if (me.replaced) return;   // the same page, on a new connection
-    if (me.owner && me.pub && me.room) this.tellList('del', { room: me.room });   // the owner's page left: off the list at once
+    let off = null;
+    if (me.owner && me.room) {
+      // the owner's page left: a waiting write is dropped, and the room comes off the list at once if the list has it (an
+      // unlisting always follows a listing, which waited its turn, so leaving adds at most one request per listing)
+      if (this.later) { clearTimeout(this.later); this.later = null; this.want = null; }
+      if (this.sent === undefined ? me.pub : this.sent) { this.sent = ''; this.toldAt = Date.now(); off = this.tellList('del', { room: me.room }); }
+    }
     const out = JSON.stringify({ t: 'leave', peer: me.peer });
     const tell = () => { for (const o of this.peers(ws)) this.send(o.ws, out); };
-    if (code === 1000 || code === 1001 || !me.key) { tell(); return; }
+    if (code === 1000 || code === 1001 || !me.key) { tell(); return off; }
     const peer = me.peer;
     this.gone.set(peer, { presence: me.presence, joined: me.joined, key: me.key, owner: me.owner,
       timer: setTimeout(() => { if (this.gone.has(peer)) { this.gone.delete(peer); tell(); } }, LIMITS.grace) });
+    return off;
   }
 
   async webSocketClose(ws, code, reason) {
-    this.leave(ws, code);
+    const off = this.leave(ws, code);
     try {
       if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason); else ws.close();
     } catch { /* already closed */ }
+    if (off) await off;   // the unlisting awaited, so the room is not put to sleep with it unsent
   }
 
-  async webSocketError(ws) { this.leave(ws); }
+  async webSocketError(ws) { const off = this.leave(ws); if (off) await off; }
 }
 
 // issue 29: the site-wide list of public lobbies (one object, "all"). Its state is one small record in storage

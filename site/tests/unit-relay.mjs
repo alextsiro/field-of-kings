@@ -454,10 +454,15 @@ async function directoryTests() {
   // a room lists its own public lobby, follows its changes and unlists it
   {
     const D = newDir(), R = newRoom({ DIRECTORY: D.stub }, { id: 'ROOMA', ip: '1.2.3.4', keepClock: true });
+    // a room tells the list at most once every DIR.gap: the trailing write is let out before each look at the list
+    const all = [R];
+    const settle = async () => { clock.advance(DIR.gap); for (const r of all) await r.room.told; };
     const h = await R.join('peer=p0123456789ab&key=0123456789abcdef'), f = await R.join();
     await f.patch({ g: { v: 2, code: 'QWER', role: 'guest', slot: 1 } });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'nothing is listed before the host switches Public game on');
     await h.patch({ g: hostG({ pub: 0 }) });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'a lobby with the switch off is not listed');
     await h.patch({ g: hostG() });
     let L = await D.list();
@@ -467,30 +472,39 @@ async function directoryTests() {
     await h.patch({ snap: 'x' }); await h.patch({ g: hostG() });
     check(G, D.calls === calls, 'a write that does not change the entry costs the list nothing', D.calls - calls);
     await h.patch({ g: hostG({ sl: places('h', 'p', 'a', 'o') }) });
+    await settle();
     check(G, (await D.list()).games[0].free === 1, 'a place taken: the entry says one free place');
     await h.patch({ g: hostG({ sl: places('h', 'p', 'a', 'p') }) });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'the last open place taken: unlisted');
     await h.patch({ g: hostG() });
+    await settle();
     check(G, (await D.rooms()).includes('ROOMA'), 'a place open again: listed again');
     await h.patch({ g: hostG({ ph: 'muster' }) });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'the battle starts (muster): unlisted');
     await h.patch({ g: hostG() });
     await h.patch({ g: hostG({ pub: 0 }) });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'the switch off: unlisted');
     await h.patch({ g: hostG() });
     await h.patch({ g: null });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'the host leaves the lobby (its g cleared): unlisted');
     await h.patch({ g: hostG() });
     // only the room's owner (its first page) lists it: a friend's or a stranger's page claiming to be a public host changes nothing
     await h.patch({ g: hostG({ pub: 0 }) });
     await f.patch({ g: hostG({ sl: places('h', 'o', 'o', 'o').map(x => x[0] === 'h' ? [...x.slice(0, 6), 'Friend'] : x) }) });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'a friend\'s page sending a public host entry does not make a private lobby public');
     await h.patch({ g: hostG() });
     const s1 = await R.join();
     await s1.patch({ g: hostG({ code: 'FAKE', sl: places('h', 'o').map(x => x[0] === 'h' ? [...x.slice(0, 6), 'Faker'] : x) }) });
+    await settle();
     let Ls = await D.list();
     check(G, Ls.games.length === 1 && Ls.games[0].nm === 'Alex' && Ls.games[0].free === 2 && Ls.games[0].n === 4, 'a stranger\'s fake host entry does not overwrite the real listing', Ls);
     await s1.patch({ g: null }); await s1.close(1000); await f.close(1006);
+    await settle();
     Ls = await D.list();
     check(G, Ls.games.length === 1 && Ls.games[0].nm === 'Alex', 'and when the stranger and a friend leave, the real listing stays', Ls);
     const f2 = await R.join();
@@ -498,17 +512,21 @@ async function directoryTests() {
     check(G, (await D.list()).games.length === 0, 'the host\'s page leaves: unlisted at once');
     const h4 = await R.join('peer=p0123456789ad&key=0123456789abcdef');
     await h4.patch({ g: hostG() });
+    await settle();
     check(G, (await D.list()).games.length === 0, 'a page joining a room whose owner has left (others still in it) cannot list it');
     await f2.close(1000); await h4.close(1000);
     // a room whose owner's line drops, then comes back with its id and key
     const R4 = newRoom({ DIRECTORY: D.stub }, { id: 'ROOMC', ip: '1.2.3.5', keepClock: true });
+    all.push(R4);
     const h2 = await R4.join('peer=p0123456789ac&key=0123456789abcdef');
     await h2.patch({ g: hostG() });
+    await settle();
     check(G, (await D.rooms()).includes('ROOMC'), 'the owner of another room lists it');
     await h2.close(1006);
     check(G, (await D.list()).games.length === 0, 'also when its line drops (the place kept 10 s is not listed)');
     const h3 = await R4.join('peer=p0123456789ac&key=0123456789abcdef');
     await h3.send(JSON.stringify({ t: 'p', patch: { g: hostG() }, all: true }));
+    await settle();
     check(G, (await D.list()).games.length === 1, 'the owner back with its id and key, sending its whole presence, is listed again');
     // heartbeat and expiry
     clock.advance(DIR.beat - 1000); await R4.room.alarm(); clock.advance(DIR.beat - 1000);
@@ -525,6 +543,59 @@ async function directoryTests() {
     const R3 = newRoom({}, { keepClock: true }), c = await R3.join();
     await c.patch({ g: hostG() });
     check(G, R3.ctx.storage.alarm === null, 'a room without the list binding lists nothing');
+  }
+
+  // a host flicking the switch costs the list at most one request every DIR.gap (5 s), and nothing after a 409 until the next day
+  {
+    const D = newDir(), R = newRoom({ DIRECTORY: D.stub }, { id: 'ROOMT', ip: '4.4.4.4', keepClock: true });
+    const settle = async () => { clock.advance(DIR.gap); await R.room.told; };
+    const h = await R.join('peer=p0123456789ae&key=0123456789abcdef'), f = await R.join();
+    // 591 changes at 29 a second (under the room's 30 a second) for 20 s, the switch on and off, then a place taken
+    const n0 = D.calls, t0 = clock.now;
+    let sent = 0;
+    for (let i = 0; i < 590; i++) { await h.patch({ g: hostG({ pub: i % 2 ? 0 : 1 }) }); sent++; clock.advance(34); }
+    await h.patch({ g: hostG({ sl: places('h', 'p', 'a', 'o') }) }); sent++;
+    const span = clock.now - t0, during = D.calls - n0;
+    await settle();
+    const calls = D.calls - n0;
+    check(G, !h.server.closed && sent === 591 && span >= 20000, 'a host sends 591 lobby changes in 20 s without being closed', [sent, span, h.server.closed]);
+    check(G, during === 5 && calls === 6, 'they cost the list 6 requests (one at once, then at most one every 5 s, and the trailing one), not 591', [during, calls]);
+    check(G, calls <= Math.ceil(span / DIR.gap) + 2, 'at most one request per 5 s plus the first and the last', calls);
+    let L = await D.list();
+    check(G, L.games.length === 1 && L.games[0].room === 'ROOMT' && L.games[0].free === 1, 'after the trailing write the list holds the newest state (one free place)', L);
+    await h.patch({ g: hostG({ pub: 0 }) }); await settle();
+    check(G, (await D.list()).games.length === 0, 'switched off within 5 s of the last request: unlisted by the trailing write');
+    await h.patch({ g: hostG() }); await h.patch({ g: hostG({ pub: 0 }) }); await h.patch({ g: hostG() }); await h.patch({ g: hostG({ pub: 0 }) });
+    const c1 = D.calls; await settle();
+    check(G, D.calls - c1 <= 1 && (await D.list()).games.length === 0, 'on and off again within the gap: the list is told at most once and stays right', D.calls - c1);
+    await h.patch({ g: hostG() }); await settle();
+    const c2 = D.calls;
+    await h.patch({ g: hostG({ sl: places('h', 'p', 'a', 'o') }) });   // 5 s after the last request: told at once
+    await h.patch({ g: hostG() });                                     // within the gap: waits
+    await h.close(1000);
+    // three requests: the change told at once, the unlisting, and this look at the list
+    check(G, (await D.list()).games.length === 0 && D.calls - c2 === 3, 'the host leaving within the gap: the waiting write is dropped and the room unlisted at once', D.calls - c2);
+    clock.advance(DIR.gap * 2);
+    check(G, D.calls - c2 === 3, 'and nothing more is sent later', D.calls - c2);
+    // the list resting (409): the room asks nothing more today, its heartbeat included, and again the next UTC day
+    const R2 = newRoom({ DIRECTORY: D.stub }, { id: 'ROOMU', ip: '4.4.4.5', keepClock: true });
+    const settle2 = async () => { clock.advance(DIR.gap); await R2.room.told; };
+    const g = await R2.join('peer=p0123456789af&key=0123456789abcdef');
+    const st = await D.obj.state();
+    st.day = new Date(clock.now).toISOString().slice(0, 10); st.n = DIR.day;
+    const r0 = D.calls;
+    await g.patch({ g: hostG() });
+    check(G, D.calls - r0 === 1 && st.n === DIR.day + 1, 'the room\'s request is refused (409, the list resting)', D.calls - r0);
+    for (let i = 0; i < 40; i++) { await g.patch({ g: hostG({ pub: i % 2 }) }); await settle2(); }
+    await g.patch({ g: hostG() }); await R2.room.alarm(); await settle2();
+    check(G, D.calls - r0 === 1, 'after the 409: 41 changes over 200 s and the heartbeat cost the list nothing', D.calls - r0);
+    const midnight = Math.ceil((clock.now + 1) / 86400000) * 86400000;
+    clock.advance(midnight - clock.now + 1);
+    await g.patch({ g: hostG({ sl: places('h', 'p', 'a', 'o') }) }); await settle2();
+    L = await D.list();
+    check(G, D.calls - r0 === 3 && L.games.length === 1 && L.games[0].room === 'ROOMU' && L.games[0].free === 1, 'the next UTC day the room lists again', [D.calls - r0, L]);
+    await g.close(1000);
+    check(G, (await D.list()).games.length === 0, 'and unlists when its host leaves');
   }
 
   // the limits
