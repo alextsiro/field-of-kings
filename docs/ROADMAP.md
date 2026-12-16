@@ -130,8 +130,8 @@ Goal: new things to do in the game, original to it.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 118 | A new battlefield: Woods (forest slows, breaks formations, hides) | L | |
-| 119 | Challenges: three solo battles with a goal | M | |
+| 118 | A new battlefield: Woods (forest slows, breaks formations, hides) (done 16 Dec 2026) | L | |
+| 119 | Challenges: three solo battles with a goal (done 16 Dec 2026) | M | |
 
 ### M9 Reach
 

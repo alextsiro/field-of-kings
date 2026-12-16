@@ -71,6 +71,24 @@ export const SCENARIOS = [
   // one army is a person who gives no orders: its men stand where they were drawn up (they still fight back if struck)
   { name: 'ffa-6-idle-army', kind: 'ffa', map: 'crossroads', facs: ['athens', 'rome', 'persia', 'qin', 'sparta', 'india'], x: 3, clock: 8, idle: 0,
     seed: 401, need: ['idleLost'] },
+  // issue 119: each challenge as the menu builds it, for the nation facs[0], once won and once lost (idle: 0, the player's
+  // army holds where it was drawn up)
+  { name: 'chal-hill-won', chal: 'hill', kind: 'team', facs: ['macedon'], seed: 501, need: ['chalWon', 'obj'] },
+  { name: 'chal-hill-lost', chal: 'hill', kind: 'team', facs: ['macedon'], idle: 0, seed: 501, need: ['chalLost'] },
+  { name: 'chal-water-won', chal: 'water', kind: 'team', facs: ['persia'], seed: 502, need: ['chalWon'] },
+  { name: 'chal-water-lost', chal: 'water', kind: 'team', facs: ['macedon'], seed: 502, need: ['chalLost'] },
+  { name: 'chal-few-won', chal: 'few', kind: 'team', facs: ['persia'], seed: 503, need: ['chalWon'] },
+  { name: 'chal-few-lost', chal: 'few', kind: 'team', facs: ['macedon'], seed: 503, need: ['chalLost'] },
+  // the goals themselves: every army holds where drawn up (hold), so the hill is decided at 6:00 by who holds the standard
+  // (back: the player's army stands south of it and never takes it) and Before the water by the flood's end (stand)
+  { name: 'chal-hill-won-at-clock', chal: 'hill', kind: 'team', facs: ['macedon'], hold: [0, 1, 2, 3], seed: 504, need: ['chalWon', 'chalAtClock'] },
+  { name: 'chal-hill-lost-at-clock', chal: 'hill', kind: 'team', facs: ['macedon'], hold: [0, 1, 2, 3], back: 1, seed: 504, need: ['chalLost', 'chalAtClock'] },
+  { name: 'chal-water-won-at-flood', chal: 'water', kind: 'team', facs: ['persia'], hold: [0, 1, 2, 3], stand: 1, seed: 505, need: ['chalWon', 'chalAtFlood'] },
+  { name: 'chal-water-lost-at-flood', chal: 'water', kind: 'team', facs: ['macedon'], hold: [0, 1, 2, 3], stand: 1, seed: 505, need: ['chalLost', 'chalAtFlood'] },
+  // issue 118: the Woods battlefield (forest slows, hides, breaks charges and pike walls; the computer's horse goes round)
+  { name: 'classic-woods', kind: 'classic', map: 'woods', facs: ['macedon', 'persia'], lvl: 'major', x: 0, seed: 501 },
+  { name: 'team-2v2-woods-fog', kind: 'team', map: 'woods', facs: ['sparta', 'india', 'rome', 'qin'], teams: [0, 0, 1, 1], x: 3, seed: 502, need: ['fog'] },
+  { name: 'ffa-4-woods', kind: 'ffa', map: 'woods', facs: ['athens', 'vikings', 'persia', 'macedon'], x: 1, clock: 8, seed: 503, need: ['armyOut'] },
 ];
 
 // code run inside the game's scope (after tests/lib/harness.mjs): set up, run and check one scenario
@@ -147,6 +165,23 @@ var runScenario = function (s) {
     specs = [withSt('mac', defaultSpec('mac', s.facs[0]), 0), withSt('per', defaultSpec('per', s.facs[1]), 1)];
     startBattle('solo', { mac: specs[0], per: specs[1] }, 'mac'); paused = true;
     humanArmies = () => []; mode = 'none'; for (const r of regs) r.morale = r.mmax || r.t.morale;
+  } else if (s.chal) {
+    // issue 119: a challenge as the menu sets it up; the player's army is a stand-in commanded by the computer (no handicap),
+    // or with idle: 0 a person who holds where drawn up (still fighting back if struck)
+    const [A, sp] = chalSetup(s.chal, s.facs[0]);
+    specs = sp; Object.assign(rl, rules);
+    // stand: as above, every army a line on its zone's inner edge, held there (the flood decides); back: the player's army
+    // drawn up in rows 200 or more south of the hill's standard, held there (it never holds the hill)
+    if (s.stand) specs = A.map((a, i) => {
+      const n = specUnits(a, specs[i]) + 1, inner = a.zone.y0 > WORLD.h / 2 ? a.zone.y0 + 20 : a.zone.y1 - 20, mid = (a.zone.x0 + a.zone.x1) / 2;
+      const pos = []; for (let k = 0; k < n; k++) pos.push([Math.round(mid + (k - (n - 1) / 2) * 110), inner]);
+      return validateSpec(a, { ...specs[i], f: 'custom', pos });
+    });
+    if (s.back) { const a = A[0], n = specUnits(a, specs[0]) + 1, pos = []; for (let k = 0; k < n; k++) pos.push([a.zone.cx + ((k % 8) - 3.5) * 60, a.zone.cy + 200 + Math.floor(k / 8) * 25]); specs[0] = validateSpec(a, { ...specs[0], f: 'custom', pos }); }
+    setupBattleN(A, specs); chal = { k: s.chal };
+    if (s.lvl) for (const B of ARMIES) if (B.team !== myTeam()) B.level = s.lvl;   // the enemy armies at the scenario's level
+    for (const r of regs) if (ARMIES[r.army].owner === 'ai') r.morale *= aiLevel(r.army).morale;
+    humanArmies = s.hold ? () => s.hold : s.idle !== undefined ? () => [s.idle] : () => []; mode = 'none'; paused = true; started = true; countdown = 0;
   } else {
     KIND = s.kind; rules = rl;
     // the people's places are unhandicapped stand-ins commanded by the computer ('p'); in Friends vs computer the computer's
@@ -209,6 +244,7 @@ var runScenario = function (s) {
       outOfArrows: regs.filter(r => r.t.range && !canShoot(r)).length,
       fog: fogSeen, fogLifted: ex(EX.fog) && time > FOG_LIFT && !fogLive(), armyOut: outMax,
       conceded: ARMIES.filter(A => A.conceded).length, drowned: __cnt.drowned, ping: pingOut,
+      ...s.chal ? { chalWon: winner === myTeam(), chalLost: winner !== myTeam(), chalBy: chal.why || (endByFlood ? 'flood' : 'rout'), chalAtClock: chal.why === 'clock', chalAtFlood: !!endByFlood } : {},
     },
   };
   return { out, bad: __bad.slice(0, 20) };
