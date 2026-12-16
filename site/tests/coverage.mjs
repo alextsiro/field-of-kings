@@ -1,7 +1,7 @@
 // npm run coverage: line coverage of the four parts (game script, relay, stand-in, build), measured while the tests run.
 //   npm run coverage -- --quick    the short suites only (about 4 minutes): build-check, unit-build, the unit tests, T1.1 and T1.4/T1.5, the
 //                                  seeded scenarios (issue 5), the short
-//                                  T2 relay checks, the browser groups solo/input/storage/touch/refresh, menu/muster/orders/endscreen/lesson (issue 6), tablet (issue 26) and find (issue 29) in Chromium and
+//                                  T2 relay checks, the browser groups solo/input/storage/touch/refresh, menu/muster/orders/endscreen/lesson (issue 6), turned (issue 27), tablet (issue 26) and find (issue 29) in Chromium and
 //                                  the online duel and public game (issue 29)
 //   npm run coverage               the full form: npm test (all of T1), the unit tests, the scenarios, all of T2 (25 minutes), every e2e group and every
 //                                  online game
@@ -37,7 +37,7 @@ const SUITES = QUICK ? [
   ['t1 1.1 1.4', ['tests/t1.mjs', '1.1', '1.4']],
   ['scenarios', ['tests/scenarios.mjs']],
   ['t2 short', ['--no-warnings', 'tests/t2.mjs', '2.1', '2.4', '2.6', '2.7', '2.8', '2.9']],
-  ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', 'menu', 'muster', 'orders', 'endscreen', 'lesson', 'tablet', 'find', '--browsers=chromium']],
+  ['e2e chromium', ['tests/e2e.mjs', 'solo', 'input', 'storage', 'touch', 'refresh', 'menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'tablet', 'find', '--browsers=chromium']],
   ['online duel', ['tests/online.mjs', 'duel', 'public']],
 ] : [
   ['build-check', ['tests/build-check.mjs']],

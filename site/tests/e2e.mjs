@@ -267,9 +267,10 @@ if (want('touch')) {
 // orders   click, box, right-click move and attack, right-drag line, C R G F Q H M N, groups (Shift + 1-9, recall, twice),
 //          double-click by type, minimap click and drag, Space and + / -
 // endscreen  concede (two clicks), the report's table and chart with the battle's armies, Rematch, Change your army, Main menu
+// turned   (issue 27) all against all from a side start: the view turned, click, right-click, right-drag line, box, minimap
 // lesson   the lesson from its first step to "Lesson complete" by mouse and keys
 // Each step checks the page's state or a visible element; any console or script error fails the group.
-const SCREENS = ['menu', 'muster', 'orders', 'endscreen', 'lesson', 'find'];
+const SCREENS = ['menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'find'];
 if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only for now (Firefox and WebKit could not be run where they were written)
   out.screens = {};
   const browser = await launch('chromium');
@@ -592,6 +593,71 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       await page.keyboard.press('Minus'); await page.keyboard.press('Minus'); const sp1 = await page.evaluate(() => speed);
       const t0 = await page.evaluate(() => time); await page.waitForTimeout(400); const t1 = await page.evaluate(() => time);
       R.check(p1 && !p2 && sp3 === 3 && sp2 === 2 && sp1 === 1 && t1 > t0, `Space pauses and resumes; + speeds up to ${sp3}x, - back to ${sp2}x and ${sp1}x; time runs (${(t1 - t0).toFixed(2)} s)`);
+    });
+
+    // issue 27: a solo all against all battle of seven from the second start (turned 51 degrees, not a quarter turn): the
+    // view is turned so the army starts at the bottom of the screen, centred, facing up; a click, a box, a right-click,
+    // a right-drag line and the minimap land where pointed
+    await group('turned', 'all against all, the view turned for a start at a slant', async page => {
+      await page.click('#modeSeg button[data-kind="ffa"]');
+      await page.click('#sizeSeg button[data-size="7"]');
+      await page.evaluate(() => { LINEUP.sw = 1; });   // one place round: a start at a slant
+      await page.click('#startBtn'); await page.click('#nextBtn'); await page.click('#readyBtn');
+      await page.waitForFunction(() => started && !deploying, null, { timeout: 15000 });
+      await page.evaluate(() => { countdown = 0; paused = true; selected.clear(); });
+      const v = await page.evaluate(() => {
+        const A = ARMIES[myArmy], z = cam.z, [ax, ay] = toScreen(A.ox, A.oy), [bx, by] = toScreen(A.ox + A.fwd[0] * 100, A.oy + A.fwd[1] * 100), [cx, cy] = toScreen(WORLD.w / 2, WORLD.h / 2);
+        return { fwd: A.fwd, n: ARMIES.length, ux: (bx - ax) / (100 * z), uy: (by - ay) / (100 * z), below: (ay - cy) / z, side: Math.abs(ax - cx) / z, rot: viewRot()[1] !== 0, ax, ay, W, H };
+      });
+      const slant = Math.min(Math.abs(v.fwd[0]), Math.abs(v.fwd[1])) > 0.3;
+      R.check(v.n === 7 && slant && v.rot && Math.abs(v.ux) < 0.01 && Math.abs(v.uy + 1) < 0.01 && v.below > 300 && v.side < 1,
+        `a start at a slant (facing ${v.fwd.map(x => x.toFixed(2)).join(', ')}, ${v.n} armies) is drawn below the field's centre (${Math.round(v.below)}) facing straight up`);
+      R.check(Math.abs(v.ax - v.W / 2) < 40 && v.ay > v.H / 2 && v.ay < v.H - 20,
+        `the battle opens with the army's front centre on screen, centred and in the lower half (${Math.round(v.ax)}, ${Math.round(v.ay)} in ${v.W} x ${v.H})`);
+      const sel = () => page.evaluate(() => [...selected].map(r => r.id));
+      const u = await page.evaluate(() => {
+        const A = ARMIES[myArmy], r = regs.find(r => mine(r) && r.alive && !r.hero);
+        [cam.x, cam.y] = w2v(r.x, r.y); cam.z = 1.2; clampCam();
+        const [sx, sy] = toScreen(r.x, r.y);
+        return { id: r.id, x: r.x, y: r.y, fx: A.fwd[0], fy: A.fwd[1], facing: A.facing, sx, sy, z: cam.z };
+      });
+      await page.mouse.click(u.sx, u.sy);
+      const s1 = await sel();
+      R.check(s1.length === 1 && s1[0] === u.id, `a click on a unit of the turned view selects it (${s1.join(', ')})`);
+      await page.mouse.click(u.sx + 120, u.sy, { button: 'right' });
+      const mv = await page.evaluate(id => { const r = byId.get(id); return [r.tx, r.ty]; }, u.id);
+      const wantM = [u.x - u.fy * 120 / u.z, u.y + u.fx * 120 / u.z];   // right on the screen is the army's right
+      R.check(Math.hypot(mv[0] - wantM[0], mv[1] - wantM[1]) < 1, `a right-click 120 px right of the unit sends it to the army's right (${mv.map(Math.round).join(', ')}, wanted ${wantM.map(Math.round).join(', ')})`);
+      await page.mouse.move(u.sx, u.sy - 100); await page.mouse.down({ button: 'right' });
+      await page.mouse.move(u.sx, u.sy - 200, { steps: 8 }); await page.mouse.up({ button: 'right' });
+      const ln = await page.evaluate(id => { const r = byId.get(id); return [r.tx, r.ty, r.tfacing]; }, u.id);
+      const wantL = [u.x + u.fx * 100 / u.z, u.y + u.fy * 100 / u.z];
+      let df = ln[2] - u.facing; while (df > Math.PI) df -= 2 * Math.PI; while (df < -Math.PI) df += 2 * Math.PI;
+      R.check(Math.hypot(ln[0] - wantL[0], ln[1] - wantL[1]) < 1 && Math.abs(df) < 0.02, `a right-drag up the screen lines the unit up straight ahead of the army, facing its way (${ln.slice(0, 2).map(Math.round).join(', ')}, wanted ${wantL.map(Math.round).join(', ')})`);
+      // a box selects exactly the units whose places lie inside it on the screen (not a box square to the map)
+      const part = await page.evaluate(() => { selected.clear(); cam.z = 0.6; clampCam(); const A = ARMIES[myArmy]; [cam.x, cam.y] = w2v(A.ox, A.oy); clampCam();
+        const [x, y] = toScreen(A.ox, A.oy); return { x0: Math.round(x - 100), y0: Math.round(y - 100), x1: Math.round(x + 100), y1: Math.round(y + 100) }; });
+      await page.mouse.move(part.x0, part.y0); await page.mouse.down();
+      await page.mouse.move(part.x1, part.y1, { steps: 8 }); await page.mouse.up();
+      const pb = await page.evaluate(b => {
+        const want = regs.filter(r => r.alive && !r.flee && !r.wait && mine(r)).filter(r => { const [x, y] = toScreen(r.x, r.y); return x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1; }).map(r => r.id).sort((a, c) => a - c);
+        return { want, got: [...selected].map(r => r.id).sort((a, c) => a - c) };
+      }, part);
+      R.check(pb.want.length > 0 && JSON.stringify(pb.want) === JSON.stringify(pb.got), `a 200 x 200 box on the army selects exactly the ${pb.want.length} units inside it on the screen (${pb.got.join(', ')})`);
+      await page.evaluate(() => { selected.clear(); cam.z = 0.35; clampCam(); const A = ARMIES[myArmy]; [cam.x, cam.y] = w2v(A.ox, A.oy); clampCam(); });
+      const box = await page.evaluate(() => { const m = regs.filter(r => mine(r) && r.alive && !r.flee && !r.wait); const p = m.map(r => toScreen(r.x, r.y));
+        return { x0: Math.min(...p.map(q => q[0])) - 20, y0: Math.min(...p.map(q => q[1])) - 20, x1: Math.max(...p.map(q => q[0])) + 20, y1: Math.max(...p.map(q => q[1])) + 20, n: m.length }; });
+      await page.mouse.move(Math.max(2, box.x0), Math.max(2, box.y0)); await page.mouse.down();
+      await page.mouse.move(Math.min(1278, box.x1), Math.min(798, box.y1), { steps: 8 }); await page.mouse.up();
+      const s2 = await sel();
+      R.check(s2.length === box.n, `a box round the army in the turned view selects ${s2.length} of ${box.n} units`);
+      // the minimap: a click on the army's dot looks at the army
+      const mb = await page.locator('#mini').boundingBox();
+      const dot = await page.evaluate(() => { const A = ARMIES[myArmy], b = mini.getBoundingClientRect(), [mx, my] = miniOf(...w2v(A.ox, A.oy), miniQ()); return [mx / WORLD.w * b.width, my / WORLD.h * b.height]; });
+      await page.mouse.click(mb.x + dot[0], mb.y + dot[1]);
+      const look = await page.evaluate(() => { const A = ARMIES[myArmy], [x, y] = toWorld(W / 2, H / 2); return { d: Math.hypot(x - A.ox, y - A.oy), px: WORLD.w / mini.clientWidth / miniQ() }; });   // px: map units in a minimap pixel
+      R.check(look.d < 2 * look.px, `a click on the army's place on the turned minimap looks at the army (${Math.round(look.d)} from its front; a minimap pixel is ${Math.round(look.px)} map units, and the browser gives whole pixels)`);
+      await page.evaluate(() => { paused = false; });
     });
 
     await group('endscreen', 'concede, report and end screen', async page => {
