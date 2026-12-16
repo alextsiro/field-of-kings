@@ -12,6 +12,8 @@
 //   tablet   issue 26: a solo battle from the menu to the end screen by touch only on a tablet, 800 x 1100 and 1024 x 768;
 //            44 px touch targets; Chromium (WebKit to come)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
+//   find     issue 29: Find a game on the menu with GET /lobbies answered by the test: entries of this build only, a
+//            filtered name, refresh and stop, a hidden tab asks nothing, resting, an unreadable list, a name first, Close
 //   about    the About dialog says what the site counts (issue 30), fits at 1366 x 768 and 820 x 600, the page sends one POST /v per load and asks
 //            nothing but its own site, and plays the same when /v fails; Chromium
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
@@ -270,7 +272,7 @@ if (want('touch')) {
 // turned   (issue 27) all against all from a side start: the view turned, click, right-click, right-drag line, box, minimap
 // lesson   the lesson from its first step to "Lesson complete" by mouse and keys
 // Each step checks the page's state or a visible element; any console or script error fails the group.
-const SCREENS = ['menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson'];
+const SCREENS = ['menu', 'muster', 'orders', 'turned', 'endscreen', 'lesson', 'find'];
 if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only for now (Firefox and WebKit could not be run where they were written)
   out.screens = {};
   const browser = await launch('chromium');
@@ -299,6 +301,57 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       const [sx, sy] = toScreen(u.x, u.y);
       return { id: u.id, type: u.type, sx, sy };
     }, pick);
+
+    // issue 29: Find a game, with the site's list answered here (the local server has no relay)
+    await group('find', 'Find a game', async page => {
+      let answer = null, asked = 0;
+      await page.route('**/lobbies', route => { asked++; return answer ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(answer) }) : route.fulfill({ status: 200, contentType: 'text/html', body: '<p>not the list</p>' }); });
+      const bv = await page.evaluate(() => String(window.__BUILD || '').slice(0, 40));
+      const game = (room, o = {}) => ({ room, nm: 'Hana', kind: 'ffa', map: 'crossroads', n: 5, facs: ['rome', 'qin'], free: 1, obj: 0, fl: 2, bv, ...o });
+      answer = { rest: false, games: [game('ROOM1'), game('ROOM2', { bv: 'another build' }), game('bad room!'), game('ROOM3', { nm: 'sh1t', kind: 'team', n: 4, free: 2, obj: 1, fl: 0 })] };
+      R.check(await visible(page, '#findBtn'), 'Find a game is on the menu of the website');
+      await page.click('#findBtn');
+      await page.waitForSelector('#find [data-room]', { timeout: 5000 });
+      const rows = await page.$$eval('#find [data-room]', b => b.map(x => [x.dataset.room, x.textContent]));
+      R.check(rows.length === 2 && rows[0][0] === 'ROOM1' && rows[0][1] === "Join Hana's game · All against all, 5 armies · Crossroads · Romans, Qin · 1 free place · flood" &&
+        rows[1][1].startsWith("Join A player's game · Team battle, 4 armies") && /2 free places · objectives$/.test(rows[1][1]),
+        `the list shows only this build's well-formed games, a filtered name as "A player": ${JSON.stringify(rows)}`);
+      // refresh: every 15 s while open (shortened here), not while the tab is hidden, and stops after 5 minutes without a click (shortened)
+      await page.evaluate(() => { FIND.every = 200; findFetch(); });
+      const a0 = asked; await page.waitForTimeout(1100);
+      const a1 = asked;
+      await page.evaluate(() => Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }));
+      await page.waitForTimeout(300); const a2 = asked; await page.waitForTimeout(800); const a3 = asked;
+      await page.evaluate(() => { delete document.hidden; });
+      R.check(a1 - a0 >= 3 && a3 === a2, `it refreshes while open (${a1 - a0} reads in 1.1 s at a 0.2 s period) and asks nothing while the tab is hidden (${a3 - a2})`);
+      await page.evaluate(() => { FIND.stop = 0; findFetch(); });
+      const a4 = asked; await page.waitForTimeout(800);
+      const idle = await page.textContent('#find');
+      R.check(asked === a4 && /\(stopped\)/.test(idle), 'after the time without a click the list stops and says so');
+      await page.evaluate(() => { FIND.stop = 300000; FIND.every = 15000; });
+      answer = { rest: true, games: [] };
+      await page.click('#findRefresh');
+      await page.waitForSelector('#findRest', { timeout: 5000 });
+      R.check(asked === a4 + 1 && /Public games rest until midnight UTC/.test(await page.textContent('#find')), 'Refresh reads once more; a resting list says "Public games rest until midnight UTC"');
+      answer = null;
+      await page.click('#findRefresh');
+      await page.waitForFunction(() => /Could not read the list/.test(document.getElementById('find').textContent), null, { timeout: 5000 });
+      R.check(true, 'an unreadable list says so');
+      answer = { rest: false, games: [game('ROOM1')] };
+      await page.click('#findRefresh');
+      await page.waitForSelector('#find [data-room="ROOM1"]', { timeout: 5000 });
+      await page.fill('#nickIn', '');
+      await page.click('#find [data-room="ROOM1"]');
+      const nm = await page.evaluate(() => ({ note: document.getElementById('mpNote').textContent, hash: location.hash, on: FIND.on }));
+      R.check(/Type your name first/.test(nm.note) && nm.hash === '' && nm.on, `Join without a name asks for one first ("${nm.note}")`);
+      await page.click('#findClose');
+      const closed = await page.evaluate(() => ({ hidden: document.getElementById('find').classList.contains('hidden'), on: FIND.on }));
+      const a5 = asked; await page.waitForTimeout(500);
+      R.check(closed.hidden && !closed.on && asked === a5, 'Close hides the list and it asks nothing more');
+      await page.click('#findBtn'); await page.waitForSelector('#find [data-room]', { timeout: 5000 });
+      await page.click('#findBtn');
+      R.check(await page.evaluate(() => !FIND.on), 'the menu button opens and closes the list');
+    });
 
     await group('menu', 'main menu and lineup editor', async page => {
       // every mode
@@ -1221,7 +1274,7 @@ if (want('perf')) {
     out.perf['t36_' + (cond ? 'slow' : 'fast')] = { usable, menuBytes, withFonts: bytes };
     const limit = cond ? 5000 : 2000;
     R.perf(usable <= limit, `T3.6 ${label}: menu usable after ${usable} ms (target ${limit / 1000} s); ${Math.round(menuBytes / 1024)} KB for the menu, ${Math.round(bytes / 1024)} KB with both fonts`);
-    if (!cond) R.check(bytes <= 150 * 1024, `T3.6 150 KB or less sent, fonts included (${Math.round(bytes / 1024)} KB)`);
+    if (!cond) R.check(bytes <= 155 * 1024, `T3.6 155 KB or less sent, fonts included (${Math.round(bytes / 1024)} KB)`);
     await context.close();
   }
   await browser.close();

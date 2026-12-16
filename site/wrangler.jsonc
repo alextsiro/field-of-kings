@@ -12,10 +12,12 @@
   "assets": { "directory": "./dist" },
   "durable_objects": {
     // COUNTS (issue 30): the one object that keeps the visitor counts per day (worker.js, class Counts)
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "COUNTS", "class_name": "Counts" }]
+    // DIRECTORY (issue 29): the single site-wide list of public lobbies (worker.js, class Directory)
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "DIRECTORY", "class_name": "Directory" }, { "name": "COUNTS", "class_name": "Counts" }]
   },
-  // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it; Counts keeps
-  // one small record a day). Order: v2 (Directory, issue 29, pull request #115, merged first) then v3 (Counts). Never deploy
-  // v3 without v2 listed before it: a deployed v3 followed later by v2 would apply them out of order.
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v3", "new_sqlite_classes": ["Counts"] }]
+  // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it; the list keeps
+  // one small record and the room sets an alarm while its lobby is listed; Counts keeps one small record a day).
+  // Order: v2 (Directory, issue 29) then v3 (Counts, issue 30). Never deploy v3 without v2 listed before it, and never add
+  // a tag between or before them: migrations apply in this order.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Directory"] }, { "tag": "v3", "new_sqlite_classes": ["Counts"] }]
 }

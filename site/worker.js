@@ -35,6 +35,18 @@
 // drop-out is not counted again). Nothing about a person is read or kept: no address, no browser, no id, no cookie.
 // GET /stats gives the daily totals as JSON. /v and /stats use Worker requests from the free plan's daily allowance;
 // the page and its files do not, so the page loads even when that allowance is used up.
+// Public games (issue 29): a host may list its lobby of the new modes on one site-wide list (the Durable Object
+// `Directory`, a single one named "all"). The page never writes the list: the room reads the host's own lobby entry
+// (its presence `g` with pub 1, phase 'lobby' and an open place) and tells the list, so a page cannot list a room that does
+// not exist. The entry leaves the list when the switch goes off, no open place is left, the battle starts or the host's page
+// leaves; a room still listed sends it again every 2 minutes (an alarm), and the list forgets an entry not heard of for
+// 3 minutes. At most 2 public lobbies per internet address and 30 entries (the oldest go), newest first; a name that fails
+// the word filter is listed as "A player". GET /lobbies reads the list, kept 10 s in the Worker's memory. Every request to
+// the list counts towards a daily cap (20% of the free plan's 100,000 Durable Object requests); past it the list answers
+// { rest: true } until midnight UTC, and invite links and battles keep the rest. A room tells the list at most once every
+// 5 s (DIR.gap): changes in between wait and only the newest is sent when the 5 s are up (a host flicking the switch costs
+// the list one request in 5 s, not one per message); a room told 409 (the list resting) asks nothing more until the next
+// UTC day, its heartbeat included.
 import { DurableObject } from 'cloudflare:workers';
 
 export const LIMITS = { peers: 12, presence: 4096, message: 8192, rate: 30, burst: 60, window: 32768, grace: 10000, silent: 15000 };
@@ -98,6 +110,52 @@ async function statsAnswer(request, env) {
   });
 }
 
+export const DIR = { ttl: 180000, beat: 120000, perAddr: 2, keep: 30, day: 20000, cache: 10000, gap: 5000 };
+
+// The name filter: a crude word list (letters only, common look-alike digits read as letters). Stems are found anywhere in
+// the name; words only as a whole word, since they hide inside ordinary names (Hancock, Dickens, grape).
+const STEMS = ['fuck', 'fuk', 'shit', 'cunt', 'nigg', 'nigga', 'fagg', 'bitch', 'whore', 'slut', 'nazi', 'hitler', 'penis', 'vagina',
+  'twat', 'wank', 'retard', 'kike', 'porn', 'pussy', 'dildo', 'rapist', 'bastard', 'asshole', 'jizz', 'cumshot', 'molest', 'pedo'];
+const WORDS = ['ass', 'arse', 'cock', 'dick', 'fag', 'rape', 'spic', 'chink', 'sex', 'tits', 'cum', 'kkk', 'nsfw', 'isis', 'jew', 'gay', 'homo', 'coon'];
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '!': 'i' };
+export function nameOk(v) {
+  const n = String(v).toLowerCase().replace(/[0-9@$!]/g, c => LEET[c] || c);
+  const flat = n.replace(/[^\p{L}]/gu, ''), words = n.split(/[^\p{L}]+/u);
+  return !STEMS.some(w => flat.includes(w)) && !words.some(w => WORDS.includes(w)) && !WORDS.some(w => flat === w);
+}
+// a name as the game cleans it (letters, digits, space, _ . ' -, at most 16), and "A player" when empty or filtered
+export function cleanName(v) {
+  const s = typeof v === 'string' ? v.replace(/[^\p{L}\p{N} _.'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 16) : '';
+  return s && nameOk(s) ? s : 'A player';
+}
+const KIND_OK = ['team', 'bots', 'ffa'], WORD_OK = /^[a-z]{1,12}$/;
+// The list's entry for one host's presence, or null when that lobby is not public and open. Read from the lobby data the
+// game itself sends (g: v 2, role 'host', pub 1, ph 'lobby', sl: places [k, team, nation, level, handicap, peer, name], ru).
+export function lobbyEntry(g) {
+  if (!g || typeof g !== 'object' || g.v !== 2 || g.role !== 'host' || g.pub !== 1 || g.ph !== 'lobby' || !/^[A-Z]{4}$/.test(g.code) || !Array.isArray(g.sl)) return null;
+  const sl = g.sl.slice(0, 8).filter(x => Array.isArray(x) && typeof x[0] === 'string' && 'hopa'.includes(x[0]) && x[0].length === 1);
+  const free = sl.filter(x => x[0] === 'o').length;
+  if (!free) return null;
+  const h = sl.find(x => x[0] === 'h'), ru = g.ru && typeof g.ru === 'object' ? g.ru : {};
+  const facs = [...new Set(sl.filter(x => x[0] !== 'o' && WORD_OK.test(x[2])).map(x => x[2]))];
+  return { nm: cleanName(h && h[6]), kind: KIND_OK.includes(g.kind) ? g.kind : 'team', map: WORD_OK.test(g.map) ? g.map : 'plain', n: sl.length, facs, free,
+    obj: ru.o ? 1 : 0, fl: Math.min(3, Math.max(0, Number(ru.f) | 0)), bv: typeof g.bv === 'string' ? g.bv.slice(0, 40) : '' };
+}
+
+// the list, kept 10 s in this Worker's memory so a crowd looking at it costs the Directory one request in ten seconds
+let listed = { t: -Infinity, body: '' };
+export function forgetList() { listed = { t: -Infinity, body: '' }; }
+async function lobbies(env) {
+  const now = Date.now();
+  if (now - listed.t >= DIR.cache) {
+    let body;
+    try { const r = await env.DIRECTORY.getByName('all').fetch('https://directory/list'); body = await r.text(); }
+    catch (e) { body = JSON.stringify({ rest: true, games: [] }); }   // the daily allowance used up, or the list unreachable
+    listed = { t: now, body };
+  }
+  return new Response(listed.body, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -108,6 +166,7 @@ export default {
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/stats') return statsAnswer(request, env);
+    if (url.pathname === '/lobbies' && env.DIRECTORY) return request.method === 'GET' ? lobbies(env) : new Response('GET only', { status: 405 });
     const m = ROOM_ID.exec(url.pathname);
     if (!m) return new Response('Not found', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('A room is reached with a WebSocket', { status: 426 });
@@ -180,7 +239,12 @@ export class Room extends DurableObject {
       others.splice(others.indexOf(old), 1);
     } else if (kept) { back = kept; clearTimeout(kept.timer); this.gone.delete(asked); }
     const peer = back ? asked : well && !others.some(o => o.a.peer === asked) && !this.gone.has(asked) ? asked : 'p' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-    const me = { peer, key, joined: back ? back.joined : Date.now() + Math.random() / 1000, presence: back ? back.presence : {}, ack: q.get('ack') === '1', held: [] };
+    const rid = (ROOM_ID.exec(new URL(request.url).pathname) || [])[1];
+    // owner: the room's first page (on the site, the page that made the room), the only one whose lobby may be listed;
+    // kept on its connection (so through hibernation) and when it takes its place back
+    const me = { peer, key, joined: back ? back.joined : Date.now() + Math.random() / 1000, presence: back ? back.presence : {}, ack: q.get('ack') === '1', held: [],
+      room: rid ? rid.toUpperCase() : '', ip: (request.headers.get('CF-Connecting-IP') || '').slice(0, 64), owner: back ? !!back.owner : !others.length && !this.gone.size,
+      ...(back && back.owner && back.pub ? { pub: back.pub } : {}) };
     server.serializeAttachment(me);
     this.heard.set(server, Date.now());
     if (!back) {
@@ -249,9 +313,71 @@ export class Room extends DurableObject {
     const json = JSON.stringify(next);
     if (new TextEncoder().encode(json).length > LIMITS.presence) { this.send(ws, { t: 'refused', why: 'presence over ' + LIMITS.presence + ' bytes' }); return; }
     me.presence = next;
+    const told = msg.all || 'g' in msg.patch ? this.publish(me) : null;
     ws.serializeAttachment(me);
     const out = JSON.stringify(msg.all ? { t: 's', peer: me.peer, presence: next } : { t: 'p', peer: me.peer, patch: msg.patch });
     for (const o of this.peers(ws)) this.pass(o, me.peer, out);
+    if (told) await told;   // after passing it on: waiting for the list never holds back or reorders presence
+  }
+
+  // issue 29: this page's public lobby entry is (re)listed, or unlisted, when it changes; me.pub (on its connection, so a
+  // hibernating room keeps it) is the entry wanted. Decided at once (the caller saves me); told to the list in order, at
+  // most once every DIR.gap: a change within the gap waits for one trailing write of the newest state (sync).
+  publish(me) {
+    const e = lobbyEntry(me.presence.g), key = e ? JSON.stringify(e) : '';
+    if (!me.owner || key === (me.pub || '') || !me.room || !(this.env && this.env.DIRECTORY)) return null;   // only the owner's lobby is listed
+    me.pub = key;
+    if (e) this.beat();
+    return this.sync(me);
+  }
+
+  // the room's list entry brought to `me.pub`: now if the last request was DIR.gap ago, else once the gap is up
+  sync(me) {
+    if (this.resting()) return null;
+    const now = Date.now(), wait = (this.toldAt || -Infinity) + DIR.gap - now;
+    if (wait > 0) {
+      this.want = me;   // the newest owner record; the trailing write reads its connection again if it is still there
+      if (!this.later) this.later = setTimeout(() => { this.later = null; const m = this.ownerNow() || this.want; this.want = null; if (m) this.sync(m); }, wait);
+      return null;
+    }
+    const key = me.pub || '';
+    if (this.sent !== undefined && key === this.sent) return null;   // back where the list already is: nothing to tell
+    this.toldAt = now; this.sent = key;
+    return key ? this.tellList('put', { room: me.room, ip: me.ip, e: JSON.parse(key) }) : this.tellList('del', { room: me.room });
+  }
+
+  // the owner's connection as saved now (its newest wanted entry), or null when it has left
+  ownerNow() {
+    for (const { a } of this.peers()) if (a.owner && a.room) return a;
+    return null;
+  }
+
+  // told 409 today (the list is resting): no request until the next UTC day
+  resting() { return !!this.restDay && this.restDay === new Date(Date.now()).toISOString().slice(0, 10); }
+
+  // requests to the list go one after another, so an unlisting never overtakes the listing before it
+  tellList(what, body) {
+    const dir = this.env && this.env.DIRECTORY;
+    if (!dir) return Promise.resolve(null);
+    const go = async () => {
+      if (this.resting()) return null;   // a 409 earlier today: nothing more until tomorrow
+      try {
+        const r = await dir.getByName('all').fetch('https://directory/' + what, { method: 'POST', body: JSON.stringify(body) });
+        if (r.status === 409) this.restDay = new Date(Date.now()).toISOString().slice(0, 10);
+        return r.status;
+      } catch { return null; }   // the list is unreachable: the game goes on
+    };
+    return (this.told = (this.told || Promise.resolve()).then(go));
+  }
+
+  beat() { try { this.ctx.storage.setAlarm(Date.now() + DIR.beat); } catch { /* no alarms here */ } }
+
+  // every 2 minutes while a lobby here is listed: its entry again, so the list knows the host is still there
+  async alarm() {
+    let any = false;
+    if (this.resting()) return;   // the list rests until the next UTC day: no heartbeat either (the entry expires there anyway)
+    for (const { a } of this.peers()) if (a.owner && a.pub && a.room) { any = true; this.toldAt = Date.now(); this.sent = a.pub; await this.tellList('put', { room: a.room, ip: a.ip, e: JSON.parse(a.pub) }); }
+    if (any) this.beat();
   }
 
   // a page that has sent nothing for 15 s, not even a ping, has lost its line: treated as a drop-out
@@ -274,22 +400,79 @@ export class Room extends DurableObject {
     me.left = true;
     try { ws.serializeAttachment(null); } catch { /* already closed */ }
     if (me.replaced) return;   // the same page, on a new connection
+    let off = null;
+    if (me.owner && me.room) {
+      // the owner's page left: a waiting write is dropped, and the room comes off the list at once if the list has it (an
+      // unlisting always follows a listing, which waited its turn, so leaving adds at most one request per listing)
+      if (this.later) { clearTimeout(this.later); this.later = null; this.want = null; }
+      if (this.sent === undefined ? me.pub : this.sent) { this.sent = ''; this.toldAt = Date.now(); off = this.tellList('del', { room: me.room }); }
+    }
     const out = JSON.stringify({ t: 'leave', peer: me.peer });
     const tell = () => { for (const o of this.peers(ws)) this.send(o.ws, out); };
-    if (code === 1000 || code === 1001 || !me.key) { tell(); return; }
+    if (code === 1000 || code === 1001 || !me.key) { tell(); return off; }
     const peer = me.peer;
-    this.gone.set(peer, { presence: me.presence, joined: me.joined, key: me.key,
+    this.gone.set(peer, { presence: me.presence, joined: me.joined, key: me.key, owner: me.owner,
       timer: setTimeout(() => { if (this.gone.has(peer)) { this.gone.delete(peer); tell(); } }, LIMITS.grace) });
+    return off;
   }
 
   async webSocketClose(ws, code, reason) {
-    this.leave(ws, code);
+    const off = this.leave(ws, code);
     try {
       if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason); else ws.close();
     } catch { /* already closed */ }
+    if (off) await off;   // the unlisting awaited, so the room is not put to sleep with it unsent
   }
 
-  async webSocketError(ws) { this.leave(ws); }
+  async webSocketError(ws) { const off = this.leave(ws); if (off) await off; }
+}
+
+// issue 29: the site-wide list of public lobbies (one object, "all"). Its state is one small record in storage
+// { list: [{ room, ip, t, e }] newest first, day: 'YYYY-MM-DD' (UTC), n: requests today }, read once per wake-up.
+// POST /put { room, ip, e }: list or renew a room (refused 429 past 2 rooms an address, 409 while resting); POST /del { room };
+// GET /list: { rest, games: [entry + room] }. Entries not renewed for 3 minutes are dropped when read.
+export class Directory extends DurableObject {
+  async state() {
+    if (!this.s) this.s = (await this.ctx.storage.get('s')) || { list: [], day: '', n: 0 };
+    return this.s;
+  }
+
+  async fetch(request) {
+    const s = await this.state(), now = Date.now(), day = new Date(now).toISOString().slice(0, 10), what = new URL(request.url).pathname.slice(1);
+    if (s.day !== day) { s.day = day; s.n = 0; }
+    s.n++;
+    const rest = s.n > DIR.day, before = s.list.length;
+    s.list = s.list.filter(x => now - x.t < DIR.ttl);
+    let changed = s.list.length !== before, out = { ok: 1 }, status = 200;
+    if (what === 'list') out = { rest, games: rest ? [] : s.list.map(x => ({ ...x.e, room: x.room })) };
+    else if (what === 'put' || what === 'del') {
+      let b = null;
+      try { b = await request.json(); } catch { b = null; }
+      const room = b && typeof b.room === 'string' && /^[A-Z0-9]{4,16}$/.test(b.room) ? b.room : null;
+      const old = room ? s.list.find(x => x.room === room) : null;
+      if (!room) status = 400;
+      else if (what === 'del') { if (old) { s.list = s.list.filter(x => x !== old); changed = true; } }
+      else if (rest) status = 409;
+      else {
+        const ip = typeof b.ip === 'string' ? b.ip : '', e = b.e;
+        if (!old && ip && s.list.filter(x => x.ip === ip).length >= DIR.perAddr) status = 429;
+        else if (!e || typeof e !== 'object') status = 400;
+        else {
+          const entry = { nm: cleanName(e.nm), kind: KIND_OK.includes(e.kind) ? e.kind : 'team', map: WORD_OK.test(e.map) ? e.map : 'plain', n: Math.min(8, Math.max(0, Number(e.n) | 0)),
+            facs: Array.isArray(e.facs) ? e.facs.filter(f => WORD_OK.test(f)).slice(0, 8) : [], free: Math.min(8, Math.max(0, Number(e.free) | 0)), obj: e.obj ? 1 : 0,
+            fl: Math.min(3, Math.max(0, Number(e.fl) | 0)), bv: typeof e.bv === 'string' ? e.bv.slice(0, 40) : '' };
+          // a renewal keeps its place; a new room goes first, and the oldest beyond 30 go
+          const item = { room, ip, t: now, e: entry };
+          if (old) s.list[s.list.indexOf(old)] = item; else s.list = [item].concat(s.list).slice(0, DIR.keep);
+          changed = true;
+        }
+      }
+      if (status !== 200) out = { ok: 0, rest };
+    } else status = 404;
+    // written when the list changed, and every 50 requests for the day's count (a restart forgets at most 49)
+    if (changed || s.n % 50 === 0 || s.n === DIR.day + 1) await this.ctx.storage.put('s', s);
+    return new Response(JSON.stringify(out), { status, headers: { 'Content-Type': 'application/json' } });
+  }
 }
 
 // The visitor counts (issue 30): one object for the whole site (`getByName('all')`), with one record per UTC day,

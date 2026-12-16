@@ -2523,6 +2523,76 @@ four Roman armies. 24 seeded battles (12 of a 2 v 2 and 12 of a 3 v 3 round-robi
 each; seeds 2424, 2425) gave byte-identical result lines. The scenarios have no team battle of seven or eight armies and
 were unchanged (all 40 passed); T1.1 identical.
 
+## Public games: the list of open lobbies (issue 29), 16 Dec 2026, branch issue-29-public-games on 674c4e3
+
+Linux, 4 cores, window-less Chromium 158 (Playwright 1.65.2). Free-plan figures (100,000 Durable Object requests a day) are
+from memory and were not re-checked online in this session.
+
+| Command | Result |
+|---|---|
+| CRLF check of the game file | every line CRLF |
+| `node tests/build-check.mjs`, `node tests/unit-build.mjs` | passed; 53 build tests passed |
+| `npm run test:unit` | 66 checks passed |
+| `node tests/t1.mjs 1.1` | passed (Classic identical) |
+| `npm run test:relay-unit` | 166 checks passed (121 before; group `list`: 45) |
+| `npm run test:relay -- --minutes=2 --rooms-minutes=1` | 36 passed, T2.3 failed on p95 34.6 ms against 30 while the full `online.mjs` ran on the same 4 cores (0 lost, 0 out of order, 0 dropped); T2.3 alone afterwards: passed (72,940 messages, p95 14.9 ms) |
+| `npm run test:scenarios` (in the coverage run) | all passed |
+| `node tests/online.mjs` (Chromium, `PERF_REPORT_ONLY=1`) | 168 checks passed, 0 failed, 7 timing targets missed (T4.2 jumps, T4.3, reported only); `public`: 10 passed |
+| `node tests/e2e.mjs` groups solo, input, storage, touch, refresh, menu, muster, orders, endscreen, lesson, tablet, find (Chromium, coverage run) | all passed, 1 speed target missed (reported only); `find`: 10 passed |
+| `xvfb-run -a node tests/e2e.mjs perf` (`PERF_REPORT_ONLY=1`) | **T3.6 bytes failed: 152 KB against 150** (main: 150 KB, at the limit; the page grows by 1.7 KB brotli, 109,474 bytes against 107,757); 5 speed targets missed, reported only |
+| `npm run coverage -- --quick` (`PERF_REPORT_ONLY=1`) | gate passed: game 91.4%, relay 100%, stand-in 100%, build 97.4%, overall 92.3% |
+
+Review round 1 (PR #115): only the room's owner (its first page) may list it; `unit-relay.mjs` 171 checks. The game's
+additions trimmed (shorter texts, one regular expression for the name filter, simpler Find code): page 109,193 bytes brotli
+(main 107,757). `xvfb-run -a node tests/e2e.mjs perf --port=8860` (`PERF_REPORT_ONLY=1`): T3.6 **154,718 bytes** with fonts
+against the 153,600 limit (main 153,320 as measured by the reviewer): still over by 1,118 bytes; whether the target rises is
+the owner's decision.
+
+After merging `main` (#116, turned view; merge commit d40e49d), 16 Dec 2026, same machine: CRLF every line; build-check
+passed; unit-build 53; `npm run test:unit` 66; T1.1 passed; relay-unit 171; scenarios 40 passed. `xvfb-run -a node
+tests/e2e.mjs` (Chromium, `PERF_REPORT_ONLY=1`): 162 passed; failed only T3.6 bytes and Firefox/WebKit not starting (not
+installed here); 3 speed targets missed, reported only. **T3.6: 154,924 bytes** with fonts (menu 111,194) against 153,600,
+over by 1,324; `main` (2218a2b) measured the same way: 153,488 (menu 109,758), so the branch adds 1,436 bytes. `node
+tests/online.mjs duel team4 ffa7 public`: 74 passed, 1 failed (team4's resume: 1 jump, while another e2e run shared the 4
+cores); `team4` alone afterwards: 29 passed, 0 failed. The other games (`team6 team8 takeback watch allyping
+clock`): 98 passed, 0 failed, 3 timing targets missed, reported only. `npm run coverage -- --quick`: gate passed, game 91.7%, relay 100%,
+stand-in 100%, build 97.4%, overall 92.5%.
+
+### T3.6 target raised to 155 KB, 16 Dec 2026
+
+16 Dec 2026, the owner delegated the decision to the sprint (comment on issue #29, 19:48 UTC): T3.6 goes from 150 KB
+(153,600 bytes) to **155 KB (158,720 bytes)**, fonts included (`e2e.mjs` perf, `WEBSITE-PLAN.md`). `main` 153,488-153,569
+bytes, #115 155,014 bytes (+1.5 KB, the public games list); splitting it into a second site-only file would add a request
+and a script hash for no gain; about 3.7 KB of room left (3,706 bytes on this branch). Only the number changed; the check
+is otherwise as before.
+
+Checks on b6ba8ad plus this change, same Linux machine: CRLF on all 5,963 lines; build-check passed; unit-build 53 passed;
+`npm run test:unit` 66 passed; T1.1 passed (Classic identical); relay-unit 171 passed; `npm run test:scenarios` 40 passed
+(38 s). `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs perf` (Chromium 158 in a window): all checks passed, 4 speed
+targets missed, reported only (T3.1 zoomed in 52.1 frames/s and its slowest 1% 29.9/s, T3.2 at 4 times slower 14.8, T3.3
+13.6); **T3.6: 155,014 bytes** with both fonts (menu 111,284) against 158,720: passed; menu usable after 786 ms on a fast
+line and 1,594 ms on 1.6 Mbit/s.
+
+### Review round 2: the list's requests throttled, 16 Dec 2026
+
+A reviewer measured 600 Directory requests from one host flicking the Public switch at 30 messages a second for 20 s
+(the free plan's 100,000 a day gone in about an hour). Now a room tells the list at most once every 5 s (`DIR.gap`): the
+first change at once, later ones wait and only the newest state goes when the 5 s are up (a trailing `setTimeout`); the
+owner leaving drops a waiting write and unlists at once, awaited in `webSocketClose`/`webSocketError`; after a 409 (the
+list resting) the room sends nothing, heartbeat included, until the next UTC day (kept in the room's memory: a room that
+hibernates and wakes may ask once more and get one more 409). The lobby's "Remove from this game" is shown only with
+`net.room.link` (the site), as designed. `unit-relay.mjs` group `list`: 591 changes in 20.1 s cost exactly 6 requests
+(5 while sending, 1 trailing; at most one per 5 s plus the first and the last), the list then holds the newest state;
+switched off within the gap, unlisted by the trailing write; the host leaving within the gap, unlisted at once and
+nothing sent later; after a 409, 41 changes over 200 s and an alarm cost nothing, and the next UTC day the room lists
+again. The earlier room checks now let the 5 s pass before each look at the list, except "unlisted at once" when the host
+leaves and the heartbeat checks.
+
+Same Linux machine, after merging `main` 0d1ff9d: CRLF every line; build-check passed; unit-build 53 passed; `npm run
+test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 passed** (171 before); scenarios 40 passed
+(36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
+`node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
+
 ## Visitor counts in the Worker (issue 30), 16 Dec 2026, branch issue-30-visitor-counts on 2218a2b
 
 Counted in the Worker itself (no script on the page, no cookie, the content policy unchanged): page views (a browser's own load of `/`, `run_worker_first: ["/"]`), rooms opened and friends joined, per UTC day, in one Durable Object `Counts`; `GET /stats` gives the totals.
