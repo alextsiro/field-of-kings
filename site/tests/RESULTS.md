@@ -2465,3 +2465,55 @@ Window-less Chromium only (Playwright 1.65.2 wants Chromium build 1255; the mach
 | `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs refresh` alone right after | passed: battle speed 1.000 / 0.999 / 1.001; camera 599 / 605 / 697 reported only |
 
 Not found: why the step failed in the sprint on a machine where the click came late, beyond the load; the failure was never seen here on `main` without heavy load.
+
+## 4 v 4: half-steps, every second Macedonian and every fourth Roman army one unit off (issue 24), 16 Dec 2026, branch issue-24-half-steps on 6f2c15c: kept
+
+The owner's answer (16 Dec 2026): fix 4 v 4 so every nation is within 43-57%, with `MAX_UNITS` still 72 (#15). On `main`
+two nations were out (Macedon 63.7%, Rome 41.1%, the round-robin of #95 above), and every `NK[8]` step, pick and swap
+tried since moved a nation 25-45 points: at 6-7 units an army, one unit is the whole step.
+
+**What changed.** Half-steps: within one team of seven or eight armies (team battles and Friends vs computer; never all
+against all, never six armies or fewer), every n-th army of a nation plays at another `NK` value, so a team of four
+fields some armies of the pick and some one unit off it. `NKH = { macedon: [1.00, 2], rome: [1.00, 4] }` ([NK, n]),
+applied in `buildArmies` after the caps and after the uneven-teams bonus (so every army's cap is the same as before, and
+the caps still add up to 72); the count is per nation within a team, so a lone Macedonian army in a mixed team keeps the
+full pick and a team's second Macedonian army steps down. It depends only on the lineup, so every page builds the same
+armies. Chosen over picks in `PRESET_N[8]` held as arrays: Rome's step up needs budget (a velites more), which only `NK`
+gives; `NKH` does both directions with one rule.
+
+- Macedon (`NK[8]` 1.05): armies 2 and 4 of a team at 1.00 field 1-1-0-0-1-1-1 (a phalanx less), armies 1 and 3 keep
+  2-1-0-0-1-1-1. In the run: 336 armies of each.
+- Rome (`NK[8]` 0.96): army 4 of a team at 1.00 fields 3-0-1-3-1 (a velites more) where its cap is 8 (against Athens,
+  India, Sparta and the Vikings); against Macedon, Persia and Qin its cap is 7, so all four keep 3-0-1-2-1. In the run:
+  576 armies of the pick, 96 of the step.
+- First try, Rome every second army (as Macedon): Rome 69.0% over its 168 battles (Vikings 9 of 24, Sparta 21 of 24 for
+  Rome), so one army in four; the Macedonian half-step alone took Macedon from 63.7% to 44.6%.
+
+**Round-robin, the seeds of #95** (`make.mjs rr --size 4 --rounds 6`, seeds 2441 and 2442, 672 battles, 168 a nation,
+none drawn or unfinished, average 4.5 minutes, south 47.8%, north 52.2%). Only battles with a Macedonian or Roman team
+change (312); they were played with the candidate, the other 360 too (the same armies as `main`; 10 of them replayed with
+`main`'s file gave byte-identical lines).
+
+| Nation | `main` (#95) | seed 2441 | seed 2442 | **Half-steps, both (95% range)** | plain / river / hills |
+|---|---|---|---|---|---|
+| Rome | 41.1% | 57.1 | 56.0 | **56.5** (49.0-63.8) | 39.3 / 75.0 / 55.4 |
+| Persia | 53.6 | 53.6 | 57.1 | 55.4 (47.8-62.7) | 58.9 / 57.1 / 50.0 |
+| Vikings | 54.2 | 54.8 | 51.2 | 53.0 (45.4-60.4) | 51.8 / 48.2 / 58.9 |
+| Sparta | 50.0 | 51.2 | 52.4 | 51.8 (44.3-59.2) | 50.0 / 51.8 / 53.6 |
+| India | 48.2 | 46.4 | 48.8 | 47.6 (40.2-55.1) | 64.3 / 10.7 / 67.9 |
+| Qin | 45.8 | 46.4 | 48.8 | 47.6 (40.2-55.1) | 44.6 / 64.3 / 33.9 |
+| Macedon | 63.7 | 44.0 | 45.2 | **44.6** (37.3-52.2) | 53.6 / 28.6 / 51.8 |
+| Athens | 43.5 | 46.4 | 40.5 | 43.5 (36.2-51.0) | 37.5 / 64.3 / 28.6 |
+| Outside 43-57 | **2** (Macedon, Rome) | 0 | 2 (Athens 40.5, Persia 57.1) | **0** | |
+
+Every nation is inside 43-57% over the 672 battles (Athens 43.5 and Rome 56.5 at the edges; one seed alone puts two
+nations just out, so a fresh-seed confirmation would be worth having). Rome by opponent, 24 battles each: Macedon 21,
+India 22, Qin 15, Persia 14, Athens 9, Sparta 8, Vikings 6.
+
+**Nothing else changes.** 6,000 seeded lineups (mulberry32 seed 2424; team, Friends vs computer and all against all, 1 v 1
+to 4 v 4 and 3 to 8 armies, mixed and same-nation, random levels, handicaps, fields and rematches), each army's budget
+share, cap, commander, zone, nation, team and `defaultSpec` compared between `main` and the change: 5,758 identical,
+242 different, all of them team or Friends vs computer lineups of seven or eight armies with a team holding two or more
+Macedonian or Roman armies. 24 seeded battles (12 of a 2 v 2 and 12 of a 3 v 3 round-robin of Macedon, Rome and two other
+nations each; seeds 2424, 2425) gave byte-identical result lines. The scenarios have no team battle of seven or eight
+armies and were unchanged; T1.1 identical.
