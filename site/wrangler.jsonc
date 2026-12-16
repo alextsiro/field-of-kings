@@ -9,8 +9,10 @@
   // The built page (npm run build). Files are served before the Worker runs; dist/_headers sets their headers.
   "assets": { "directory": "./dist" },
   "durable_objects": {
-    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+    // DIRECTORY (issue 29): the single site-wide list of public lobbies (worker.js, class Directory)
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }, { "name": "DIRECTORY", "class_name": "Directory" }]
   },
-  // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it).
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }]
+  // The free plan has Durable Objects with the SQLite storage backend only (the room stores nothing in it; the list keeps
+  // one small record and the room sets an alarm while its lobby is listed).
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }, { "tag": "v2", "new_sqlite_classes": ["Directory"] }]
 }

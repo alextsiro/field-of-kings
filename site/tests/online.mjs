@@ -1,7 +1,7 @@
 // Online play on the website, end to end (step 2.5): real game pages in a window-less browser (Chromium unless
 // --browser= names firefox or webkit), the relay under `wrangler dev`, the room stand-in in every page, friends joining
 // only through the invite link.
-//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [clock] [--obj] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit] [--port=8795]
+//   node tests/online.mjs [duel] [team4] [team6] [ffa7] [team8] [takeback] [watch] [allyping] [clock] [public] [--obj] [--net=good|average|poor|bad|<TT3 settings>] [--host-net=good|same|...] [--seconds=40] [--fog] [--flood] [--headed] [--browser=chromium|firefox|webkit] [--port=8795]
 // - duel:  the Classic duel (host, friend joins by link, muster, deploy, battle, friend concedes, rematch).
 // - team4: 2 v 2 of four people; team6: 3 v 3 of six; team8: 4 v 4 of eight (lobby, places taken by link, muster,
 //          battle, one team concedes, rematch for everyone).
@@ -18,6 +18,9 @@
 //          toast), and the host's "Hold" makes its own computer ally hold.
 // - clock: 2 v 2 with objectives off ended by the 8-minute clock (issue 20): the same clock end on every page, and the
 //   battle report frozen at the end on every page while men still fall on the host's field behind the end screen (issue 67).
+// - public: a public game (issue 29): the host's lobby has the Public game switch, off; switched on, a stranger's page with no
+//   link finds the game under Find a game (host's name, mode, armies, free places, no game code), joins it and is seated; the
+//   host's Remove sends the stranger back and keeps it out; the switch off takes the game off the list.
 // --obj: objectives on in every game (by default the tests switch them off, as before issue 20 made them the new modes' default).
 // team4 also tries the pause (D4): a friend pauses, every page stops and names them, another page resumes, a second
 // pause ends by itself after 60 s, a third is refused; before that it checks the lobby line that the battle ends if the
@@ -1060,6 +1063,66 @@ async function clockGame() {
   for (const p of all) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }
 
+// issue 29: a stranger finds a public game without the link and joins it
+async function publicGame() {
+  const S = 'public';
+  console.log(`\n${S}: a public 2 v 2 lobby found and joined by a stranger's page without the invite link`);
+  const lobbies = p => E(p, async () => { const r = await fetch('/lobbies', { cache: 'no-store' }); return r.json(); });
+  const host = await open();
+  await host.click('#modeSeg button[data-kind="team"]');
+  await E(host, () => setLobbySize(2));
+  await host.click('#hostBtn');
+  const link = await host.inputValue('#mpLinkTxt'), room = roomOf(link);
+  const sw = await E(host, () => { const c = document.getElementById('mpPub'); return { there: !!c, on: c && c.checked, pub: 'pub' in net.gNow, note: (document.getElementById('pubNote') || {}).textContent || '' }; });
+  check(S, sw.there && !sw.on && !sw.pub && /close open places or host anew/.test(sw.note), `the host's lobby has the Public game switch, off by default, with the note (${JSON.stringify(sw)})`);
+  await host.click('#mpPub');
+  check(S, await waitFor(host, () => net.gNow.pub === 1, null, 5000), 'switched on, the host\'s lobby says it is public');
+  // a stranger: no link, only the site's address
+  const st = await open();
+  const findShown = await E(st, () => !document.getElementById('findBtn').classList.contains('hidden'));
+  await st.click('#findBtn');
+  const found = await waitFor(st, r => !!document.querySelector(`#find [data-room="${r}"]`), room, 40000);
+  const text = found ? await st.textContent(`#find [data-room="${room}"]`) : '';
+  const code = await E(host, () => net.code);
+  check(S, findShown && found && /Player 1's game · Team battle, 4 armies · /.test(text) && /3 free places/.test(text) && !text.includes(code),
+    `a stranger's page finds it under Find a game: "${text}" (no game code)`);
+  const refresh = await E(st, () => ({ on: FIND.on, every: FIND.every, stop: FIND.stop }));
+  check(S, refresh.on && refresh.every === 15000 && refresh.stop === 300000, 'the list refreshes every 15 s while open and stops after 5 minutes without a click');
+  if (!found) return;
+  await st.click(`#find [data-room="${room}"]`);
+  await st.waitForFunction(r => typeof net === 'object' && !!net.room && location.hash === '#' + r, room, { timeout: 15000 });
+  const bad = await seat(st, 'stranger');
+  const seated = await E(host, () => LINEUP.sl.map((x, i) => ({ ...x, i })).find(x => x.k === 'p'));
+  check(S, !bad && seated && seated.nm === 'Player 2', `Join opens the room as the link does, and the stranger takes a place (${bad || 'seated as ' + (seated && seated.nm)})`);
+  if (bad || !seated) return;
+  // the entry follows: two free places now
+  let L = null;
+  for (const t0 = Date.now(); Date.now() - t0 < 25000; await sleep(1000)) { L = await lobbies(st); const g = L.games.find(x => x.room === room); if (g && g.free === 2) break; }
+  check(S, !!(L && L.games.find(x => x.room === room && x.free === 2)), 'the list shows two free places once the stranger is seated', L);
+  // Remove: the stranger goes back to the list and is not seated again
+  await host.selectOption(`#lobby select[data-f="k"][data-slot="${seated.i}"]`, 'r');
+  const back = await waitFor(st, () => net.state === 'browsing', null, 10000);
+  const placeOpen = await E(host, i => LINEUP.sl[i].k === 'o', seated.i);
+  let again = false;
+  if (await waitFor(st, () => !!document.querySelector('#mp [data-slot]'), null, 10000)) { await st.click('#mp [data-slot]'); again = await waitFor(st, () => net.state === 'lobby', null, 5000); }
+  const hostSaw = await E(host, () => LINEUP.sl.filter(x => x.k === 'p').length);
+  check(S, back && placeOpen && !again && hostSaw === 0, `Remove sends the stranger back to the list (${back}), opens the place (${placeOpen}) and keeps that page out (seated again: ${again}, ${hostSaw} seated on the host)`);
+  // the switch off: off the list
+  await host.click('#mpPub');
+  let gone = false;
+  for (const t0 = Date.now(); Date.now() - t0 < 25000 && !gone; await sleep(1000)) gone = !(await lobbies(st)).games.some(x => x.room === room);
+  check(S, gone, 'the switch off takes the game off the list');
+  await host.click('#mpPub');
+  let back2 = false;
+  for (const t0 = Date.now(); Date.now() - t0 < 25000 && !back2; await sleep(1000)) back2 = (await lobbies(st)).games.some(x => x.room === room);
+  await host.context().close(); pages.splice(pages.indexOf(host), 1);
+  let left = false;
+  for (const t0 = Date.now(); Date.now() - t0 < 25000 && !left; await sleep(1000)) left = !(await lobbies(st)).games.some(x => x.room === room);
+  check(S, back2 && left, `on again: listed again (${back2}); the host's page closes: off the list (${left})`);
+  await noErrors(S, [st]);
+  await st.context().close(); pages.splice(pages.indexOf(st), 1);
+}
+
 async function main() {
   build({ test: true });
   relay = await startRelay(Number(opt('port', 8795)));
@@ -1090,6 +1153,7 @@ async function main() {
     if (want('watch')) await game('watch', () => team('watch', 4));
     if (want('allyping')) await game('allyping', allyPing);
     if (want('clock')) await game('clock', clockGame);
+    if (want('public')) await game('public', publicGame);
   } finally {
     for (const p of pages) await p.context().close().catch(() => {});
     browser.__closing = true;   // closed by the test: not lost

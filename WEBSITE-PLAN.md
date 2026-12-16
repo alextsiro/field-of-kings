@@ -121,7 +121,7 @@ Measured in an 8-army, 72-unit battle on the large field, at the starting zoom a
 | T3.3 | A high-density screen: 2560 × 1440 at pixel ratio 2. | 45 frames a second or more. |
 | T3.4 | Window 1366 × 768 and 1024 × 768. | 55 or more; no overlapping panels (as measured in Dec 2026). |
 | T3.5 | Fog of war and the minimap on and off. | Neither costs more than 2 ms a frame. |
-| T3.6 | Loading the page on a fast line and on a 1.6 Mbit/s line. | Menu usable within 2 s and 5 s; 150 KB or less sent, fonts included. |
+| T3.6 | Loading the page on a fast line and on a 1.6 Mbit/s line. | Menu usable within 2 s and 5 s; 155 KB (158,720 bytes) or less sent, fonts included (raised from 150 KB on 16 Dec 2026, a decision the owner delegated to the sprint: the public games list of #29 adds about 1.5 KB; a second site-only file would add a request and a script hash for no gain). |
 
 ### T4 What a friend sees over a real connection (browser, two to eight pages, TT3 and TT4)
 
@@ -251,7 +251,7 @@ All changes are in the online paths (`mode` 'host' or 'guest') or behind `net.ro
 ## Later, only if wanted
 
 - A custom domain (owner buys it; pointing it at the Worker takes a few minutes).
-- A list of open games anyone can join, for players without friends at hand. This needs a second, site-wide room and some thought about strangers.
+- A list of open games anyone can join, for players without friends at hand. **Built 16 Dec 2026 (issue 29, the owner's yes to the design note on the issue)**: the `Directory` Durable Object (one for the site), fed by each room for its own public lobby, `GET /lobbies`, a "Public game" switch in the host's lobby of the new modes (off by default), "Find a game" on the menu, Remove for a joined place, a name filter, 2 public lobbies per address, 30 entries, 3-minute expiry, a daily cap of 20,000 requests to the list. Not live until the owner deploys; the design note recommends that only after the play tests (#11) and the name check (#13). See CLAUDE.md, Website, "Public games".
 - Touch controls for tablets. A larger piece of work: selecting, dragging lines and the order bar all assume a mouse.
 - Visitor counts without cookies (Cloudflare Web Analytics).
 - Install as an app and play offline (solo only).
