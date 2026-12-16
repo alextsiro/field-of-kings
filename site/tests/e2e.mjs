@@ -1084,8 +1084,14 @@ if (want('offline') && browsersFor(['chromium']).length) {
     await page.reload(); await page.waitForFunction(() => window.__stats && document.querySelector('#modeSeg button'));
     const lob = await page.evaluate(async () => ({ ctl: !!navigator.serviceWorker.controller, st: (await fetch('/lobbies')).status }));
     R.check(lob.ctl && lob.st === 404, `a controlled page's GET /lobbies goes to the server (status ${lob.st})`);
-    // (that 404, and Chromium's report of the worker letting the request pass to the network, are not errors here)
+    // Set aside, by exact text and nothing else: that 404 (the local server has no list) and its console line; and
+    // Chromium's own fetches of the manifest's three icons for the newly controlled page, which it reports as
+    // ERR_ABORTED (seen in every run; waiting for them before the reload did not help: none had started by then).
     await page.waitForTimeout(300);
+    const l404 = [`HTTP 404: ${url}lobbies`, 'console: Failed to load resource: the server responded with a status of 404 (Not Found)',
+      ...['favicon.svg', 'icon-192.png', 'icon-512.png'].map(f => `request failed: ${url}${f} net::ERR_ABORTED`)];
+    const rest = errors.filter(e => !l404.includes(e));
+    R.check(!rest.length, 'online, before going offline: no errors besides the /lobbies 404 and the icon fetches' + (rest.length ? ': ' + rest.join(' | ') : ''));
     errors.length = 0;
 
     // offline: the context has no network and the server is gone
