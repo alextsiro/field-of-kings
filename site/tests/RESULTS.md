@@ -2646,3 +2646,13 @@ worker's script and the files it keeps are fetched only 4 s after `load`, so the
 | `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 17 passed, 0 failed |
 | `wrangler dev` by hand | `/` 200 with the full content policy, X-Frame-Options DENY, nosniff, no-referrer; three `POST /v` 204, `GET /v` 405; `/stats` showed views 1 at once and views 3 a minute later with no other request in between (the timer flushed the other two) |
 | `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed, all 9 suites passed (with `find`, `about`, `public`): game 91.4%, relay 99.7%, stand-in 100%, build 97.4%, overall 92.4% |
+
+After merging `main` (#122, visitor counts; merge commit 5d539d3), same machine: CRLF on all 5,963 lines; build-check passed
+(its exact content policy check from #122 now carries `worker-src blob: 'self'`, `manifest-src 'self'` and the `/sw.js`
+rule); unit-build 71 passed; `npm run test:unit` 66; T1.1 passed; relay-unit 226. The `offline` group sets aside only the
+page-view `POST /v` that cannot reach the site while offline (and the console line for it, one each); everything else
+still counts. `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium`: 178 passed, 0 failed, 8 speed
+targets missed (reported only; other runs shared the 4 cores); `offline` 10 passed, `about` (#122) 10 passed. **T3.6:
+155,729 bytes** with fonts (menu 111,943) against 158,720: passed.
+`PERF_REPORT_ONLY=1 npm run coverage -- --quick` (every suite passed, `online duel public` among them): gate passed, game
+91.4%, relay 99.7%, stand-in 100%, build 97.6%, overall 92.4%.
