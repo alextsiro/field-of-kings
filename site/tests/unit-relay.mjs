@@ -481,22 +481,42 @@ async function directoryTests() {
     await h.patch({ g: null });
     check(G, (await D.list()).games.length === 0, 'the host leaves the lobby (its g cleared): unlisted');
     await h.patch({ g: hostG() });
+    // only the room's owner (its first page) lists it: a friend's or a stranger's page claiming to be a public host changes nothing
+    await h.patch({ g: hostG({ pub: 0 }) });
+    await f.patch({ g: hostG({ sl: places('h', 'o', 'o', 'o').map(x => x[0] === 'h' ? [...x.slice(0, 6), 'Friend'] : x) }) });
+    check(G, (await D.list()).games.length === 0, 'a friend\'s page sending a public host entry does not make a private lobby public');
+    await h.patch({ g: hostG() });
+    const s1 = await R.join();
+    await s1.patch({ g: hostG({ code: 'FAKE', sl: places('h', 'o').map(x => x[0] === 'h' ? [...x.slice(0, 6), 'Faker'] : x) }) });
+    let Ls = await D.list();
+    check(G, Ls.games.length === 1 && Ls.games[0].nm === 'Alex' && Ls.games[0].free === 2 && Ls.games[0].n === 4, 'a stranger\'s fake host entry does not overwrite the real listing', Ls);
+    await s1.patch({ g: null }); await s1.close(1000); await f.close(1006);
+    Ls = await D.list();
+    check(G, Ls.games.length === 1 && Ls.games[0].nm === 'Alex', 'and when the stranger and a friend leave, the real listing stays', Ls);
+    const f2 = await R.join();
     await h.close(1000);
     check(G, (await D.list()).games.length === 0, 'the host\'s page leaves: unlisted at once');
-    const h2 = await R.join('peer=p0123456789ac&key=0123456789abcdef');
+    const h4 = await R.join('peer=p0123456789ad&key=0123456789abcdef');
+    await h4.patch({ g: hostG() });
+    check(G, (await D.list()).games.length === 0, 'a page joining a room whose owner has left (others still in it) cannot list it');
+    await f2.close(1000); await h4.close(1000);
+    // a room whose owner's line drops, then comes back with its id and key
+    const R4 = newRoom({ DIRECTORY: D.stub }, { id: 'ROOMC', ip: '1.2.3.5', keepClock: true });
+    const h2 = await R4.join('peer=p0123456789ac&key=0123456789abcdef');
     await h2.patch({ g: hostG() });
+    check(G, (await D.rooms()).includes('ROOMC'), 'the owner of another room lists it');
     await h2.close(1006);
     check(G, (await D.list()).games.length === 0, 'also when its line drops (the place kept 10 s is not listed)');
-    const h3 = await R.join();
+    const h3 = await R4.join('peer=p0123456789ac&key=0123456789abcdef');
     await h3.send(JSON.stringify({ t: 'p', patch: { g: hostG() }, all: true }));
-    check(G, (await D.list()).games.length === 1, 'a page sending its whole presence (after a reconnect) is listed again');
+    check(G, (await D.list()).games.length === 1, 'the owner back with its id and key, sending its whole presence, is listed again');
     // heartbeat and expiry
-    clock.advance(DIR.beat - 1000); await R.room.alarm(); clock.advance(DIR.beat - 1000);
-    check(G, (await D.list()).games.length === 1 && R.ctx.storage.alarm > clock.now, 'the heartbeat every 2 minutes keeps a live lobby listed past 3 minutes');
+    clock.advance(DIR.beat - 1000); await R4.room.alarm(); clock.advance(DIR.beat - 1000);
+    check(G, (await D.list()).games.length === 1 && R4.ctx.storage.alarm > clock.now, 'the heartbeat every 2 minutes keeps a live lobby listed past 3 minutes');
     clock.advance(DIR.ttl);
     check(G, (await D.list()).games.length === 0, 'an entry not heard of for 3 minutes expires (a crashed room)');
-    R.ctx.storage.alarm = null; await h3.patch({ g: hostG({ pub: 0 }) }); await R.room.alarm();
-    check(G, R.ctx.storage.alarm === null, 'nothing listed: the alarm is not set again');
+    R4.ctx.storage.alarm = null; await h3.patch({ g: hostG({ pub: 0 }) }); await R4.room.alarm();
+    check(G, R4.ctx.storage.alarm === null, 'nothing listed: the alarm is not set again');
     // the list unreachable: the room goes on
     const R2 = newRoom({ DIRECTORY: { getByName: () => ({ fetch: async () => { throw new Error('down'); } }) } }, { id: 'ROOMB', keepClock: true });
     const a = await R2.join(), b = await R2.join();

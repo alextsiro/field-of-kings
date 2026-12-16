@@ -324,7 +324,7 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       await page.evaluate(() => { FIND.stop = 0; findFetch(); });
       const a4 = asked; await page.waitForTimeout(800);
       const idle = await page.textContent('#find');
-      R.check(asked === a4 && /The list has stopped/.test(idle), 'after the time without a click the list stops and says so');
+      R.check(asked === a4 && /\(stopped\)/.test(idle), 'after the time without a click the list stops and says so');
       await page.evaluate(() => { FIND.stop = 300000; FIND.every = 15000; });
       answer = { rest: true, games: [] };
       await page.click('#findRefresh');
@@ -332,7 +332,7 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
       R.check(asked === a4 + 1 && /Public games rest until midnight UTC/.test(await page.textContent('#find')), 'Refresh reads once more; a resting list says "Public games rest until midnight UTC"');
       answer = null;
       await page.click('#findRefresh');
-      await page.waitForFunction(() => /could not be read/.test(document.getElementById('find').textContent), null, { timeout: 5000 });
+      await page.waitForFunction(() => /Could not read the list/.test(document.getElementById('find').textContent), null, { timeout: 5000 });
       R.check(true, 'an unreadable list says so');
       answer = { rest: false, games: [game('ROOM1')] };
       await page.click('#findRefresh');

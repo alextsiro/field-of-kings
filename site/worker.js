@@ -164,8 +164,11 @@ export class Room extends DurableObject {
     } else if (kept) { back = kept; clearTimeout(kept.timer); this.gone.delete(asked); }
     const peer = back ? asked : well && !others.some(o => o.a.peer === asked) && !this.gone.has(asked) ? asked : 'p' + crypto.randomUUID().replace(/-/g, '').slice(0, 12);
     const rid = (ROOM_ID.exec(new URL(request.url).pathname) || [])[1];
+    // owner: the room's first page (on the site, the page that made the room), the only one whose lobby may be listed;
+    // kept on its connection (so through hibernation) and when it takes its place back
     const me = { peer, key, joined: back ? back.joined : Date.now() + Math.random() / 1000, presence: back ? back.presence : {}, ack: q.get('ack') === '1', held: [],
-      room: rid ? rid.toUpperCase() : '', ip: (request.headers.get('CF-Connecting-IP') || '').slice(0, 64) };
+      room: rid ? rid.toUpperCase() : '', ip: (request.headers.get('CF-Connecting-IP') || '').slice(0, 64), owner: back ? !!back.owner : !others.length && !this.gone.size,
+      ...(back && back.owner && back.pub ? { pub: back.pub } : {}) };
     server.serializeAttachment(me);
     this.heard.set(server, Date.now());
     this.send(server, { t: 'hello', you: peer, peers: others.map(o => ({ peer: o.a.peer, presence: o.a.presence })).concat([{ peer, presence: me.presence }]) });
@@ -238,7 +241,7 @@ export class Room extends DurableObject {
   // hibernating room keeps it) is the entry last sent. Decided at once (the caller saves me), told to the list in order.
   publish(me) {
     const e = lobbyEntry(me.presence.g), key = e ? JSON.stringify(e) : '';
-    if (key === (me.pub || '') || !me.room || !(this.env && this.env.DIRECTORY)) return null;
+    if (!me.owner || key === (me.pub || '') || !me.room || !(this.env && this.env.DIRECTORY)) return null;   // only the owner's lobby is listed
     me.pub = key;
     if (e) this.beat();
     return e ? this.tellList('put', { room: me.room, ip: me.ip, e }) : this.tellList('del', { room: me.room });
@@ -260,7 +263,7 @@ export class Room extends DurableObject {
   // every 2 minutes while a lobby here is listed: its entry again, so the list knows the host is still there
   async alarm() {
     let any = false;
-    for (const { a } of this.peers()) if (a.pub && a.room) { any = true; await this.tellList('put', { room: a.room, ip: a.ip, e: JSON.parse(a.pub) }); }
+    for (const { a } of this.peers()) if (a.owner && a.pub && a.room) { any = true; await this.tellList('put', { room: a.room, ip: a.ip, e: JSON.parse(a.pub) }); }
     if (any) this.beat();
   }
 
@@ -284,12 +287,12 @@ export class Room extends DurableObject {
     me.left = true;
     try { ws.serializeAttachment(null); } catch { /* already closed */ }
     if (me.replaced) return;   // the same page, on a new connection
-    if (me.pub && me.room) this.tellList('del', { room: me.room });   // the host's page left: off the list at once
+    if (me.owner && me.pub && me.room) this.tellList('del', { room: me.room });   // the owner's page left: off the list at once
     const out = JSON.stringify({ t: 'leave', peer: me.peer });
     const tell = () => { for (const o of this.peers(ws)) this.send(o.ws, out); };
     if (code === 1000 || code === 1001 || !me.key) { tell(); return; }
     const peer = me.peer;
-    this.gone.set(peer, { presence: me.presence, joined: me.joined, key: me.key,
+    this.gone.set(peer, { presence: me.presence, joined: me.joined, key: me.key, owner: me.owner,
       timer: setTimeout(() => { if (this.gone.has(peer)) { this.gone.delete(peer); tell(); } }, LIMITS.grace) });
   }
 

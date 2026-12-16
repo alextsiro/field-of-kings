@@ -2541,3 +2541,9 @@ from memory and were not re-checked online in this session.
 | `node tests/e2e.mjs` groups solo, input, storage, touch, refresh, menu, muster, orders, endscreen, lesson, tablet, find (Chromium, coverage run) | all passed, 1 speed target missed (reported only); `find`: 10 passed |
 | `xvfb-run -a node tests/e2e.mjs perf` (`PERF_REPORT_ONLY=1`) | **T3.6 bytes failed: 152 KB against 150** (main: 150 KB, at the limit; the page grows by 1.7 KB brotli, 109,474 bytes against 107,757); 5 speed targets missed, reported only |
 | `npm run coverage -- --quick` (`PERF_REPORT_ONLY=1`) | gate passed: game 91.4%, relay 100%, stand-in 100%, build 97.4%, overall 92.3% |
+
+Review round 1 (PR #115): only the room's owner (its first page) may list it; `unit-relay.mjs` 171 checks. The game's
+additions trimmed (shorter texts, one regular expression for the name filter, simpler Find code): page 109,193 bytes brotli
+(main 107,757). `xvfb-run -a node tests/e2e.mjs perf --port=8860` (`PERF_REPORT_ONLY=1`): T3.6 **154,718 bytes** with fonts
+against the 153,600 limit (main 153,320 as measured by the reviewer): still over by 1,118 bytes; whether the target rises is
+the owner's decision.
