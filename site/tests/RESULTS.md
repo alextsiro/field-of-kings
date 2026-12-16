@@ -2554,5 +2554,6 @@ tests/e2e.mjs` (Chromium, `PERF_REPORT_ONLY=1`): 162 passed; failed only T3.6 by
 installed here); 3 speed targets missed, reported only. **T3.6: 154,924 bytes** with fonts (menu 111,194) against 153,600,
 over by 1,324; `main` (2218a2b) measured the same way: 153,488 (menu 109,758), so the branch adds 1,436 bytes. `node
 tests/online.mjs duel team4 ffa7 public`: 74 passed, 1 failed (team4's resume: 1 jump, while another e2e run shared the 4
-cores); `team4` alone afterwards: 29 passed, 0 failed. `npm run coverage -- --quick`: gate passed, game 91.7%, relay 100%,
+cores); `team4` alone afterwards: 29 passed, 0 failed. The other games (`team6 team8 takeback watch allyping
+clock`): 98 passed, 0 failed, 3 timing targets missed, reported only. `npm run coverage -- --quick`: gate passed, game 91.7%, relay 100%,
 stand-in 100%, build 97.4%, overall 92.5%.
