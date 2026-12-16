@@ -281,6 +281,65 @@ async function orderTest(scn, host, friend) {
     `T4.4 a friend's order reached the host in ${hostMs} ms; the unit turned on the friend's page after ${turnMs} ms (target ${2 * delay + 200})`, { hostMs, turnMs });
 }
 
+// issue 27: in all against all every page's view is turned so its own army starts at the bottom facing up; the field
+// is drawn with that turn (the transform the ground is drawn with is read back), and a ping (Alt-click) and a right-drag
+// line made on the screen straight ahead of the army land straight ahead of it in the world, on every page: the host
+// receives each friend's ping in its presence at that point and moves the unit to that line
+async function turnedViewTest(S, host, friends) {
+  const all = [host, ...friends], rows = [];
+  for (const [i, p] of all.entries()) {
+    const v = await E(p, () => new Promise(res => {
+      const A = ARMIES[myArmy], d = ctx.drawImage;
+      ctx.drawImage = function (img, ...a) { if (img === bg) window.__bgT = ctx.getTransform(); return d.call(this, img, ...a); };
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        ctx.drawImage = d;
+        const z = cam.z, [ax, ay] = toScreen(A.ox, A.oy), [bx, by] = toScreen(A.ox + A.fwd[0] * 100, A.oy + A.fwd[1] * 100), [cx, cy] = toScreen(WORLD.w / 2, WORLD.h / 2);
+        const M = window.__bgT, mx = (M.a * A.ox + M.c * A.oy + M.e) / DPR, my = (M.b * A.ox + M.d * A.oy + M.f) / DPR;
+        res({ facing: Math.round(A.facing * 180 / Math.PI), ux: (bx - ax) / (100 * z), uy: (by - ay) / (100 * z), below: (ay - cy) / z, side: Math.abs(ax - cx) / z, drawn: Math.hypot(mx - ax, my - ay),
+          sx: Math.round(ax), sy: Math.round(ay), W, H });
+      }));
+    }));
+    rows.push(v);
+  }
+  const ok = v => Math.abs(v.ux) < 0.01 && Math.abs(v.uy + 1) < 0.01 && v.below > 300 && v.side < 1 && v.drawn < 0.5;
+  const shown = v => Math.abs(v.sx - v.W / 2) < 40 && v.sy > v.H / 2 && v.sy < v.H - 20;
+  check(S, rows.every(shown), `on every page the battle opens with the army's front centre on screen, centred and in the lower half (${rows.map(v => v.sx + ',' + v.sy).join(' ')})`, rows);
+  check(S, rows.every(ok) && new Set(rows.map(v => v.facing)).size === all.length,
+    `on every page (${all.length} starts, facings ${rows.map(v => v.facing).join(', ')} degrees) the own army stands below the field's centre (${rows.map(v => Math.round(v.below)).join(', ')}) and faces straight up the screen; the field is drawn turned the same way`, rows);
+  const pings = [], lines = [], own = [];
+  for (const [i, p] of all.entries()) {
+    // the camera on one of the army's units, that unit alone selected
+    const u = await E(p, () => {
+      const A = ARMIES[myArmy], r = regs.find(r => mine(r) && r.alive && !r.flee && !r.wait && !r.hero && !r.engFlag);
+      [cam.x, cam.y] = w2v(r.x, r.y); cam.z = 1; clampCam(); selected.clear(); selected.add(r);
+      const [sx, sy] = toScreen(r.x, r.y);
+      return { id: r.id, x: r.x, y: r.y, fx: A.fwd[0], fy: A.fwd[1], facing: A.facing, sx, sy, z: cam.z, seq: net.pingSeq || 0 };
+    });
+    await p.keyboard.down('Alt'); await p.mouse.click(u.sx, u.sy - 120); await p.keyboard.up('Alt');
+    own.push(await E(p, () => { const q = pings[pings.length - 1]; return q ? [q.x, q.y] : null; }));
+    pings.push({ i, peer: await E(p, () => myPeer()), want: [u.x + u.fx * 120 / u.z, u.y + u.fy * 120 / u.z], seq: u.seq + 1 });
+    await p.mouse.move(u.sx, u.sy - 100); await p.mouse.down({ button: 'right' });
+    await p.mouse.move(u.sx, u.sy - 180, { steps: 8 }); await p.mouse.up({ button: 'right' });
+    lines.push({ i, id: u.id, want: [u.x + u.fx * 100 / u.z, u.y + u.fy * 100 / u.z], facing: u.facing });
+  }
+  await sleep(1500);
+  const got = await E(host, P => {
+    const peers = net.room.peers();
+    return P.map(q => { if (q.i === 0) return null; const x = peers.find(e => e.peer === q.peer), pg = x && x.presence.pg; return pg && pg[0] === q.seq ? [pg[1], pg[2]] : 'missing'; });
+  }, pings);
+  const pOk = pings.map((q, k) => {
+    const a = own[k], b = got[k];
+    return !!a && Math.hypot(a[0] - q.want[0], a[1] - q.want[1]) < 2 && (k === 0 || (Array.isArray(b) && Math.hypot(b[0] - q.want[0], b[1] - q.want[1]) < 2));
+  });
+  check(S, pOk.every(Boolean), `an Alt-click 120 px above a unit pings the point 120 / zoom straight ahead of the army on every page, and the host reads each friend's ping there (${pOk.filter(Boolean).length} of ${all.length})`,
+    pings.map((q, k) => ({ want: q.want.map(Math.round), own: own[k], host: got[k] })));
+  const at = await E(host, L => L.map(l => { const r = byId.get(l.id); return { tx: r.tx, ty: r.ty, f: r.tfacing }; }), lines);
+  const lOk = lines.map((l, k) => Math.hypot(at[k].tx - l.want[0], at[k].ty - l.want[1]) < 3 && Math.abs(angDiffN(at[k].f, l.facing)) < 0.05);
+  check(S, lOk.every(Boolean), `a right-drag up the screen from 100 px above a unit lines it up 100 / zoom straight ahead of its army, facing the army's way, on the host for every page's order (${lOk.filter(Boolean).length} of ${all.length})`,
+    lines.map((l, k) => ({ want: l.want.map(Math.round), got: [Math.round(at[k].tx), Math.round(at[k].ty)], f: at[k].f, facing: l.facing })));
+}
+const angDiffN = (a, b) => { let d = (a || 0) - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+
 // issue 46: how each page keeps up, printed as a note: frames a second, battle and drawing ms a frame, snapshots a second
 // and ms since the newest one (friends), and how far the page's newest news is behind the host's battle time
 async function rates(S, label, host, friends) {
@@ -564,6 +623,7 @@ async function team(S, size, kind = 'team') {
   const field = await E(host, () => ({ armies: ARMIES.length, units: regs.filter(r => !r.ghost).length, map: mapId, fs: FS }));
   note(S, `${field.armies} armies, ${field.units} units, map ${field.map}, field scale ${field.fs}`);
   await rates(S, 'battle start', host, friends);
+  if (kind === 'ffa') await turnedViewTest(S, host, friends);
   await orderTest(S, host, foe);
   await watch(S, host, kind === 'ffa' ? friends.slice(0, 2) : [ally, foe].filter(Boolean), SECONDS);
   const largest = await E(host, () => window.__stats.bytesOut);
