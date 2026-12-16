@@ -2547,3 +2547,12 @@ additions trimmed (shorter texts, one regular expression for the name filter, si
 (main 107,757). `xvfb-run -a node tests/e2e.mjs perf --port=8860` (`PERF_REPORT_ONLY=1`): T3.6 **154,718 bytes** with fonts
 against the 153,600 limit (main 153,320 as measured by the reviewer): still over by 1,118 bytes; whether the target rises is
 the owner's decision.
+
+After merging `main` (#116, turned view; merge commit d40e49d), 16 Dec 2026, same machine: CRLF every line; build-check
+passed; unit-build 53; `npm run test:unit` 66; T1.1 passed; relay-unit 171; scenarios 40 passed. `xvfb-run -a node
+tests/e2e.mjs` (Chromium, `PERF_REPORT_ONLY=1`): 162 passed; failed only T3.6 bytes and Firefox/WebKit not starting (not
+installed here); 3 speed targets missed, reported only. **T3.6: 154,924 bytes** with fonts (menu 111,194) against 153,600,
+over by 1,324; `main` (2218a2b) measured the same way: 153,488 (menu 109,758), so the branch adds 1,436 bytes. `node
+tests/online.mjs duel team4 ffa7 public`: 74 passed, 1 failed (team4's resume: 1 jump, while another e2e run shared the 4
+cores); `team4` alone afterwards: 29 passed, 0 failed. `npm run coverage -- --quick`: gate passed, game 91.7%, relay 100%,
+stand-in 100%, build 97.4%, overall 92.5%.
