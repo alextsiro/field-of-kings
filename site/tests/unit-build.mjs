@@ -103,8 +103,8 @@ try {
     const cspOf = h => (h.match(/script-src ([^;]*)/) || [])[1];
     ok(cspOf(fs.readFileSync(path.join(distLF, '_headers'), 'utf8')) === cspOf(headersN), 'a copy with LF endings gives the same script hashes');
   }
-  ok(/^\/\*\n {2}Content-Security-Policy: .*\n {2}X-Frame-Options: DENY\n {2}X-Content-Type-Options: nosniff\n {2}Referrer-Policy: no-referrer\n$/.test(headersN),
-    '_headers: one rule for every path with the policy and three more headers');
+  ok(/^\/\*\n {2}Content-Security-Policy: .*\n {2}X-Frame-Options: DENY\n {2}X-Content-Type-Options: nosniff\n {2}Referrer-Policy: no-referrer\n\/sw\.js\n {2}Cache-Control: no-cache\n$/.test(headersN),
+    '_headers: one rule for every path with the policy and three more headers, and /sw.js always checked with the site');
 
   // ---------- 4. TT3: the stand-in's bad-connection settings ----------
   const shim = fs.readFileSync(path.join(SITE, 'room-shim.js'), 'utf8');
@@ -157,6 +157,75 @@ try {
     fs.writeFileSync(path.join(repo, 'NOTES.txt'), 'not part of the page'); expect(`${pkgVersion}+${short}`, 'only an unrelated file changed (and dist/ written)');
     fs.rmSync(path.join(repo, '.git'), { recursive: true, force: true });
     expect(pkgVersion, 'no git repository: the package version alone');
+  }
+
+  // ---------- 6. the app: manifest, icons, service worker, content policy (issue 117) ----------
+  {
+    const man = JSON.parse(fs.readFileSync(path.join(distN, 'manifest.webmanifest'), 'utf8'));
+    ok(man.name === 'Field of Kings' && man.start_url === '/' && man.scope === '/' && man.display === 'standalone',
+      `manifest: name "${man.name}", start_url ${man.start_url}, scope ${man.scope}, display ${man.display}`);
+    const pngSize = f => { const b = fs.readFileSync(path.join(distN, f)); return b.toString('hex', 0, 8) === '89504e470d0a1a0a' ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null; };
+    const pngs = man.icons.filter(i => i.type === 'image/png');
+    ok(pngs.length === 2 && pngs.every(i => { const d = pngSize(i.src.slice(1)); return d && i.sizes === d.join('x'); }) && pngs.some(i => i.sizes === '512x512') && pngs.some(i => i.sizes === '192x192'),
+      'manifest: PNG icons of 192 and 512 pixels, each file a PNG of the size it claims');
+    ok(man.icons.every(i => /^\/[\w.-]+$/.test(i.src) && fs.existsSync(path.join(distN, i.src.slice(1)))), 'manifest: every icon is a file of this site');
+    ok(man.icons.some(i => i.src === '/favicon.svg') && fs.readFileSync(path.join(distN, 'favicon.svg')).equals(fs.readFileSync(path.join(SITE, 'static', 'favicon.svg'))),
+      "manifest: the crown emblem's own favicon.svg is one of the icons");
+    ok((htmlN.match(/<link rel="manifest" href="\/manifest\.webmanifest">/g) || []).length === 1, 'the page links the manifest once');
+    const csp = (headersN.match(/Content-Security-Policy: (.*)/) || [])[1] || '';
+    ok(/(^|; )worker-src blob: 'self'(;|$)/.test(csp) && /(^|; )manifest-src 'self'(;|$)/.test(csp), "content policy: worker-src blob: 'self' and manifest-src 'self'");
+    ok(!/https?:|\*|unsafe-eval/.test(csp.replace("style-src 'self' 'unsafe-inline'", '')), 'content policy: nothing from other sites, no eval');
+    const sw = fs.readFileSync(path.join(distN, 'sw.js'), 'utf8');
+    ok(sw.includes(`var V = '${rN.version}'`) && !/\{\{/.test(sw), `sw.js carries the build's version (${rN.version}) and no placeholder`);
+    const keep = JSON.parse((sw.match(/var KEEP = (\[.*\]);/) || [])[1] || '[]');
+    ok(keep[0] === '/' && keep.slice(1).every(f => fs.existsSync(path.join(distN, f.slice(1)))) &&
+      ['/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/fonts/cinzel-latin.woff2', '/fonts/inter-latin.woff2'].every(f => keep.includes(f)),
+      `sw.js keeps the page, the manifest, the icons and the fonts, all files of the build (${keep.length})`);
+    ok(!/register\(/.test(scriptsOf(htmlN)[0]) && /serviceWorker\.register\('\/sw\.js'\)/.test(scriptsOf(htmlN)[1]), "the worker is registered by the wrapper's page script");
+    ok(!/serviceWorker/.test(scriptsOf(htmlN)[3]), "the game's script knows nothing of the worker");
+
+    // The worker itself, run here with a fake browser: what it answers and what it leaves to the network.
+    const sandbox = () => {
+      const L = {}, store = new Map(), net = { up: true, calls: [] };
+      const resp = (body, ok = true) => ({ ok, type: 'basic', body, clone() { return resp(body, ok); } });
+      const cache = { put: async (k, r) => { store.set(k, r.body); }, match: async k => store.has(k) ? resp(store.get(k)) : undefined, addAll: async rs => { for (const r of rs) store.set(r.url, 'kept ' + r.url); } };
+      const self = { location: { origin: 'https://site.test' }, addEventListener: (t, f) => { L[t] = f; }, skipWaiting: async () => {} };
+      const env = {
+        self, Request: class { constructor(u, o) { this.url = u; this.cache = o && o.cache; } }, URL,
+        caches: { open: async () => cache, match: async k => store.has(k) ? resp(store.get(k)) : undefined, keys: async () => ['fok-old', 'other', 'fok-' + rN.version], delete: async k => { net.deleted = (net.deleted || []).concat(k); } },
+        fetch: async r => { net.calls.push(r.url); if (!net.up) throw new TypeError('offline'); return resp('fresh ' + r.url); },
+        Response: { error: () => ({ error: true }) },
+      };
+      new Function(...Object.keys(env), sw)(...Object.values(env));
+      const ask = async (url, method = 'GET', mode = 'cors') => {
+        let p = null; const waits = [];
+        L.fetch({ request: { url: 'https://site.test' + url, method, mode }, respondWith: x => { p = x; }, waitUntil: x => waits.push(x) });
+        const r = p && await p; await Promise.all(waits); return r;
+      };
+      return { L, store, net, ask };
+    };
+    const t = sandbox();
+    let w; t.L.install({ waitUntil: x => { w = x; } }); await w;
+    ok(keep.every(k => t.store.get(k) === 'kept ' + k), 'install keeps every listed file');
+    t.L.activate({ waitUntil: x => { w = x; } }); await w;
+    ok(String(t.net.deleted) === 'fok-old', "activate removes the older builds' copies only");
+    const left = [];
+    for (const [u, m, mode] of [['/room/ABC234', 'GET'], ['/lobbies', 'GET'], ['/v', 'GET'], ['/stats', 'GET'], ['/stats/day', 'GET'], ['/', 'POST', 'navigate'], ['/lobbies', 'POST'], ['/preview.jpg', 'GET'], ['/other.html', 'GET', 'navigate']]) {
+      const n = t.net.calls.length; const r = await t.ask(u, m, mode);
+      if (r || t.net.calls.length !== n) left.push(m + ' ' + u);
+    }
+    ok(!left.length, 'the relay (/room/), /lobbies, /v, /stats, other requests than GET and unlisted files go to the network untouched' + (left.length ? ': answered ' + left.join(', ') : ''));
+    t.store.set('/', 'old page');
+    let r = await t.ask('/?x=1', 'GET', 'navigate');
+    ok(r && r.body === 'fresh https://site.test/?x=1' && t.store.get('/') === r.body, 'online: the page comes from the network first and the copy is renewed');
+    t.net.up = false;
+    r = await t.ask('/', 'GET', 'navigate');
+    ok(r && r.body === 'fresh https://site.test/?x=1', 'offline: the kept page answers');
+    r = await t.ask('/fonts/inter-latin.woff2');
+    ok(r && r.body === 'kept /fonts/inter-latin.woff2', 'offline: the kept fonts answer');
+    t.store.clear();
+    r = await t.ask('/');
+    ok(r && r.error, 'offline with nothing kept: a network error, not an empty page');
   }
 
   // the real game file was read, never written

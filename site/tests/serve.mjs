@@ -16,7 +16,7 @@ const root = path.resolve(process.argv[3] && !process.argv[3].startsWith('--') ?
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
-  '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
 };
 // Never serve the original game's material, even on this computer.
 const BLOCKED = ['Alexander_Win_ISO_EN', 'Extracted Assets', 'tools', '.git', 'node_modules'];
@@ -78,7 +78,7 @@ export function startServer(p = port, r = root) {
       if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found'); return; }
       const type = TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream';
       // Text is sent brotli-compressed when the browser accepts it, as Cloudflare does, so sizes measured here match the site's.
-      if (/^(text\/|image\/svg|application\/json)/.test(type) && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
+      if (/^(text\/|image\/svg|application\/(json|manifest))/.test(type) && /\bbr\b/.test(req.headers['accept-encoding'] || '')) {
         const body = zlib.brotliCompressSync(fs.readFileSync(file));
         res.writeHead(200, { 'content-type': type, 'content-encoding': 'br', 'content-length': body.length, 'cache-control': 'no-store', vary: 'accept-encoding' });
         res.end(body); return;

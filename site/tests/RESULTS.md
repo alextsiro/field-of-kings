@@ -2593,6 +2593,33 @@ test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 pa
 (36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
 `node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
 
+## Install as an app, solo offline (issue 117), 16 Dec 2026, branch issue-117-install-app on f0340a9
+
+Linux, 4 cores shared with other runs, Playwright 1.65.2 with the installed Chromium (window-less and in xvfb); Firefox and
+WebKit are not installed here. Nothing in the game file changed.
+
+| Command | Result |
+|---|---|
+| CRLF check of the game file | every line CRLF (5,963 of 5,963) |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | 71 passed (53 before; group 6, the app: 18) |
+| `npm run test:unit` | 66 passed |
+| `node tests/t1.mjs 1.1` | passed (Classic identical) |
+| `npm run test:relay-unit` | 183 passed |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium` | 171 passed, 0 failed, 5 speed targets missed (reported only); `offline`: 10 passed |
+| `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 16 passed, 0 failed, 1 timing target missed (T4.3, reported only) |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed: game 91.4%, relay 99.6%, stand-in 100%, build 97.6%, overall 92.3%; every suite passed |
+| after shortening `app.js`'s comment: build-check, unit-build, `xvfb-run -a node tests/e2e.mjs offline perf` | passed; 71; 23 passed, 0 failed, 4 speed targets missed (reported only) |
+
+The e2e `offline` group (15 s): the manifest and its three icons served; the service worker registered about 4.8 s after the
+check began (registration waits 4 s after `load`) and keeping `/`, the manifest, the icons and both fonts; a controlled
+page's `GET /lobbies` still reaches the server; with the context offline and the server stopped, the kept page starts,
+both fonts load, Host, Join and Find are off with the note, and a solo Classic battle runs to the end screen with no
+errors; back online with a second build served on the same port, the next start shows the new build and the following
+offline start shows it from the renewed copy.
+
+**T3.6**: 155,369 bytes with both fonts (menu 111,583; 155,503 before the comment was shortened) against 158,720, passed (`main` 153,488-153,569 in earlier runs). The
+worker's script and the files it keeps are fetched only 4 s after `load`, so they are not in T3.6's count.
 ## Woods: a new battlefield (issue 118), 16 Dec 2026, branch issue-118-woods on f0340a9
 
 `MAPS.woods`: three woods (west, centre, east) in the no man's land between the armies, clear of every deploy zone
@@ -2651,6 +2678,16 @@ machine) and its online duel passed; the same e2e groups were then run by hand w
 | `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 17 passed, 0 failed |
 | `wrangler dev` by hand | `/` 200 with the full content policy, X-Frame-Options DENY, nosniff, no-referrer; three `POST /v` 204, `GET /v` 405; `/stats` showed views 1 at once and views 3 a minute later with no other request in between (the timer flushed the other two) |
 | `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed, all 9 suites passed (with `find`, `about`, `public`): game 91.4%, relay 99.7%, stand-in 100%, build 97.4%, overall 92.4% |
+
+After merging `main` (#122, visitor counts; merge commit 5d539d3), same machine: CRLF on all 5,963 lines; build-check passed
+(its exact content policy check from #122 now carries `worker-src blob: 'self'`, `manifest-src 'self'` and the `/sw.js`
+rule); unit-build 71 passed; `npm run test:unit` 66; T1.1 passed; relay-unit 226. The `offline` group sets aside only the
+page-view `POST /v` that cannot reach the site while offline (and the console line for it, one each); everything else
+still counts. `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium`: 178 passed, 0 failed, 8 speed
+targets missed (reported only; other runs shared the 4 cores); `offline` 10 passed, `about` (#122) 10 passed. **T3.6:
+155,729 bytes** with fonts (menu 111,943) against 158,720: passed.
+`PERF_REPORT_ONLY=1 npm run coverage -- --quick` (every suite passed, `online duel public` among them): gate passed, game
+91.4%, relay 99.7%, stand-in 100%, build 97.6%, overall 92.4%.
 ## Challenges: three solo battles with a goal (issue 119), 16 Dec 2026, branch issue-119-challenges on f0340a9
 
 Linux (cloud machine), window-less Chromium 1243's headless shell (Playwright 1.65.2 asks for 1255, which could not be
@@ -2719,3 +2756,10 @@ old battles passed unchanged, the three Woods battles rewritten with `--update` 
 Classic round-robin on the new Woods (same 112 jobs, seeds 7000-7111): Vikings 85.7%, India 67.9, Rome 57.1, Macedon
 46.4, Sparta 46.4, Athens 42.9, Qin 35.7, Persia 17.9; mean 165 s. Still not within 40-60% (Vikings, India, Persia,
 Qin out): reported, not tuned.
+
+Review round 1 (PR #123), 16 Dec 2026, after merging `main` (#124 Woods, #125 Challenges): the `offline` group no longer
+clears every error after the `/lobbies` check; it sets aside, by exact text, only that 404 and its console line and
+Chromium's ERR_ABORTED reports of the manifest's three icons for the newly controlled page (waiting for them before the
+reload did not help: none had started), and checks nothing else is left. build-check passed; unit-build 71; T1.1 passed;
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs offline about perf --browsers=chromium`: 36 passed, 0 failed, 2 speed
+targets missed (reported only). **T3.6: 158,372 bytes** with fonts (menu 114,586) against 158,720: passed, 348 bytes left.

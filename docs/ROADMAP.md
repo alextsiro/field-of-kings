@@ -139,7 +139,7 @@ Goal: more devices and more ways in.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 117 | Install the game as an app and play solo offline | M | |
+| 117 | Install the game as an app and play solo offline: built 16 Dec 2026 (PR, not deployed) | M | |
 | 26 | Touch controls for tablets: built; only the WebKit run is left | L | WebKit in a session or Actions on |
 | 28 | Own domain for the site | S | owner, 13 |
 
