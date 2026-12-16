@@ -92,7 +92,56 @@ Goal: more people can play. All optional; most need the owner's yes.
 | 27 | All against all: a view turned toward the centre for every player: built 16 Dec 2026 (owner's yes 16 Dec 2026; every player's view turns freely by the army's facing, Chromium tested) | M | owner |
 | 28 | Own domain for the site | S | 13 |
 | 29 | A list of open games anyone can join | L | 7, 11 |
-| 30 | Visitor counts without cookies, and install as an app | M | 11 |
+| 30 | Visitor counts without cookies, and install as an app: moved to M7 (counts) and #117 (install), 16 Dec 2026 | M | 11 |
+
+## The second roadmap (16 Dec 2026): M6 to M9
+
+M1 to M5 are built except what waits for people or for WebKit. The owner left this roadmap to the sprint ("take initiative", 16 Dec 2026, 19:48 UTC). Order: M6 first (nothing new reaches players until the owner deploys), M7 beside it, then M8; M9 when wanted. Issues #11, #13, #14 moved from M2 to M6, #30 from M5 to M7, #26 and #28 from M5 to M9; #29 (public games) and #68 stay where they were.
+
+```
+M6 Go live ──> M7 Watch real play ──> M8 More to play
+                                  └──> M9 Reach
+```
+
+### M6 Go live
+
+Goal: the current build on the site and the shared page, checked by real people, under a name that has been checked.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 13 | Check the name "Field of Kings" (O10): agent's report done 13 Dec 2026, medium risk; the owner decides | S | owner |
+| 11 | Play tests with real people on the live site (T8.2 to T8.4): sheet drafted 13 Dec 2026 | M | owner |
+| 120 | Deploy the newest build to the website (eighth deploy) | S | owner, 13, 11 |
+| 14 | Bring the shared artifact page up to date | S | owner |
+
+### M7 Watch real play
+
+Goal: know how the game is used and where it breaks, without tracking anyone.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 30 | Visitor counts in the Worker (no script, no cookie, nothing about a person): decided 16 Dec 2026; install as an app split out to #117 | M | |
+
+Faults found in the play tests (#11) become issues here.
+
+### M8 More to play
+
+Goal: new things to do in the game, original to it.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 118 | A new battlefield: Woods (forest slows, breaks formations, hides) | L | |
+| 119 | Challenges: three solo battles with a goal | M | |
+
+### M9 Reach
+
+Goal: more devices and more ways in.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 117 | Install the game as an app and play solo offline | M | |
+| 26 | Touch controls for tablets: built; only the WebKit run is left | L | WebKit in a session or Actions on |
+| 28 | Own domain for the site | S | owner, 13 |
 
 ## Labels
 
