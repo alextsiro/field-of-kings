@@ -19,7 +19,7 @@ const rows = a._.flatMap(f => readLines(f));
 const errs = rows.filter(r => r.err);
 const ok = rows.filter(r => !r.err);
 const pct = v => (100 * v).toFixed(1).padStart(5);
-const groupOf = r => r.kind === 'ffa' ? `all against all of ${r.facs.length}` : (() => {
+const groupOf = r => r.kind === 'ffa' ? `all against all of ${r.facs.length}` : r.kind === 'classic' ? `Classic at ${r.lvl || 'major'}` : (() => {
   const n0 = r.teams.filter(t => t === 0).length, n1 = r.teams.length - n0;
   return `${r.kind === 'bots' ? 'friends vs computer' : 'team'} ${n0}v${n1}${r.kind === 'bots' ? ' at ' + (r.lvl || 'major') : ''}`;
 })();

@@ -1044,56 +1044,57 @@ group('laneAhead', () => {
 // issue 118: the Woods battlefield and its forest helpers
 group('woods', () => {
   const cav = { t: { cav: true, range: 0 } }, inf = { t: { brace: true, range: 200 } };
-  check('MAPS.woods: three to five woods, mirrored through the centre; no other map has any; scaled on the large field', () => {
+  check('MAPS.woods: two woods on the wings (issue 126: none in the centre), mirrored through the centre; no other map has any; scaled on the large field', () => {
     const Wd = MAPS.woods.woods;
-    assert.ok(Wd.length >= 3 && Wd.length <= 5, 'patches: ' + Wd.length);
+    assert.equal(Wd.length, 2, 'patches: ' + Wd.length);
     for (const k of Wd) assert.ok(Wd.some(o => o.x === 3200 - k.x && o.y === 2000 - k.y && o.rx === k.rx), 'mirrored: ' + k.x);
     for (const id of ['plain', 'river', 'hills', 'crossroads']) assert.equal(MAPS[id].woods, undefined, id);
     for (const n of [3, 4, 8]) { G.setField('crossroads', n); assert.equal(G.MAP.woods, undefined); assert.equal(G.woodIdx(G.WORLD.w / 2, G.WORLD.h / 2), -1); }
     G.setField('woods', 6);
     assert.deepEqual(G.MAP.woods, Wd.map(k => ({ x: k.x * 1.5, y: k.y * 1.5, rx: k.rx * 1.5, ry: k.ry * 1.5 })));
-    assert.equal(G.woodIdx(2400, 1500), 1); assert.equal(G.woodIdx(1600, 1000), -1);
+    assert.equal(G.woodIdx(510, 1500), 0); assert.equal(G.woodIdx(2400, 1500), -1); assert.equal(G.woodIdx(1600, 1000), -1);
     G.setMap('woods'); assert.equal(G.mapId, 'woods'); assert.equal(G.MAP, MAPS.woods);
   });
   check('woodIdx, inWood, pikeWall: inside and outside each wood', () => {
     G.setMap('woods');
-    assert.equal(G.woodIdx(340, 1000), 0); assert.equal(G.woodIdx(1600, 1000), 1); assert.equal(G.woodIdx(3200 - 340, 1000), 2);
+    assert.equal(G.woodIdx(340, 1000), 0); assert.equal(G.woodIdx(1600, 1000), -1); assert.equal(G.woodIdx(3200 - 340, 1000), 1);
     assert.equal(G.woodIdx(340 + 249, 1000), 0); assert.equal(G.woodIdx(340 + 251, 1000), -1); assert.equal(G.woodIdx(340, 1000 + 151), -1);
     assert.equal(G.woodIdx(1600, 400), -1);
-    assert.equal(G.inWood({ x: 1600, y: 1000 }), true); assert.equal(G.inWood({ x: 1600, y: 1500 }), false);
-    assert.equal(G.pikeWall({ ...inf, x: 1600, y: 1000 }), false); assert.equal(G.pikeWall({ ...inf, x: 1600, y: 1500 }), true);
-    G.setMap('plain'); assert.equal(G.woodIdx(340, 1000), -1); assert.equal(G.pikeWall({ ...inf, x: 1600, y: 1000 }), true);
+    assert.equal(G.inWood({ x: 340, y: 1000 }), true); assert.equal(G.inWood({ x: 340, y: 1500 }), false);
+    assert.equal(G.pikeWall({ ...inf, x: 340, y: 1000 }), false); assert.equal(G.pikeWall({ ...inf, x: 340, y: 1500 }), true);
+    G.setMap('plain'); assert.equal(G.woodIdx(340, 1000), -1); assert.equal(G.pikeWall({ ...inf, x: 340, y: 1000 }), true);
   });
   check('terrainSpeed: 0.7 on foot, 0.5 on horse or chariot in a wood, 1 outside', () => {
     set('rules', { obj: false, clock: 12, hc: { mac: 100, per: 100 }, x: 0, fl: 0 }); set('time', 0);
     G.setMap('woods');
-    assert.equal(G.terrainSpeed(1600, 1000, 0, 1), 0.7); assert.equal(G.terrainSpeed(1600, 1000, 0, 1, true), 0.5);
-    assert.equal(G.terrainSpeed(1600, 600, 0, 1, true), 1);
-    G.setMap('plain'); assert.equal(G.terrainSpeed(1600, 1000, 0, 1, true), 1);
+    assert.equal(G.terrainSpeed(340, 1000, 0, 1), 0.7); assert.equal(G.terrainSpeed(340, 1000, 0, 1, true), 0.5);
+    assert.equal(G.terrainSpeed(340, 600, 0, 1, true), 1); assert.equal(G.terrainSpeed(1600, 1000, 0, 1, true), 1, 'no wood in the centre');
+    G.setMap('plain'); assert.equal(G.terrainSpeed(340, 1000, 0, 1, true), 1);
   });
   check('rangeOf and rangeTo: half the range out of a wood and into one', () => {
     G.setMap('woods');
-    const a = { t: { range: 200 }, x: 1600, y: 600 }, b = { t: { range: 200 }, x: 1600, y: 1000 };
+    const a = { t: { range: 200 }, x: 340, y: 600 }, b = { t: { range: 200 }, x: 340, y: 1000 };
     assert.equal(G.rangeOf(a), 200); assert.equal(G.rangeOf(b), 100);
-    assert.equal(G.rangeTo(a, b), 100); assert.equal(G.rangeTo(b, a), 100); assert.equal(G.rangeTo(b, b), 50); assert.equal(G.rangeTo(a, { x: 1600, y: 700 }), 200);
+    assert.equal(G.rangeTo(a, b), 100); assert.equal(G.rangeTo(b, a), 100); assert.equal(G.rangeTo(b, b), 50); assert.equal(G.rangeTo(a, { x: 340, y: 700 }), 200);
     G.setMap('plain'); assert.equal(G.rangeTo(b, a), 200);
   });
   check('sightCan: a unit in a wood is seen within 250 from outside it, as usual from inside the same wood', () => {
     G.setMap('woods');
-    const e = { x: 1600, y: 1000 };
-    assert.equal(G.sightCan({ x: 1600, y: 1249 }, e), true); assert.equal(G.sightCan({ x: 1600, y: 1260 }, e), false);
-    assert.equal(G.sightCan({ x: 1800, y: 1000 }, e), true); assert.equal(G.sightCan({ x: 1600, y: 1000 }, { x: 1600, y: 1400 }), true);
+    const e = { x: 340, y: 1000 };
+    assert.equal(G.sightCan({ x: 340, y: 1249 }, e), true); assert.equal(G.sightCan({ x: 340, y: 1260 }, e), false);
+    assert.equal(G.sightCan({ x: 540, y: 1000 }, e), true); assert.equal(G.sightCan({ x: 340, y: 1000 }, { x: 340, y: 1400 }), true);
     assert.equal(G.sightCan({ x: 340, y: 1000 }, { x: 900, y: 1000 }), true, 'out of a wood the sight is as usual');
-    G.setMap('plain'); assert.equal(G.sightCan({ x: 1600, y: 1260 }, e), true);
+    G.setMap('plain'); assert.equal(G.sightCan({ x: 340, y: 1260 }, e), true);
   });
   check('woodSkirt: horse heading through a wood goes round it; nothing when the way is clear, the goal or the unit is in a wood', () => {
     G.setMap('woods');
-    const r = { ...cav, x: 1600, y: 1500 };
-    const p = G.woodSkirt(r, 1700, 500);
+    const r = { ...cav, x: 2860, y: 1500 };
+    const p = G.woodSkirt(r, 2760, 500);
     assert.ok(p && G.woodIdx(p[0], p[1]) === -1, 'a point outside the wood: ' + p);
-    assert.ok(Math.abs(p[1] - 1000) < 80 && Math.abs(p[0] - 1600) > 260, 'beside the wood: ' + p);
-    assert.equal(G.woodSkirt(r, 2400, 1500), null); assert.equal(G.woodSkirt(r, 1600, 1000), null);
-    assert.equal(G.woodSkirt({ ...cav, x: 1600, y: 1000 }, 1600, 300), null);
+    assert.ok(Math.abs(p[1] - 1000) < 80 && Math.abs(p[0] - 2860) > 250, 'beside the wood: ' + p);
+    assert.equal(G.woodSkirt(r, 2000, 1500), null); assert.equal(G.woodSkirt(r, 2860, 1000), null);
+    assert.equal(G.woodSkirt({ ...cav, x: 2860, y: 1000 }, 2860, 300), null);
+    assert.equal(G.woodSkirt({ ...cav, x: 1600, y: 1500 }, 1700, 500), null, 'no wood in the centre');
   });
   check('deploy zones clear of woods, with and without a forward camp: Classic, team battles, Friends vs computer, all against all of 3 to 8', () => {
     const fwd = { st: { k: 'fwd' } };

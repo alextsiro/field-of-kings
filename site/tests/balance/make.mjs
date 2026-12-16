@@ -15,6 +15,9 @@
 //       Friends vs computer: --size unhandicapped 'peer' armies of one nation (the friends, team 0) against as many
 //       computer armies ('ai' at --level, with its budget factor) of another; every ordered pair of different nations
 //       (plus --same: also each nation against itself), the three team fields in turn.
+//   node tests/balance/make.mjs classic --maps woods [--rounds 2] [--level major] [--seed 1] --out cw.jsonl  (issue 126)
+//       Classic round-robin: every ordered pair of different nations, south against north, computer both sides at
+//       --level (both with its handicaps), Historical picks as the menu's solo battle, extras off unless --x.
 //   node tests/balance/make.mjs ffamix --armies 4 [--count 120] [--seed 1] --out ffamix4.jsonl       (issue 24)
 //       all against all by nation: every battle draws --armies different nations at random (a balanced design: each
 //       nation appears equally often, at every start place in turn), on Crossroads.
@@ -67,6 +70,15 @@ if (what === 'rr' && a.against != null) {
   const teams = [...Array(size).fill(0), ...Array(size).fill(1)];
   for (let r = 0; r < rounds; r++) pairs.forEach(([f, g], p) =>
     add({ kind: 'team', map: maps[(p + r) % maps.length], facs: [...Array(size).fill(f), ...Array(size).fill(g)], teams }));
+} else if (what === 'classic') {
+  // Classic round-robin (issue 126): every ordered pair of different nations (the first in the south), --rounds times,
+  // the fields of --maps in turn (default the three Classic fields; --maps woods for Woods); computer both sides at --level
+  const rounds = Number(a.rounds || 2), lvl = String(a.level || 'major');
+  if (!['captain', 'major', 'general'].includes(lvl)) throw new Error('--level captain, major or general');
+  const pairs = [];
+  for (const f of nations) for (const g of nations) if (f !== g && (!a.vs || f === a.vs || g === a.vs)) pairs.push([f, g]);
+  for (let r = 0; r < rounds; r++) pairs.forEach(([f, g], p) =>
+    add({ kind: 'classic', map: maps[(p + r) % maps.length], facs: [f, g], teams: [0, 1], lvl }));
 } else if (what === 'bots') {
   // Friends vs computer (issue 24): team 0 the friends ('peer'), team 1 the computer at --level
   const size = Number(a.size || 2), lvl = String(a.level || 'major'), rounds = Number(a.rounds || 1);
@@ -104,7 +116,7 @@ if (what === 'rr' && a.against != null) {
   for (const f of which) for (let r = 0; r < rounds; r++) for (let sw = 0; sw < n; sw++)
     add({ kind: 'ffa', map: maps[r % maps.length], facs: Array(n).fill(f), sw });
 } else {
-  console.error('usage: node tests/balance/make.mjs rr|mixed|ffa|bots|ffamix [options] --out jobs.jsonl  (see the top of this file)');
+  console.error('usage: node tests/balance/make.mjs rr|mixed|ffa|bots|ffamix|classic [options] --out jobs.jsonl  (see the top of this file)');
   process.exit(2);
 }
 writeLines(a.out, jobs);
