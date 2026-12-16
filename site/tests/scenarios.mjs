@@ -71,6 +71,14 @@ export const SCENARIOS = [
   // one army is a person who gives no orders: its men stand where they were drawn up (they still fight back if struck)
   { name: 'ffa-6-idle-army', kind: 'ffa', map: 'crossroads', facs: ['athens', 'rome', 'persia', 'qin', 'sparta', 'india'], x: 3, clock: 8, idle: 0,
     seed: 401, need: ['idleLost'] },
+  // issue 119: each challenge as the menu builds it, for the nation facs[0], once won and once lost (idle: 0, the player's
+  // army holds where it was drawn up)
+  { name: 'chal-hill-won', chal: 'hill', kind: 'team', facs: ['macedon'], seed: 501, need: ['chalWon', 'obj'] },
+  { name: 'chal-hill-lost', chal: 'hill', kind: 'team', facs: ['macedon'], idle: 0, seed: 501, need: ['chalLost'] },
+  { name: 'chal-water-won', chal: 'water', kind: 'team', facs: ['persia'], seed: 502, need: ['chalWon'] },
+  { name: 'chal-water-lost', chal: 'water', kind: 'team', facs: ['macedon'], seed: 502, need: ['chalLost'] },
+  { name: 'chal-few-won', chal: 'few', kind: 'team', facs: ['persia'], seed: 503, need: ['chalWon'] },
+  { name: 'chal-few-lost', chal: 'few', kind: 'team', facs: ['macedon'], seed: 503, need: ['chalLost'] },
 ];
 
 // code run inside the game's scope (after tests/lib/harness.mjs): set up, run and check one scenario
@@ -147,6 +155,14 @@ var runScenario = function (s) {
     specs = [withSt('mac', defaultSpec('mac', s.facs[0]), 0), withSt('per', defaultSpec('per', s.facs[1]), 1)];
     startBattle('solo', { mac: specs[0], per: specs[1] }, 'mac'); paused = true;
     humanArmies = () => []; mode = 'none'; for (const r of regs) r.morale = r.mmax || r.t.morale;
+  } else if (s.chal) {
+    // issue 119: a challenge as the menu sets it up; the player's army is a stand-in commanded by the computer (no handicap),
+    // or with idle: 0 a person who holds where drawn up (still fighting back if struck)
+    const [A, sp] = chalSetup(s.chal, s.facs[0]);
+    specs = sp; Object.assign(rl, rules);
+    setupBattleN(A, specs); chal = { k: s.chal };
+    for (const r of regs) if (ARMIES[r.army].owner === 'ai') r.morale *= aiLevel(r.army).morale;
+    humanArmies = s.idle !== undefined ? () => [s.idle] : () => []; mode = 'none'; paused = true; started = true; countdown = 0;
   } else {
     KIND = s.kind; rules = rl;
     // the people's places are unhandicapped stand-ins commanded by the computer ('p'); in Friends vs computer the computer's
@@ -209,6 +225,7 @@ var runScenario = function (s) {
       outOfArrows: regs.filter(r => r.t.range && !canShoot(r)).length,
       fog: fogSeen, fogLifted: ex(EX.fog) && time > FOG_LIFT && !fogLive(), armyOut: outMax,
       conceded: ARMIES.filter(A => A.conceded).length, drowned: __cnt.drowned, ping: pingOut,
+      ...s.chal ? { chalWon: winner === myTeam(), chalLost: winner !== myTeam() } : {},
     },
   };
   return { out, bad: __bad.slice(0, 20) };
