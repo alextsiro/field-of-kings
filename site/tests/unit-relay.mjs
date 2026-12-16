@@ -101,12 +101,15 @@ function makeCtx() {
 const headers = h => ({ get: k => { const f = Object.keys(h).find(x => x.toLowerCase() === k.toLowerCase()); return f ? h[f] : null; } });
 
 // A fresh room on its own clock. join(query) is a page connecting; the returned player sends and reads like a page.
-function newRoom() {
-  clock = makeClock();
+// env: the room's bindings (DIRECTORY for the public list); id and ip: its room id and the pages' address; keepClock: the
+// rooms of one test of the list share one clock
+function newRoom(env = {}, { id = 'ABCD', ip = '', keepClock = false } = {}) {
+  if (!keepClock) clock = makeClock();
   const ctx = makeCtx();
-  const R = { ctx, room: new Room(ctx, {}) };
+  ctx.storage = { alarm: null, setAlarm(t) { this.alarm = t; } };
+  const R = { ctx, room: new Room(ctx, env) };
   R.join = async (q = '') => {
-    const res = await R.room.fetch({ url: 'https://fok.test/room/ABCD' + (q ? '?' + q : ''), headers: headers({ Upgrade: 'websocket' }) });
+    const res = await R.room.fetch({ url: `https://fok.test/room/${id}` + (q ? '?' + q : ''), headers: headers({ Upgrade: 'websocket', ...(ip ? { 'CF-Connecting-IP': ip } : {}) }) });
     clock.advance(1);   // pages join one after another (the room orders peers by join time)
     return player(R, res);
   };
@@ -408,6 +411,164 @@ async function relayTests() {
 }
 
 await relayTests();
+
+// ---------- issue 29: the list of public games (Directory), the rooms that feed it and GET /lobbies ----------
+async function directoryTests() {
+  const G = 'list';
+  const { Directory, DIR, nameOk, cleanName, lobbyEntry, forgetList } = worker;
+  clock = makeClock();
+  // one list on its own fake storage; D.stub is the binding the rooms and the Worker are given
+  function newDir() {
+    const store = new Map();
+    const ctx = { storage: { get: async k => structuredClone(store.get(k)), put: async (k, v) => { store.set(k, structuredClone(v)); } } };
+    const D = { ctx, store, obj: new Directory(ctx, {}), calls: 0 };
+    const call = async (url, init = {}) => {
+      D.calls++;
+      const r = await D.obj.fetch({ url, method: init.method || 'GET', json: async () => JSON.parse(init.body) });
+      return { status: r.status, text: async () => r.body, json: async () => JSON.parse(r.body) };
+    };
+    D.stub = { getByName: name => { D.name = name; return { fetch: call }; } };
+    D.list = async () => (await call('https://directory/list')).json();
+    D.put = async (room, ip, e) => (await call('https://directory/put', { method: 'POST', body: JSON.stringify({ room, ip, e }) })).status;
+    D.rooms = async () => (await D.list()).games.map(g => g.room);
+    return D;
+  }
+  const places = (...k) => k.concat(Array(8 - k.length).fill('x')).map((c, i) => [c, i % 2, ['macedon', 'persia', 'rome', 'india'][i % 4], 'major', 100, 0, c === 'h' ? 'Alex' : '']);
+  const hostG = (o = {}) => ({ v: 2, code: 'QWER', role: 'host', kind: 'team', map: 'river', ru: { o: 1, c: 12, h: [100, 100], x: 1, f: 2 }, ph: 'lobby', pub: 1,
+    bv: '0.1.0+abc1234', n: 1, open: 1, sl: places('h', 'o', 'a', 'o'), ...o });
+
+  // the entry is read from the host's own lobby data, and only for a public lobby with an open place
+  check(G, eq(lobbyEntry(hostG()), { nm: 'Alex', kind: 'team', map: 'river', n: 4, facs: ['macedon', 'rome'], free: 2, obj: 1, fl: 2, bv: '0.1.0+abc1234' }),
+    'an entry: host name, mode, battlefield, armies, nations chosen, free places, objectives, flood, build', lobbyEntry(hostG()));
+  check(G, [hostG({ pub: 0 }), hostG({ ph: 'muster' }), hostG({ ph: 'battle' }), hostG({ role: 'guest' }), hostG({ v: 1 }), hostG({ sl: places('h', 'p', 'a', 'a') }), hostG({ code: 'x' }), null, 'g']
+    .every(g => lobbyEntry(g) === null), 'no entry when the switch is off, after the lobby, for a friend, with no open place, or for anything malformed');
+  check(G, lobbyEntry(hostG({ kind: 'classic', map: '<b>', ru: null })).kind === 'team' && lobbyEntry(hostG({ map: '<b>' })).map === 'plain' && lobbyEntry(hostG({ ru: null })).obj === 0,
+    'an unknown mode, battlefield or rules read as defaults');
+
+  // the name filter
+  check(G, ['Alex', 'Dickens', 'Hancock', 'Grapes', 'Cassius', 'Bassus', 'Spartacus'].every(nameOk), 'ordinary names pass (also those with a short word inside)');
+  check(G, ['sh1t', 'FUCK', 'a$$', 'Dick', 'big dick', 'n1gga', 'Hitler88', 'b i t c h'].every(n => !nameOk(n)), 'filtered: stems anywhere, short words whole, digits read as letters');
+  check(G, cleanName('sh1t') === 'A player' && cleanName('') === 'A player' && cleanName(42) === 'A player' && cleanName('<b>Bob</b>') === 'bBobb' && cleanName('A very long name indeed') === 'A very long name',
+    'a listed name is cleaned as the game cleans it, and "A player" when it fails or is empty');
+
+  // a room lists its own public lobby, follows its changes and unlists it
+  {
+    const D = newDir(), R = newRoom({ DIRECTORY: D.stub }, { id: 'ROOMA', ip: '1.2.3.4', keepClock: true });
+    const h = await R.join('peer=p0123456789ab&key=0123456789abcdef'), f = await R.join();
+    await f.patch({ g: { v: 2, code: 'QWER', role: 'guest', slot: 1 } });
+    check(G, (await D.list()).games.length === 0, 'nothing is listed before the host switches Public game on');
+    await h.patch({ g: hostG({ pub: 0 }) });
+    check(G, (await D.list()).games.length === 0, 'a lobby with the switch off is not listed');
+    await h.patch({ g: hostG() });
+    let L = await D.list();
+    check(G, L.games.length === 1 && L.games[0].room === 'ROOMA' && L.games[0].nm === 'Alex' && L.games[0].free === 2 && D.name === 'all', 'the switch on: the room lists its lobby on the one list ("all")', L);
+    check(G, R.ctx.storage.alarm === clock.now + DIR.beat, 'and sets its heartbeat for 2 minutes later', R.ctx.storage.alarm - clock.now);
+    const calls = D.calls;
+    await h.patch({ snap: 'x' }); await h.patch({ g: hostG() });
+    check(G, D.calls === calls, 'a write that does not change the entry costs the list nothing', D.calls - calls);
+    await h.patch({ g: hostG({ sl: places('h', 'p', 'a', 'o') }) });
+    check(G, (await D.list()).games[0].free === 1, 'a place taken: the entry says one free place');
+    await h.patch({ g: hostG({ sl: places('h', 'p', 'a', 'p') }) });
+    check(G, (await D.list()).games.length === 0, 'the last open place taken: unlisted');
+    await h.patch({ g: hostG() });
+    check(G, (await D.rooms()).includes('ROOMA'), 'a place open again: listed again');
+    await h.patch({ g: hostG({ ph: 'muster' }) });
+    check(G, (await D.list()).games.length === 0, 'the battle starts (muster): unlisted');
+    await h.patch({ g: hostG() });
+    await h.patch({ g: hostG({ pub: 0 }) });
+    check(G, (await D.list()).games.length === 0, 'the switch off: unlisted');
+    await h.patch({ g: hostG() });
+    await h.patch({ g: null });
+    check(G, (await D.list()).games.length === 0, 'the host leaves the lobby (its g cleared): unlisted');
+    await h.patch({ g: hostG() });
+    await h.close(1000);
+    check(G, (await D.list()).games.length === 0, 'the host\'s page leaves: unlisted at once');
+    const h2 = await R.join('peer=p0123456789ac&key=0123456789abcdef');
+    await h2.patch({ g: hostG() });
+    await h2.close(1006);
+    check(G, (await D.list()).games.length === 0, 'also when its line drops (the place kept 10 s is not listed)');
+    const h3 = await R.join();
+    await h3.send(JSON.stringify({ t: 'p', patch: { g: hostG() }, all: true }));
+    check(G, (await D.list()).games.length === 1, 'a page sending its whole presence (after a reconnect) is listed again');
+    // heartbeat and expiry
+    clock.advance(DIR.beat - 1000); await R.room.alarm(); clock.advance(DIR.beat - 1000);
+    check(G, (await D.list()).games.length === 1 && R.ctx.storage.alarm > clock.now, 'the heartbeat every 2 minutes keeps a live lobby listed past 3 minutes');
+    clock.advance(DIR.ttl);
+    check(G, (await D.list()).games.length === 0, 'an entry not heard of for 3 minutes expires (a crashed room)');
+    R.ctx.storage.alarm = null; await h3.patch({ g: hostG({ pub: 0 }) }); await R.room.alarm();
+    check(G, R.ctx.storage.alarm === null, 'nothing listed: the alarm is not set again');
+    // the list unreachable: the room goes on
+    const R2 = newRoom({ DIRECTORY: { getByName: () => ({ fetch: async () => { throw new Error('down'); } }) } }, { id: 'ROOMB', keepClock: true });
+    const a = await R2.join(), b = await R2.join();
+    await a.patch({ g: hostG() });
+    check(G, b.take().some(m => m.t === 'p' && m.patch.g && m.patch.g.pub === 1), 'with the list unreachable the presence still reaches the room');
+    const R3 = newRoom({}, { keepClock: true }), c = await R3.join();
+    await c.patch({ g: hostG() });
+    check(G, R3.ctx.storage.alarm === null, 'a room without the list binding lists nothing');
+  }
+
+  // the limits
+  {
+    const D = newDir(), e = lobbyEntry(hostG());
+    check(G, await D.put('ROOM1', '9.9.9.9', e) === 200 && await D.put('ROOM2', '9.9.9.9', e) === 200 && await D.put('ROOM3', '9.9.9.9', e) === 429,
+      'at most 2 public lobbies per internet address (the third refused, 429)');
+    check(G, await D.put('ROOM1', '9.9.9.9', e) === 200 && await D.put('ROOM4', '8.8.8.8', e) === 200, 'a listed room renews, and another address lists');
+    check(G, eq(await D.rooms(), ['ROOM4', 'ROOM2', 'ROOM1']), 'newest first, and a renewal keeps its place', await D.rooms());
+    const R = newRoom({ DIRECTORY: D.stub }, { id: 'ROOM5', ip: '9.9.9.9', keepClock: true }), h = await R.join();
+    await h.patch({ g: hostG() });
+    check(G, !(await D.rooms()).includes('ROOM5'), 'a third room from one address is not listed through the room either');
+    for (let i = 0; i < DIR.keep + 2; i++) { clock.advance(1); await D.put('M' + String(i).padStart(3, '0'), '10.0.0.' + i, e); }
+    const rooms = await D.rooms();
+    check(G, rooms.length === DIR.keep && rooms[0] === 'M031' && !rooms.includes('ROOM1') && rooms.includes('M002'), 'at most 30 entries kept: the oldest go, the newest first', [rooms.length, rooms[0]]);
+    check(G, await D.put('bad room', '', e) === 400 && await D.put('ROOM6', '', null) === 400 && (await D.stub.getByName().fetch('https://directory/what')).status === 404 &&
+      (await D.stub.getByName().fetch('https://directory/del', { method: 'POST', body: 'not json' })).status === 400, 'malformed requests are refused');
+    check(G, (await D.stub.getByName().fetch('https://directory/del', { method: 'POST', body: JSON.stringify({ room: 'NONE' }) })).status === 200, 'removing a room not listed is fine');
+    await D.put('ROOM7', '7.7.7.7', { ...e, nm: 'sh1t', facs: ['rome', '<x>'], n: 99, free: -3, fl: 9, kind: 'x', map: 'X', bv: 5 });
+    const g7 = (await D.list()).games.find(g => g.room === 'ROOM7');
+    check(G, g7 && g7.nm === 'A player' && eq(g7.facs, ['rome']) && g7.n === 8 && g7.free === 0 && g7.fl === 3 && g7.kind === 'team' && g7.map === 'plain' && g7.bv === '',
+      'the list cleans every field itself; a filtered name is listed as "A player"', g7);
+    // a restart forgets nothing
+    D.obj = new Directory(D.ctx, {});
+    check(G, (await D.rooms()).length === DIR.keep, 'a restarted list reads its entries back from storage');
+    // the daily cap
+    const s = await D.obj.state();
+    s.n = DIR.day - 1;
+    let L = await D.list();
+    check(G, !L.rest && L.games.length === DIR.keep, 'the last request under the daily cap still lists');
+    L = await D.list();
+    check(G, L.rest === true && L.games.length === 0, 'past the cap (20% of the free plan\'s requests): the list rests', L);
+    check(G, await D.put('ROOM8', '6.6.6.6', e) === 409, 'and lists nothing more');
+    check(G, D.store.get('s').n >= DIR.day, 'the count is saved when the cap is reached', D.store.get('s').n);
+    const midnight = Math.ceil((clock.now + 1) / 86400000) * 86400000;
+    clock.advance(midnight - clock.now + 1);
+    L = await D.list();
+    check(G, L.rest === false, 'the next day (UTC) the list is back');
+  }
+
+  // GET /lobbies in the Worker: kept 10 s in memory
+  {
+    const D = newDir(), env = { DIRECTORY: D.stub, ROOMS: {} };
+    await D.put('ROOMZ', '5.5.5.5', lobbyEntry(hostG()));
+    forgetList();
+    const get = (method = 'GET') => worker.default.fetch({ url: 'https://fok.test/lobbies', method, headers: headers({}) }, env);
+    const n0 = D.calls;
+    let r = await get();
+    const body = JSON.parse(r.body);
+    check(G, r.status === 200 && body.games.length === 1 && body.games[0].room === 'ROOMZ' && !('ip' in body.games[0]), 'GET /lobbies lists the games (no address shown)', body);
+    await get(); clock.advance(DIR.cache - 1); await get();
+    check(G, D.calls - n0 === 1, 'three reads within 10 s cost the list one request', D.calls - n0);
+    clock.advance(1); await get();
+    check(G, D.calls - n0 === 2, 'after 10 s it asks again', D.calls - n0);
+    check(G, (await get('POST')).status === 405, 'only GET');
+    forgetList();
+    r = await worker.default.fetch({ url: 'https://fok.test/lobbies', method: 'GET', headers: headers({}) }, { DIRECTORY: { getByName: () => ({ fetch: async () => { throw new Error('Exceeded allowed volume'); } }) } });
+    check(G, JSON.parse(r.body).rest === true, 'the list unreachable (the daily allowance): the page is told the list rests');
+    forgetList();
+    r = await worker.default.fetch({ url: 'https://fok.test/lobbies', method: 'GET', headers: headers({}) }, {});
+    check(G, r.status === 404, 'without the list binding /lobbies is not there');
+  }
+}
+await directoryTests();
 Object.assign(globalThis, { Response: saved.Response, WebSocketPair: saved.WebSocketPair, WebSocketRequestResponsePair: saved.Pair,
   setTimeout: saved.setTimeout, clearTimeout: saved.clearTimeout });
 Date.now = saved.now;

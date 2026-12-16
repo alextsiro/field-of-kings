@@ -251,7 +251,7 @@ All changes are in the online paths (`mode` 'host' or 'guest') or behind `net.ro
 ## Later, only if wanted
 
 - A custom domain (owner buys it; pointing it at the Worker takes a few minutes).
-- A list of open games anyone can join, for players without friends at hand. This needs a second, site-wide room and some thought about strangers.
+- A list of open games anyone can join, for players without friends at hand. **Built 16 Dec 2026 (issue 29, the owner's yes to the design note on the issue)**: the `Directory` Durable Object (one for the site), fed by each room for its own public lobby, `GET /lobbies`, a "Public game" switch in the host's lobby of the new modes (off by default), "Find a game" on the menu, Remove for a joined place, a name filter, 2 public lobbies per address, 30 entries, 3-minute expiry, a daily cap of 20,000 requests to the list. Not live until the owner deploys; the design note recommends that only after the play tests (#11) and the name check (#13). See CLAUDE.md, Website, "Public games".
 - Touch controls for tablets. A larger piece of work: selecting, dragging lines and the order bar all assume a mouse.
 - Visitor counts without cookies (Cloudflare Web Analytics).
 - Install as an app and play offline (solo only).

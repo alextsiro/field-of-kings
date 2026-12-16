@@ -91,7 +91,7 @@ Goal: more people can play. All optional; most need the owner's yes.
 | 26 | Touch controls for tablets (D9) (built 14 Dec 2026, Chromium; WebKit and the owner's size rule open) | L | 6 |
 | 27 | All against all: a view turned toward the centre for every player | M | owner |
 | 28 | Own domain for the site | S | 13 |
-| 29 | A list of open games anyone can join | L | 7, 11 |
+| 29 | A list of open games anyone can join (built 16 Dec 2026: `Directory` Durable Object, `GET /lobbies`, Public game switch, Find a game, Remove; not deployed: the owner deploys, after #11 and #13 as the design note recommends) | L | 7, 11 |
 | 30 | Visitor counts without cookies, and install as an app | M | 11 |
 
 ## Labels
