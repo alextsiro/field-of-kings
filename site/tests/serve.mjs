@@ -58,6 +58,12 @@ export function startServer(p = port, r = root) {
       });
       return;
     }
+    // the site's page-view count (issue 30): the Worker answers POST /v with 204 and counts it; this stand-in counts in
+    // `server.views` so tests can read how many the pages sent, and answers anything else at /v with 405 like the Worker
+    if (pathname === '/v') {
+      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+      server.views = (server.views || 0) + 1; req.resume(); res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return;
+    }
     for (const rule of headerRules(r)) if (matches(rule.pattern, pathname)) for (const [k, v] of Object.entries(rule.headers)) res.setHeader(k, v);
     if (pathname === '/_headers') { res.writeHead(404).end('Not found'); return; }
     let rel;

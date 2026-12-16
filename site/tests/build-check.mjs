@@ -41,6 +41,21 @@ ok(html.includes('name="viewport"') && html.includes('rel="icon"') && html.inclu
 ok(r.ownFonts ? !html.includes('fonts.googleapis.com') && !csp.includes('google') : html.includes('fonts.googleapis.com'),
   r.ownFonts ? 'own fonts: no Google Fonts link' : 'no own fonts yet: Google Fonts link kept');
 
+// Visitor counts (issue 30): the content policy is exactly what it was before them (only the script hashes change with
+// the page; `connect-src 'self'` already lets the page reach /v), the page's only counting code is the wrapper's one
+// bodyless POST to /v with its failure ignored, the About dialog says what is counted, and the page itself is a static
+// file: the Worker never runs first for it (that would spend the free plan's Worker requests on every page load).
+ok(csp.replace(/script-src [^;]*/, 'script-src HASHES') === "default-src 'self'; script-src HASHES; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src blob: 'self'; manifest-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'"
+  && headers.replace(/Content-Security-Policy: .*/, 'CSP') === '/*\n  CSP\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: no-referrer\n/sw.js\n  Cache-Control: no-cache\n',
+  "the content policy and the other headers are unchanged by the visitor counts (issue 117 added only worker-src 'self', manifest-src 'self' and /sw.js's Cache-Control)");
+ok(!/sendBeacon|\/stats|analytics|document\.cookie/i.test(html), 'the page has no other counting code (no beacon, no /stats, no analytics, no cookie)');
+ok((html.match(/fetch\('\/v'/g) || []).length === 1 && html.includes("try { fetch('/v', { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e)"),
+  'the page sends one bodyless POST /v, with every failure ignored');
+ok(/The site counts page visits, games hosted and friends joining, as daily totals only\. Nothing about you is kept\./.test(html),
+  'the About dialog says what is counted');
+const wr = JSON.parse(fs.readFileSync(path.join(site, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+ok(JSON.stringify(Object.keys(wr.assets)) === '["directory"]' && wr.assets.directory === './dist', 'every file, the page too, is served before the Worker (no run_worker_first)');
+
 const refuses = (bad, what) => { let threw = false; try { splitSource(bad); } catch { threw = true; } ok(threw, 'refuses a source with ' + what); };
 refuses('<!doctype html>\n' + src, 'a doctype');
 refuses(src.replace('<style>', '<head><style>'), 'a <head> tag');
