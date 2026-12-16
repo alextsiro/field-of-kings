@@ -121,7 +121,7 @@ Measured in an 8-army, 72-unit battle on the large field, at the starting zoom a
 | T3.3 | A high-density screen: 2560 × 1440 at pixel ratio 2. | 45 frames a second or more. |
 | T3.4 | Window 1366 × 768 and 1024 × 768. | 55 or more; no overlapping panels (as measured in Dec 2026). |
 | T3.5 | Fog of war and the minimap on and off. | Neither costs more than 2 ms a frame. |
-| T3.6 | Loading the page on a fast line and on a 1.6 Mbit/s line. | Menu usable within 2 s and 5 s; 150 KB or less sent, fonts included. |
+| T3.6 | Loading the page on a fast line and on a 1.6 Mbit/s line. | Menu usable within 2 s and 5 s; 155 KB (158,720 bytes) or less sent, fonts included (raised from 150 KB on 16 Dec 2026, a decision the owner delegated to the sprint: the public games list of #29 adds about 1.5 KB; a second site-only file would add a request and a script hash for no gain). |
 
 ### T4 What a friend sees over a real connection (browser, two to eight pages, TT3 and TT4)
 

@@ -2557,3 +2557,18 @@ tests/online.mjs duel team4 ffa7 public`: 74 passed, 1 failed (team4's resume: 1
 cores); `team4` alone afterwards: 29 passed, 0 failed. The other games (`team6 team8 takeback watch allyping
 clock`): 98 passed, 0 failed, 3 timing targets missed, reported only. `npm run coverage -- --quick`: gate passed, game 91.7%, relay 100%,
 stand-in 100%, build 97.4%, overall 92.5%.
+
+### T3.6 target raised to 155 KB, 16 Dec 2026
+
+16 Dec 2026, the owner delegated the decision to the sprint (comment on issue #29, 19:48 UTC): T3.6 goes from 150 KB
+(153,600 bytes) to **155 KB (158,720 bytes)**, fonts included (`e2e.mjs` perf, `WEBSITE-PLAN.md`). `main` 153,488-153,569
+bytes, #115 155,014 bytes (+1.5 KB, the public games list); splitting it into a second site-only file would add a request
+and a script hash for no gain; about 3.7 KB of room left (3,706 bytes on this branch). Only the number changed; the check
+is otherwise as before.
+
+Checks on b6ba8ad plus this change, same Linux machine: CRLF on all 5,963 lines; build-check passed; unit-build 53 passed;
+`npm run test:unit` 66 passed; T1.1 passed (Classic identical); relay-unit 171 passed; `npm run test:scenarios` 40 passed
+(38 s). `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs perf` (Chromium 158 in a window): all checks passed, 4 speed
+targets missed, reported only (T3.1 zoomed in 52.1 frames/s and its slowest 1% 29.9/s, T3.2 at 4 times slower 14.8, T3.3
+13.6); **T3.6: 155,014 bytes** with both fonts (menu 111,284) against 158,720: passed; menu usable after 786 ms on a fast
+line and 1,594 ms on 1.6 Mbit/s.
