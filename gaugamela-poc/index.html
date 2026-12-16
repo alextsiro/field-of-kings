@@ -1000,9 +1000,23 @@ const STRATAGEMS = {
 function zoneFor(side, spec) {
   const Z = isArmy(side) ? side.zone : { shape: 'rect', ...ZONES[side] };
   if (!(spec && spec.st && spec.st.k === 'fwd')) return Z;
-  const [fx, fy] = isArmy(side) ? side.fwd : dirOf(FRAMES[side].facing), d = 150;
+  const [fx, fy] = isArmy(side) ? side.fwd : dirOf(FRAMES[side].facing);
+  return growZone(Z, fx, fy, fwdD(Z, fx, fy));
+}
+function growZone(Z, fx, fy, d) {
   if (Z.shape === 'circle') { const cx = Z.cx + fx * d / 2, cy = Z.cy + fy * d / 2, r = Z.r + d / 2; return { shape: 'circle', cx, cy, r, x0: cx - r, x1: cx + r, y0: cy - r, y1: cy + r }; }
   return { shape: 'rect', x0: Z.x0 + Math.min(0, fx * d), x1: Z.x1 + Math.max(0, fx * d), y0: Z.y0 + Math.min(0, fy * d), y1: Z.y1 + Math.max(0, fy * d) };
+}
+// a forward camp reaches 150 forward; on Woods only as far as the zone stays clear of every wood
+function fwdD(Z, fx, fy) {
+  if (!MAP.woods) return 150;
+  for (let d = 150; d > 0; d -= 10) if (zoneClear(growZone(Z, fx, fy, d))) return d;
+  return 0;
+}
+function zoneClear(Z) {
+  if (Z.shape === 'circle') { for (let a = 0; a < 48; a++) for (const q of [0.5, 0.8, 1]) if (woodIdx(Z.cx + Math.cos(a * Math.PI / 24) * Z.r * q, Z.cy + Math.sin(a * Math.PI / 24) * Z.r * q) >= 0) return false; return true; }
+  for (let i = 0; i <= 40; i++) for (let j = 0; j <= 4; j++) if (woodIdx(Z.x0 + (Z.x1 - Z.x0) * i / 40, Z.y0 + (Z.y1 - Z.y0) * j / 4) >= 0) return false;
+  return true;
 }
 function fitZone(Z, x, y) {
   if (Z.shape !== 'circle') return [clamp(x, Z.x0, Z.x1), clamp(y, Z.y0, Z.y1)];
@@ -1052,7 +1066,7 @@ function layoutArmy(side, spec) {
   const fac = specFaction(side, spec);
   let F = typeof side === 'string' ? { ...FRAMES[side], zone: ZONES[side] } : side;
   const [fx, fy] = dirOf(F.facing), rx = -fy || 0, ry = fx;
-  if (spec.st && spec.st.k === 'fwd') F = { ...F, ox: F.ox + fx * 150, oy: F.oy + fy * 150 };   // stratagem: a forward camp
+  if (spec.st && spec.st.k === 'fwd') { const d = fwdD({ shape: 'rect', ...F.zone }, fx, fy); F = { ...F, ox: F.ox + fx * d, oy: F.oy + fy * d }; }   // stratagem: a forward camp
   const zw = F.zone.shape === 'circle' ? F.zone.r * 2 : Math.abs(fy) >= Math.abs(fx) ? F.zone.x1 - F.zone.x0 : F.zone.y1 - F.zone.y0;   // the zone's width across the army's front
   if (spec.f === 'custom') {
     const base = layoutArmy(side, { faction: fac, f: 'line', c: spec.c });
@@ -1190,7 +1204,7 @@ const MAPS = {
     hills: [{ x: 1600, y: 1000, rx: 330, ry: 180, h: 0.9 }, { x: 880, y: 1260, rx: 250, ry: 140, h: 0.6 }, { x: 2520, y: 1360, rx: 210, ry: 120, h: 0.5 }], river: null },
   // all against all only: drawn for the number of armies by crossroadsMap
   woods: { name: 'Woods', note: 'Three woods between the armies: slow going, no charges or pike walls in them, and men inside hard to see.',
-    hills: [{ x: 1000, y: 1480, rx: 220, ry: 110, h: 0.4 }], river: null, woods: [{ x: 340, y: 1000, rx: 250, ry: 150 }, { x: 1600, y: 1000, rx: 260, ry: 140 }] },
+    hills: [{ x: 1000, y: 1480, rx: 220, ry: 110, h: 0.4 }], river: null, woods: [{ x: 340, y: 1000, rx: 250, ry: 110 }, { x: 1600, y: 1000, rx: 260, ry: 110 }] },
   crossroads: { name: 'Crossroads', note: 'For all against all: a low hill in the centre and a ring of rises, one between each two armies, so every start is alike.', hills: [], river: null, ffa: true },
 };
 // every hill is mirrored through the centre of the field, so neither side gets the better ground

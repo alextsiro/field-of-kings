@@ -2651,3 +2651,21 @@ machine) and its online duel passed; the same e2e groups were then run by hand w
 | `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 17 passed, 0 failed |
 | `wrangler dev` by hand | `/` 200 with the full content policy, X-Frame-Options DENY, nosniff, no-referrer; three `POST /v` 204, `GET /v` 405; `/stats` showed views 1 at once and views 3 a minute later with no other request in between (the timer flushed the other two) |
 | `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed, all 9 suites passed (with `find`, `about`, `public`): game 91.4%, relay 99.7%, stand-in 100%, build 97.4%, overall 92.4% |
+
+### Woods, review round 1: forward camps kept clear of the woods, 16 Dec 2026
+
+The review found that a forward camp (`zoneFor` grows the zone 150 forward) put Classic's zones into the woods (390
+grid points of each side's zone, 1 unit of 20 laid out in a wood). Now the woods are 110 deep instead of 150 (band y 890
+to 1110) and on Woods a forward camp reaches only as far as its zone stays clear of every wood (`fwdD`: Classic 60, all
+against all of four 80 or 150); every other map keeps 150. The unit check covers every zone with and without a forward
+camp and every unit a forward camp lays out, in Classic, team battles, Friends vs computer and all against all of 3 to 8.
+
+Checks after the change (merged with main at #122): CRLF on all 6,019 lines; no test words; build-check passed;
+unit-build 53 passed; `npm run test:unit` 73 passed; T1.1 passed; relay-unit 226 passed; `npm run test:scenarios` 40
+old battles passed unchanged, the three Woods battles rewritten with `--update` (diff only in their entries:
+`classic-woods` winner 0, 162.8 s; `team-2v2-woods-fog` winner 1, 205.5 s; `ffa-4-woods` winner 2, 319.9 s);
+`PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs menu --port=8831` all passed (26 checks).
+
+Classic round-robin on the new Woods (same 112 jobs, seeds 7000-7111): Vikings 85.7%, India 67.9, Rome 57.1, Macedon
+46.4, Sparta 46.4, Athens 42.9, Qin 35.7, Persia 17.9; mean 165 s. Still not within 40-60% (Vikings, India, Persia,
+Qin out): reported, not tuned.

@@ -1095,19 +1095,30 @@ group('woods', () => {
     assert.equal(G.woodSkirt(r, 2400, 1500), null); assert.equal(G.woodSkirt(r, 1600, 1000), null);
     assert.equal(G.woodSkirt({ ...cav, x: 1600, y: 1000 }, 1600, 300), null);
   });
-  check('deploy zones clear of woods: Classic, team battles and Friends vs computer of 2 to 8 armies, all against all of 3 to 8', () => {
+  check('deploy zones clear of woods, with and without a forward camp: Classic, team battles, Friends vs computer, all against all of 3 to 8', () => {
+    const fwd = { st: { k: 'fwd' } };
     const clear = (Z, what) => {
       if (Z.shape === 'circle') { for (let a = 0; a < 24; a++) for (const q of [0, 0.5, 1]) assert.equal(G.woodIdx(Z.cx + Math.cos(a / 24 * 7) * Z.r * q, Z.cy + Math.sin(a / 24 * 7) * Z.r * q), -1, what); }
       else for (let x = Z.x0; x <= Z.x1; x += (Z.x1 - Z.x0) / 20) for (const y of [Z.y0, (Z.y0 + Z.y1) / 2, Z.y1]) assert.equal(G.woodIdx(x, y), -1, what);
     };
-    G.setMap('woods'); clear(G.ZONES.mac, 'mac'); clear(G.ZONES.per, 'per');
+    const units = (side, what) => { for (const u of G.layoutArmy(side, { ...G.defaultSpec(side), ...fwd })) assert.equal(G.woodIdx(u.x, u.y), -1, what + ' unit at ' + u.x + ',' + u.y); };
+    G.setMap('woods');
+    for (const side of ['mac', 'per']) {
+      clear(G.ZONES[side], side); const Z = G.zoneFor(side, fwd); clear(Z, side + ' forward camp'); units(side, side + ' forward camp');
+      assert.ok(Z.y1 - Z.y0 > G.ZONES[side].y1 - G.ZONES[side].y0 + 40, 'the forward camp still reaches forward: ' + (Z.y1 - Z.y0));
+    }
+    G.setMap('plain'); assert.equal(G.zoneFor('mac', fwd).y0, G.ZONES.mac.y0 - 150, 'other maps: 150 as before');
     const Ls = [];
     for (const [a, b] of [[1, 1], [2, 2], [3, 3], [4, 4], [4, 3]]) { const L = teams(a, b, 'macedon'); L.map = 'woods'; Ls.push(L); }
+    for (const [a, b] of [[1, 1], [2, 2], [4, 4]]) { const L = teams(a, b, ['persia', 'rome'], 'bots'); L.map = 'woods'; Ls.push(L); }
     for (let n = 3; n <= 8; n++) { const L = ffa(n, NATIONS); L.map = 'woods'; Ls.push(L); }
     for (const L of Ls) {
       const n = L.sl.filter(x => x.k !== 'x').length;
       G.setField('woods', n);
-      for (const A of G.buildArmies(L, -1)) clear(A.zone, L.kind + n + ' army ' + A.id);
+      for (const A of G.buildArmies(L, -1)) {
+        const what = L.kind + n + ' army ' + A.id;
+        clear(A.zone, what); clear(G.zoneFor(A, fwd), what + ' forward camp'); units(A, what + ' forward camp');
+      }
     }
     G.setMap('plain');
   });
