@@ -4627,7 +4627,7 @@ function renderLobby() {
     if (x.k === 'h') who = `<span class="who">${esc(nameOf('Host'))}</span>`;
     else if (botSide) who = 'Computer';
     else if (lock) who = x.k === 'p' ? `<span class="who">${esc(nameOf('Friend'))}</span>` : x.k === 'o' ? 'Open' : 'Computer';
-    else who = `<select data-slot="${i}" data-f="k" aria-label="Who takes this place">${x.k === 'p' ? opt('p', (shownNick(x.nm) || 'Friend') + ' (joined)', 'p') + (hosting ? opt('r', 'Remove from this game', '') : '') : ''}${hosting ? opt('o', 'Open for a friend', x.k) : ''}${opt('a', 'Computer', x.k)}${L.kind !== 'bots' ? opt('x', 'Closed', x.k) : ''}</select>`;
+    else who = `<select data-slot="${i}" data-f="k" aria-label="Who takes this place">${x.k === 'p' ? opt('p', (shownNick(x.nm) || 'Friend') + ' (joined)', 'p') + (hosting && net.room && net.room.link ? opt('r', 'Remove from this game', '') : '') : ''}${hosting ? opt('o', 'Open for a friend', x.k) : ''}${opt('a', 'Computer', x.k)}${L.kind !== 'bots' ? opt('x', 'Closed', x.k) : ''}</select>`;
     const ownRow = i === me && L.kind !== 'bots' && (guest ? net.state === 'lobby' || net.state === 'joining' : !lock);
     const facOk = ownRow || (!lock && x.k !== 'p' && !(L.kind === 'bots' && (i >= 4 || x.k !== 'h')));
     const nation = facOk ? `<select data-slot="${i}" data-f="fac" aria-label="Nation">${nations(x.fac)}</select>` : esc(FACTIONS[x.fac].name);

@@ -2572,3 +2572,23 @@ Checks on b6ba8ad plus this change, same Linux machine: CRLF on all 5,963 lines;
 targets missed, reported only (T3.1 zoomed in 52.1 frames/s and its slowest 1% 29.9/s, T3.2 at 4 times slower 14.8, T3.3
 13.6); **T3.6: 155,014 bytes** with both fonts (menu 111,284) against 158,720: passed; menu usable after 786 ms on a fast
 line and 1,594 ms on 1.6 Mbit/s.
+
+### Review round 2: the list's requests throttled, 16 Dec 2026
+
+A reviewer measured 600 Directory requests from one host flicking the Public switch at 30 messages a second for 20 s
+(the free plan's 100,000 a day gone in about an hour). Now a room tells the list at most once every 5 s (`DIR.gap`): the
+first change at once, later ones wait and only the newest state goes when the 5 s are up (a trailing `setTimeout`); the
+owner leaving drops a waiting write and unlists at once, awaited in `webSocketClose`/`webSocketError`; after a 409 (the
+list resting) the room sends nothing, heartbeat included, until the next UTC day (kept in the room's memory: a room that
+hibernates and wakes may ask once more and get one more 409). The lobby's "Remove from this game" is shown only with
+`net.room.link` (the site), as designed. `unit-relay.mjs` group `list`: 591 changes in 20.1 s cost exactly 6 requests
+(5 while sending, 1 trailing; at most one per 5 s plus the first and the last), the list then holds the newest state;
+switched off within the gap, unlisted by the trailing write; the host leaving within the gap, unlisted at once and
+nothing sent later; after a 409, 41 changes over 200 s and an alarm cost nothing, and the next UTC day the room lists
+again. The earlier room checks now let the 5 s pass before each look at the list, except "unlisted at once" when the host
+leaves and the heartbeat checks.
+
+Same Linux machine, after merging `main` 0d1ff9d: CRLF every line; build-check passed; unit-build 53 passed; `npm run
+test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 passed** (171 before); scenarios 40 passed
+(36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
+`node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
