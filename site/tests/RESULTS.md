@@ -2592,3 +2592,31 @@ Same Linux machine, after merging `main` 0d1ff9d: CRLF every line; build-check p
 test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 passed** (171 before); scenarios 40 passed
 (36 s); `PERF_REPORT_ONLY=1 node tests/online.mjs public duel` (window-less Chromium): 27 passed, 0 failed (`public` 10);
 `node tests/e2e.mjs menu --browsers=chromium`: 23 passed.
+
+## Install as an app, solo offline (issue 117), 16 Dec 2026, branch issue-117-install-app on f0340a9
+
+Linux, 4 cores shared with other runs, Playwright 1.65.2 with the installed Chromium (window-less and in xvfb); Firefox and
+WebKit are not installed here. Nothing in the game file changed.
+
+| Command | Result |
+|---|---|
+| CRLF check of the game file | every line CRLF (5,963 of 5,963) |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | 71 passed (53 before; group 6, the app: 18) |
+| `npm run test:unit` | 66 passed |
+| `node tests/t1.mjs 1.1` | passed (Classic identical) |
+| `npm run test:relay-unit` | 183 passed |
+| `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs --browsers=chromium` | 171 passed, 0 failed, 5 speed targets missed (reported only); `offline`: 10 passed |
+| `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 16 passed, 0 failed, 1 timing target missed (T4.3, reported only) |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed: game 91.4%, relay 99.6%, stand-in 100%, build 97.6%, overall 92.3%; every suite passed |
+| after shortening `app.js`'s comment: build-check, unit-build, `xvfb-run -a node tests/e2e.mjs offline perf` | passed; 71; 23 passed, 0 failed, 4 speed targets missed (reported only) |
+
+The e2e `offline` group (15 s): the manifest and its three icons served; the service worker registered about 4.8 s after the
+check began (registration waits 4 s after `load`) and keeping `/`, the manifest, the icons and both fonts; a controlled
+page's `GET /lobbies` still reaches the server; with the context offline and the server stopped, the kept page starts,
+both fonts load, Host, Join and Find are off with the note, and a solo Classic battle runs to the end screen with no
+errors; back online with a second build served on the same port, the next start shows the new build and the following
+offline start shows it from the renewed copy.
+
+**T3.6**: 155,369 bytes with both fonts (menu 111,583; 155,503 before the comment was shortened) against 158,720, passed (`main` 153,488-153,569 in earlier runs). The
+worker's script and the files it keeps are fetched only 4 s after `load`, so they are not in T3.6's count.

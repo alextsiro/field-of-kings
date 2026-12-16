@@ -1,6 +1,4 @@
-// ---- Issue 117: install as an app, play solo offline ----
-// The service worker is registered a few seconds after the page has loaded, so it adds nothing to the first load
-// (T3.6). Without a connection the online buttons are switched off and a note says why.
+// Issue 117: the service worker, registered after the load (outside T3.6); offline, the online buttons are off.
 (function () {
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
     addEventListener('load', function () {
