@@ -2618,3 +2618,4 @@ test:unit` 66 passed; T1.1 passed (Classic identical, 14 s); relay-unit **183 pa
 | `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs about perf` | 25 passed; 2 speed targets missed, reported only (T3.2 13, T3.3 13.6 frames/s); `about`: one POST /v per load at both sizes, `/v` aborted or 500 changes nothing; **T3.6: 155,318 bytes** with both fonts (menu 111,588) against 158,720 |
 | `PERF_REPORT_ONLY=1 node tests/online.mjs duel` | 17 passed, 0 failed |
 | `wrangler dev` by hand | `/` 200 with the full content policy, X-Frame-Options DENY, nosniff, no-referrer; three `POST /v` 204, `GET /v` 405; `/stats` showed views 1 at once and views 3 a minute later with no other request in between (the timer flushed the other two) |
+| `PERF_REPORT_ONLY=1 npm run coverage -- --quick` | gate passed, all 9 suites passed (with `find`, `about`, `public`): game 91.4%, relay 99.7%, stand-in 100%, build 97.4%, overall 92.4% |
