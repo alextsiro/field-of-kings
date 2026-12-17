@@ -2813,3 +2813,12 @@ and Macedon 39.3 sat just outside on the fresh seed alone. Classic outcomes per 
 plays like the plain with one rise unless a player sends men round a wing. Team battles and all against all (wider lines,
 the large field) still meet them: scenarios `team-2v2-woods-fog` and `ffa-4-woods` changed (winners unchanged, 1 and 2),
 `classic-woods` changed winner (0 to 1, 131.9 s), rewritten with `--update`; the other 50 unchanged.
+
+### T3.6 target raised to 165 KB, 16 Dec 2026
+
+The owner's yes (16 Dec 2026, in the sprint session after the 20:58 UTC sprint): T3.6 goes from 155 KB (158,720 bytes) to
+**165 KB (168,960 bytes)**, fonts included (`e2e.mjs` perf, `WEBSITE-PLAN.md`). After #123 (install as an app), #124
+(Woods) and #125 (Challenges), `main` (083cb62) sent 158,331 bytes with both fonts (menu 114,545), 389 under the old
+target. The time targets, which are what a player feels, held with room: menu usable after about 0.9 s on a fast line
+(target 2 s) and 1.4 s on a 1.6 Mbit/s line (target 5 s); each further KB costs about 5 ms on the slow line. Only the
+number changed; the check and the time targets are as before.
