@@ -10,7 +10,7 @@
 //   storage  T6.4: saved menu choices with storage allowed, blocked and full; all browsers
 //   touch    T6.5: a touch-only phone, 375 x 812, gets the notice; Chromium and WebKit (Firefox cannot pretend to be a phone)
 //   tablet   issue 26: a solo battle from the menu to the end screen by touch only on a tablet, 800 x 1100 and 1024 x 768;
-//            44 px touch targets; Chromium (WebKit to come)
+//            44 px touch targets; Chromium (drags by CDP touch events) and WebKit (drags by touch PointerEvents)
 //   refresh  T6.3: screens of 30, 60 and 144 frames a second: same battle speed and camera speed; Chromium
 //   find     issue 29: Find a game on the menu with GET /lobbies answered by the test: entries of this build only, a
 //            filtered name, refresh and stop, a hidden tab asks nothing, resting, an unreadable list, a name first, Close
@@ -820,28 +820,56 @@ if (SCREENS.some(want) && browsersFor(['chromium']).length) {   // Chromium only
 // lets the tablet play, every button on each screen is at least 44 px and not covered, a unit dragged while deploying,
 // tap selects, drag draws the box, pinch zooms, two fingers pan, the minimap by tap and drag, the Order toggle (tap
 // moves, tap on an enemy attacks, drag forms a line), Charge, Halt and the King's ability by button, Concede in two taps,
-// the end screen, back to the menu. No mouse event reaches the field from a touch. WebKit is not run here yet.
-if (want('tablet') && browsersFor(['chromium']).length) {
+// the end screen, back to the menu. No mouse event reaches the field from a touch.
+// WebKit (17 Dec 2026) runs the same steps and checks: taps through page.touchscreen.tap as in Chromium; WebKit has no
+// CDP, so the one- and two-finger drags (the deploy drag, the box, pinch, pan, the minimap drag, the line) are touch
+// PointerEvents (pointerType 'touch', one pointerId a finger) made in the page and dispatched where a finger would put
+// them: pointerdown on the element under the finger, its moves and its lift on that same element (a touch pointer is
+// held by the element it went down on), all bubbling to the game's own listeners on #c, #mini and the window.
+if (want('tablet') && browsersFor(['chromium', 'webkit']).length) {
   out.tablet = {};
-  const browser = await launch('chromium');
+  for (const bname of browsersFor(['chromium', 'webkit'])) {
+  const browser = await launch(bname);
+  const ot = out.tablet[bname] = {};
   if (browser) {   // the size rule: a phone held sideways is still a phone
-    console.log('Issue 26 phone on its side, 812 x 375, chromium');
+    console.log(`Issue 26 phone on its side, 812 x 375, ${bname}`);
     const context = await browser.newContext({ viewport: { width: 812, height: 375 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
     const { page } = await newGamePage(context, site.url);
     const n = await page.evaluate(() => ({ notice: !document.getElementById('siteNotice').hidden, inert: document.getElementById('intro').inert, text: document.getElementById('siteNoticeText').textContent }));
-    out.tablet.phoneSideways = n;
+    ot.phoneSideways = n;
     R.check(n.notice && n.inert, `a touch-only phone on its side gets the notice ("${n.text.slice(0, 38)}...")`);
     await context.close();
     console.log('');
   }
   if (browser) for (const [vw, vh] of [[800, 1100], [1024, 768]]) {
-    console.log(`Issue 26 tablet, touch only, ${vw} x ${vh}, chromium`);
-    const res = out.tablet[`${vw}x${vh}`] = {};
+    console.log(`Issue 26 tablet, touch only, ${vw} x ${vh}, ${bname}`);
+    const res = ot[`${vw}x${vh}`] = {};
     const context = await browser.newContext({ viewport: { width: vw, height: vh }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const { page, errors } = await newGamePage(context, site.url);
     try {
-      const cdp = await context.newCDPSession(page);
-      const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) });
+      // touch(type, points): the fingers now on the screen, as CDP's Input.dispatchTouchEvent takes them (finger i = point i;
+      // 'touchEnd' with [] lifts every finger)
+      let touch;
+      if (bname === 'chromium') {
+        const cdp = await context.newCDPSession(page);
+        touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x: Math.round(x), y: Math.round(y), id })) });
+      } else touch = (type, pts) => page.evaluate(([type, pts]) => {
+        const F = window.__fingers || (window.__fingers = new Map());   // finger index -> { el, x, y, id }
+        const send = (t, f, x, y, buttons) => f.el.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, composed: true, view: window,
+          pointerId: f.id, pointerType: 'touch', isPrimary: f.id === F.primary, clientX: x, clientY: y, screenX: x, screenY: y,
+          button: t === 'pointermove' ? -1 : 0, buttons, width: 1, height: 1, pressure: buttons ? 0.5 : 0 }));
+        pts = pts.map(([x, y]) => [Math.round(x), Math.round(y)]);
+        if (type === 'touchEnd') { for (const [i, f] of F) { send('pointerup', f, f.x, f.y, 0); F.delete(i); } F.primary = undefined; return; }
+        pts.forEach(([x, y], i) => {
+          let f = F.get(i);
+          if (!f) {
+            if (type !== 'touchStart') return;
+            f = { el: document.elementFromPoint(x, y) || document.body, x, y, id: 900 + i + 10 * (window.__fingerN = (window.__fingerN || 0) + 1) };
+            if (!F.size) F.primary = f.id;
+            F.set(i, f); send('pointerdown', f, x, y, 1);
+          } else if (f.x !== x || f.y !== y) { f.x = x; f.y = y; send('pointermove', f, x, y, 1); }
+        });
+      }, [type, pts]);
       // fingers from one set of points to another (one or two fingers), in steps
       const swipe = async (from, to, steps = 10) => {
         await touch('touchStart', from);
@@ -863,7 +891,10 @@ if (want('tablet') && browsersFor(['chromium']).length) {
       // a button tap is done when its click has reached the button (issue 107): the browser makes the click from the
       // touch after page.touchscreen.tap returns and hands it to the page with the next frame, so on a busy computer a
       // check read 60 ms later could still see the state from before the tap
+      // a button that the HUD shows at its next refresh (every 0.15 s of frames, as #orderBtn after a tap selects a unit)
+      // is waited for first, up to 3 s: in WebKit the tap's selection could reach the page just before that refresh
       const tapEl = async sel => {
+        await page.waitForSelector(sel, { state: 'visible', timeout: 3000 }).catch(() => { throw new Error(sel + ' not shown within 3 s'); });
         await scrollTo(sel); const b = await page.locator(sel).boundingBox(); if (!b) throw new Error(sel + ' not on screen');
         await tapAt(sel, b.x + b.width / 2, b.y + b.height / 2);
       };
@@ -1081,6 +1112,7 @@ if (want('tablet') && browsersFor(['chromium']).length) {
     console.log('');
   }
   if (browser) await browser.close();
+  }
 }
 
 // ---------- Issue 117: installed as an app, solo without a connection (window-less Chromium) ----------

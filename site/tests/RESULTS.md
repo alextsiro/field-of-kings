@@ -2772,3 +2772,36 @@ The owner's yes (16 Dec 2026, in the sprint session after the 20:58 UTC sprint):
 target. The time targets, which are what a player feels, held with room: menu usable after about 0.9 s on a fast line
 (target 2 s) and 1.4 s on a 1.6 Mbit/s line (target 5 s); each further KB costs about 5 ms on the slow line. Only the
 number changed; the check and the time targets are as before.
+
+## e2e `tablet` in WebKit (issue 26), 17 Dec 2026, branch issue-26-tablet-webkit on e572c72
+
+WebKit 27.2 (Playwright 1.65.2, build 2388) and window-less Chromium (build 1243, used through `PLAYWRIGHT_BROWSERS_PATH`
+pointing at a scratch folder of links, as in issue 107) on Linux; Firefox not installed. Only `tests/e2e.mjs` changed;
+the game file is unchanged. GitHub Actions is off: these session runs stand in for the workflows.
+
+The `tablet` group now runs for each of Chromium and WebKit (`--browsers=` picks). Taps go through `page.touchscreen.tap`
+in both. Chromium keeps CDP `Input.dispatchTouchEvent` for the one- and two-finger drags. WebKit has no CDP, so there the
+same `touch(type, points)` helper makes touch `PointerEvent`s in the page (`pointerType` 'touch', one `pointerId` a
+finger, `isPrimary` for the first): `pointerdown` on the element under the finger, its moves and its lift on that same
+element (a touch pointer stays with the element it went down on), bubbling to the game's own listeners on `#c`, `#mini`
+and the window. Every check is the same in both browsers. In WebKit the "no mouse event reached the field" check covers
+the real taps only, since made-up pointer events never make mouse events.
+
+One timing fault of the test showed in WebKit: 3 of 13 runs stopped with "#orderBtn not on screen" right after the
+minimap step (once at 800 x 1100, twice at 1024 x 768): the tap that selects the unit reached the page, but the HUD
+shows the order bar's unit buttons only at its next refresh (every 0.15 s of frames, as in issue 83), and the test
+asked for the button's box at once. `tapEl` now waits up to 3 s for the button to be shown before tapping it; the
+button did appear in every later run, so the selection was never lost. Not a game fault.
+
+| Command (in `site/`) | Result |
+|---|---|
+| CRLF check of `gaugamela-poc/index.html` | 0 of 6,108 lines without CRLF (file unchanged) |
+| `node tests/build-check.mjs` | all build checks passed |
+| `node tests/unit-build.mjs` | 71 passed |
+| `npm run test:unit` | 73 passed, 0 failed |
+| `node tests/t1.mjs 1.1` | 6 of 6 battles the same |
+| `npm run test:relay-unit` | 226 passed |
+| `node tests/e2e.mjs tablet --browsers=webkit`, 10 runs after the fix | 10 of 10 passed, 49 checks each (phone on its side; 800 x 1100 and 1024 x 768: menu 55 buttons, muster 19, deploy 7, battle 10, end screen 3, all at least 44 px and reached; unit dragged 173 / 135 by finger; second finger zooms 0.26 to 0.52 / 0.33 to 0.66; box selects 9 / 11; pinch 0.60 to 1.20; pan (100, 80); minimap (0.25, 0.50) and (0.75, 0.30); Order tap 100 away, tap attack, line of 3 units 220 long facing 0 degrees; Halt, Charge, ability; 0 mouse events; Concede, "Defeat", Main menu; new battle with Order off; no errors); 21-23 s a run |
+| `node tests/e2e.mjs tablet` (Chromium and WebKit), 4 runs after the fix | 4 of 4 passed, 98 checks (49 each); 63-66 s |
+| `node tests/e2e.mjs tablet solo input touch --browsers=chromium` (xvfb-run) | all passed (69 s) |
+| `node tests/e2e.mjs solo input touch --browsers=webkit` (xvfb-run) | all passed (27 s) |

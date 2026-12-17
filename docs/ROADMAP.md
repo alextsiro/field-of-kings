@@ -88,7 +88,7 @@ Goal: more people can play. All optional; most need the owner's yes.
 
 | # | Issue | Size | Needs |
 |---|---|---|---|
-| 26 | Touch controls for tablets (D9) (built 14 Dec 2026, Chromium; WebKit and the owner's size rule open) | L | 6 |
+| 26 | Touch controls for tablets (D9) (built 14 Dec 2026, Chromium; WebKit run 17 Dec 2026, all checks pass; the owner's size rule open) | L | 6 |
 | 27 | All against all: a view turned toward the centre for every player: built 16 Dec 2026 (owner's yes 16 Dec 2026; every player's view turns freely by the army's facing, Chromium tested) | M | owner |
 | 28 | Own domain for the site | S | 13 |
 | 29 | A list of open games anyone can join (built 16 Dec 2026: `Directory` Durable Object, `GET /lobbies`, Public game switch, Find a game, Remove; not deployed: the owner deploys, after #11 and #13 as the design note recommends) | L | 7, 11 |
@@ -140,7 +140,7 @@ Goal: more devices and more ways in.
 | # | Issue | Size | Needs |
 |---|---|---|---|
 | 117 | Install the game as an app and play solo offline: built 16 Dec 2026 (PR, not deployed) | M | |
-| 26 | Touch controls for tablets: built; only the WebKit run is left | L | WebKit in a session or Actions on |
+| 26 | Touch controls for tablets: built; the `tablet` group runs in WebKit too (17 Dec 2026, PR) | L | |
 | 28 | Own domain for the site | S | owner, 13 |
 
 ## Labels
