@@ -68,6 +68,22 @@ var countsOf = function (fac, s) {
   ROSTER[fac].forEach((e, i) => c[e.type] = v[i]);
   return c;
 };
+// issue 126: a Classic battle as the menu's solo battle builds it (setFactions, setMap, defaultSpec, startBattle), the
+// computer on both sides at job.lvl (default Major: both armies with that level's handicaps, as in the scenarios and the
+// #118 round-robin); x extras bits default 0 here (Classic's menu default). facs [south, north]; w 0 = the south ('mac').
+var classicBattle = function (job) {
+  KIND = 'classic'; LINEUP = null; level = job.lvl || 'major';
+  rules = { obj: !!job.obj, clock: job.clock || 12, hc: { mac: 100, per: 100 }, x: job.x == null ? 0 : job.x, fl: 0 };
+  setFactions(job.facs[0], job.facs[1]); setMap(job.map);
+  const force = job.force || {};
+  const specs = ['mac', 'per'].map((p, i) => force[job.facs[i]] ? validateSpec(p, { faction: job.facs[i], f: 'line', c: countsOf(job.facs[i], force[job.facs[i]]) }) : defaultSpec(p, job.facs[i]));
+  startBattle('solo', { mac: specs[0], per: specs[1] }, 'mac'); paused = true;
+  humanArmies = () => []; mode = 'none'; for (const r of regs) r.morale = r.mmax || r.t.morale;
+  const max = job.max || 1200;
+  while (!over && time < max) update(job.dt || 1 / 30);
+  return { w: over ? winner : -2, t: +time.toFixed(3), lostBy: stats.lost.slice(), men0: ARMIES.map(a => regs.filter(r => r.army === a.id).reduce((s, r) => s + r.n0, 0)),
+    comps: specs.map((s, i) => compOf(job.facs[i], s.c)), h: __hash() };
+};
 var balanceBattle = function (job) {
   __resetBalance();
   for (const k of Object.keys(job.nk || {})) NK[k] = Object.assign(NK[k] || {}, job.nk[k]);
@@ -75,6 +91,7 @@ var balanceBattle = function (job) {
     PRESET_N[k] = PRESET_N[k] || {};
     for (const f of Object.keys(job.presetN[k])) PRESET_N[k][f] = Object.assign({}, PRESET_N[k][f] || {}, job.presetN[k][f]);
   }
+  if (job.kind === 'classic') return classicBattle(job);
   KIND = job.kind; rules = { obj: !!job.obj, clock: job.clock || 12, hc: { mac: 100, per: 100 }, x: job.x == null ? 1 : job.x };
   const L = { kind: job.kind, map: job.map, sw: job.sw || 0, sl: __slots(job.facs, job.teams) };
   if (job.kind === 'bots') L.sl.forEach(s => { if (s.k === 'a') s.lvl = job.lvl || 'major'; });

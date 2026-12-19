@@ -132,6 +132,7 @@ Goal: new things to do in the game, original to it.
 |---|---|---|---|
 | 118 | A new battlefield: Woods (forest slows, breaks formations, hides) (done 16 Dec 2026) | L | |
 | 119 | Challenges: three solo battles with a goal (done 16 Dec 2026) | M | |
+| 126 | Woods: nations outside 40-60% (built 16 Dec 2026, PR: the central wood removed; Athens still 65% in Classic, as on the plain) | S | |
 
 ### M9 Reach
 

@@ -43,6 +43,7 @@ Keep job and result files outside the repository (or delete them); they are not 
 | `ffa --armies N [--nation F\|all] [--rounds R]` | All against all on Crossroads, N identical armies, one battle for every turn of the start circle in each round, so every army starts once from every place | 5 rounds x N |
 | `rr --size N --against M [--rounds R]` (issue 24) | Uneven teams: as `rr`, but the second team has M armies (for example `--size 3 --against 2`); the ends swap every other battle (`sw`), so the smaller team starts south and north equally. `sum.mjs` prints the smaller team's win rate | 1 round = 56 |
 | `bots --size N --level major\|general\|captain [--rounds R] [--same]` (issue 24) | Friends vs computer: N unhandicapped `'peer'` armies of one nation (the friends, team 0) against N computer armies of another, owner `'ai'` at that level (its damage, morale and think, and its budget factor `bud` through `buildArmies`), every ordered pair of different nations (`--same`: also each nation against itself), the three team fields in turn. `sum.mjs` prints the friends' win rate | 1 round = 56 |
+| `classic [--maps woods] [--level major] [--rounds R]` (issue 126) | Classic round-robin: every ordered pair of different nations (the first in the south), the Historical picks as the menu's solo battle builds them (`setFactions`, `setMap`, `defaultSpec`, `startBattle`), the computer on both sides at that level with its handicaps (as the scenarios do), extras off unless `--x`; `--force` applies too. `w` 0 = the south won. `sum.mjs` heads it "Classic at major" | 2 rounds = 112 (`--rounds 4` = 224, 56 a nation: about 2 minutes on 4 workers) |
 | `ffamix --armies N [--count C]` (issue 24) | All against all by nation on Crossroads: each battle takes N different nations from a shuffled bag of the eight (so every nation plays equally often), the start circle turned one place per battle. `sum.mjs` prints each nation's rate beside the chance rate 1/N | 120 |
 
 Options for every maker: `--seed S` (the list's seeds follow from it), `--nations a,b` (only these nations),
@@ -106,6 +107,8 @@ Scale by the number of free cores: with 14 threads the December runs played abou
 more armies have more units and take longer; time a short list first (`--rounds 1`) before starting a long one.
 
 ## Results to reproduce
+
+Woods (issue 126, Classic at Major, `make.mjs classic --maps woods --rounds 4`): seed 126 before the change India 76.8%, Vikings 75.0, Persia 17.9; after (the central wood removed) seed 126 Athens 64.3% to Rome 41.1, seed 1261 Athens 66.1 to Macedon 39.3 (`site/tests/RESULTS.md`, "Woods balance").
 
 December 2026 (CLAUDE.md, all with the final NK values, Historical picks, computer on every side as `'peer'`):
 

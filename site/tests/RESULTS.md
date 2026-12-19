@@ -2764,6 +2764,56 @@ reload did not help: none had started), and checks nothing else is left. build-c
 `PERF_REPORT_ONLY=1 xvfb-run -a node tests/e2e.mjs offline about perf --browsers=chromium`: 36 passed, 0 failed, 2 speed
 targets missed (reported only). **T3.6: 158,372 bytes** with fonts (menu 114,586) against 158,720: passed, 348 bytes left.
 
+## Woods balance (issue 126), 16 Dec 2026, branch issue-126-woods-balance on 083cb62
+
+New Classic maker in the balance tools: `node tests/balance/make.mjs classic --maps woods --rounds 4 --seed S` (every ordered
+pair of the eight nations' Historical picks, south against north, 56 battles a round; 4 rounds = 224 battles, 56 a nation),
+played by `run.mjs` through `classicBattle` (as the scenarios build Classic: `setFactions`, `setMap`, `defaultSpec`,
+`startBattle`, the computer on both sides at Major with its handicaps, extras off). Same jobs, same lines.
+
+**Cause.** Seed 126, 224 battles each (Linux, 4 cores; about 2 minutes a run on 4 workers). Every row is the same 224 jobs
+played with one change to the game file:
+
+| Game | Rates |
+|---|---|
+| `main` on Woods | India 76.8%, Vikings 75.0, Macedon 50.0, Qin 48.2, Athens 44.6, Rome 44.6, Sparta 42.9, Persia 17.9 |
+| `main`, the same jobs on the plain | Athens 62.5, Persia 55.4, Sparta 55.4, India 50.0, Macedon 48.2, Vikings 46.4, Rome 44.6, Qin 37.5 |
+| Woods with no woods at all | Athens 64.3, Persia 51.8, Vikings 51.8, Sparta 50.0, India 48.2, Macedon 48.2, Qin 44.6, Rome 41.1 |
+| **Woods without the central wood (kept)** | the same as no woods, battle for battle (224 of 224 position hashes identical) |
+| woods 160/170 wide instead of 250/260 | Vikings 76.8, India 64.3, ..., Persia 19.6 |
+| horse and chariots slowed as foot (0.7) | Vikings 73.2, India 67.9, ..., Persia 21.4 |
+| charges allowed in a wood | India 76.8, Vikings 69.6, ..., Persia 23.2 |
+| no missile range lost out of or into a wood | Vikings 76.8, Sparta 60.7, ..., Persia 33.9, Rome 26.8 |
+| full range out of a wood ("archers at the edge") | India 78.6, Athens 64.3, ..., Rome 35.7, Macedon 33.9 |
+| the above, with elephants slowed as horse, or fighting at 0.7 in a wood (partial runs) | India 71-80, Macedon 32 |
+| the above, elephants not hidden by the trees (partial) | India 72.0, Macedon 32.0, Sparta 31.6 |
+| missile range 0.75 out of a wood (partial) | India 70.4, Persia 33.3 |
+| pike walls kept in a wood (partial) | Vikings 76.5, Persia 16.7 |
+| chariots choose targets outside a wood (partial) | Vikings 81.3, Persia 18.2 |
+| a smaller central wood, 130 x 80 (partial, 100 battles) | Athens 84.6, Persia 22.2 |
+| inner woods at 1000/2200 instead of the centre (partial) | Athens 76.0, Macedon 28.0; smaller at 1100/2100: Athens 68.2, Qin 25.0 |
+
+The central wood is where both armies' centres meet, with Persia's scythed chariots, India's elephants and the main
+infantry: chariots and horse lost their charge and half their pace there, the archers behind shot at half range, and the
+infantry-heavy Vikings and the elephants (hidden from arrows) gained. No single wood rule, nor any mix tried, brought all
+eight within 40-60% while the central wood stayed; with it gone, every nation is where it is on open ground.
+
+**Change**: `MAPS.woods` keeps the west and east woods (340/2860, 1000, 250 x 110) and the rise; the central wood is gone
+and the note reads "Two woods on the wings: ...". Map data only (fewer bytes); every rule and every other map unchanged.
+
+**Confirmation** on a fresh seed (1261, 224 battles, 56 a nation): Athens 66.1% (95% 53.0-77.1), Sparta 60.7, Rome 51.8,
+Qin 48.2, Vikings 48.2, Persia 44.6, India 41.1, Macedon 39.3; `main` on the same jobs: Vikings 66.1, India 64.3, Macedon
+57.1, Rome 53.6, Sparta 53.6, Qin 41.1, Athens 39.3, Persia 25.0. Both seeds pooled (448 battles, 112 a nation): Athens
+65.2%, Sparta 55.4, Vikings 50.0, Persia 48.2, Qin 46.4, Rome 46.4, India 44.6, Macedon 43.8. **Not all within 40-60%**:
+Athens is out (it wins 62.5% on the plain with seed 126's jobs too, so the gap is Classic's, not the woods'); Sparta 60.7
+and Macedon 39.3 sat just outside on the fresh seed alone. Classic outcomes per pair are nearly fixed (most pairs 8-0 or
+0-8 over four rounds), so a nation's rate moves in steps of about 14 points with one pair.
+
+**Caveat**: in Classic computer battles the wing woods are never entered (the hashes above), so Woods in Classic now
+plays like the plain with one rise unless a player sends men round a wing. Team battles and all against all (wider lines,
+the large field) still meet them: scenarios `team-2v2-woods-fog` and `ffa-4-woods` changed (winners unchanged, 1 and 2),
+`classic-woods` changed winner (0 to 1, 131.9 s), rewritten with `--update`; the other 50 unchanged.
+
 ### T3.6 target raised to 165 KB, 16 Dec 2026
 
 The owner's yes (16 Dec 2026, in the sprint session after the 20:58 UTC sprint): T3.6 goes from 155 KB (158,720 bytes) to
