@@ -144,6 +144,49 @@ Goal: more devices and more ways in.
 | 26 | Touch controls for tablets: built; the `tablet` group runs in WebKit too (17 Dec 2026, PR) | L | |
 | 28 | Own domain for the site | S | owner, 13 |
 
+## The third roadmap (19 Dec 2026): M10 to M12, some income
+
+The owner asked for a small business case so the project earns some income (19 Dec 2026). It is [BUSINESS-CASE.md](BUSINESS-CASE.md): running costs are near nothing, the number of players is what limits income, and a realistic first year is tens to a few hundred euros, about 1,000 if a games portal takes the game. Playing stays free and fair, and the game's own site gets no advertising. Nothing that costs money, needs an account or shows players something new is built before the owner's answers on #129.
+
+Order: M6 (go live) still comes first, since nothing can be measured or sold before the current build is on the site. Then M10, M11, M12. Three issues can start at once: #130, #131 and #135.
+
+```
+M6 Go live ──> M10 Ready to earn ──> M11 First income ──> M12 Something to buy
+```
+
+### M10 Ready to earn
+
+Goal: the decisions, the measurements and the pages that must exist before the game asks anyone for money.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 129 | Earning: the owner's decisions (name, ways to earn, accounts, tax) | S | owner, 13 |
+| 130 | Count battles started and finished, as daily totals | M | |
+| 131 | A page for strangers and a press kit | M | |
+| 132 | Terms and a privacy page for the site (the agent drafts, the owner approves) | S | owner, 129 |
+
+### M11 First income
+
+Goal: tips, an itch.io listing and a games-portal version with adverts between battles.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 133 | A "Support the game" link on the site | S | owner, 129, 132 |
+| 134 | List the game on itch.io (free, pay what you want) | M | owner, 129, 131 |
+| 135 | Check the game against a games portal's rules (report, `docs/PORTALS.md`) | S | |
+| 136 | A portal version of the game (the portal's kit, adverts between battles) | L | owner, 129, 135 |
+| 137 | Submit the portal version and record what it earns | S | owner, 136 |
+
+### M12 Something to buy
+
+Goal: a one-time Supporter pack and the Steam decision, once there are players.
+
+| # | Issue | Size | Needs |
+|---|---|---|---|
+| 138 | Supporter pack: design note (what is in it, price, keys without accounts) | S | owner |
+| 139 | Supporter pack: build it | L | owner, 138, 137 |
+| 140 | A Steam edition: report and decision | S | owner, 137, 13 |
+
 ## Labels
 
 Type (`type: feature`, `test`, `bug`, `balance`, `docs`, `chore`), area (`area: game`, `ai`, `online`, `relay`, `site`, `ui`, `tests`, `ci`), priority (`high`, `medium`, `low`), size (`S`, `M`, `L`), and state: `agent-ready` (an agent can start once the issues under "Depends on" are closed), `needs-owner` (the owner must act or decide), `blocked`.
