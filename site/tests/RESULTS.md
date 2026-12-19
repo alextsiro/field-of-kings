@@ -2855,3 +2855,15 @@ button did appear in every later run, so the selection was never lost. Not a gam
 | `node tests/e2e.mjs tablet` (Chromium and WebKit), 4 runs after the fix | 4 of 4 passed, 98 checks (49 each); 63-66 s |
 | `node tests/e2e.mjs tablet solo input touch --browsers=chromium` (xvfb-run) | all passed (69 s) |
 | `node tests/e2e.mjs solo input touch --browsers=webkit` (xvfb-run) | all passed (27 s) |
+
+## Battles started and finished (issue 130), 19 Dec 2026, branch issue-130-battle-counts on 70d3155
+
+Linux (the sprint's cloud machine), window-less Chromium 1255 and WebKit from /opt/pw-browsers; Firefox is not installed there. The game file is unchanged (6,108 lines, all CRLF).
+
+- `node tests/build-check.mjs`: all passed (two new checks: one `fetch('/b?'` with the offline guard and its failure ignored; the page's kinds equal the Worker's `BATTLE_KINDS`; the content policy and headers exactly as before; the new About sentence).
+- `node tests/unit-build.mjs`: 71 passed. `npm run test:unit`: 73 passed. `node tests/t1.mjs 1.1`: identical (T1: all passed, 27 s).
+- `npm run test:relay-unit`: 238 passed (12 new in `counts`).
+- `node tests/e2e.mjs battles about offline --port=8811`: all passed; `battles`: solo Classic to the end 2 requests (started, finished), a rematch left for the menu 1, team, bots and ffa left early 1 each, the lesson and the `water` challenge conceded 2 each, a friend's page 0, every count bodyless and answered by the server; offline a battle to the end sent 0 and 0 after going online again; `/b` aborted or answering 500: the battle plays to its end, no page error.
+- Whole `e2e.mjs` (`PERF_REPORT_ONLY=1`, xvfb): every group passed in Chromium and WebKit; Firefox could not start (not installed); `perf` run on its own with the installed full Chromium 1243 (`PLAYWRIGHT_BROWSERS_PATH` pointing at a folder of links): all passed, 3 speed targets reported only; T3.6 155 KB with both fonts (target 165 KB), menu usable after 1,128 ms (fast line) and 1,592 ms (1.6 Mbit/s).
+- `node tests/online.mjs team4 --port=8831`: all passed; the host's page sent started, finished, started, finished, started (`online-team`) over its three battles, each friend's page 0.
+- `npm run coverage -- --quick`: game 91.3%, relay 99.7%, stand-in 100%, build 97.6%, overall 92.3%; gate passed (the e2e suite's T6.3 camera speed target, 622 / 709 / 697, failed under coverage without `PERF_REPORT_ONLY`; a speed target on a shared machine). Floor raised (`--report --raise-floor`): game 91.3, build 97.6, overall 92.3.
