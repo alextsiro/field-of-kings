@@ -1236,7 +1236,6 @@ if (want('offline') && browsersFor(['chromium']).length) {
   console.log('');
 }
 
-// ---------- About this game (issue 30): it says what the site counts, fits the window, and the page sends nothing for it ----------
 // ---------- issue 131: the page for strangers, /about ----------
 if (want('aboutpage') && browsersFor(['chromium']).length) {
   out.aboutpage = {};
@@ -1291,6 +1290,7 @@ if (want('aboutpage') && browsersFor(['chromium']).length) {
   console.log('');
 }
 
+// ---------- About this game (issue 30): it says what the site counts, fits the window, and the page sends nothing for it ----------
 if (want('about') && browsersFor(['chromium']).length) {
   out.about = {};
   console.log('About this game: the visitor counts sentence, at 1366 x 768 and 820 x 600 (Chromium)');

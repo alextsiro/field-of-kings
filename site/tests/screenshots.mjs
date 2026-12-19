@@ -6,7 +6,8 @@
 //   static/press/crown.svg and crown-1024.png   the crown emblem (static/favicon.svg), as it is and drawn at 1024 pixels
 // Six pictures: the main menu, the muster, a battle, all against all, Woods and the end report. Only this game's own
 // picture: everything is drawn by the game's page. Math.random is seeded (mulberry32), so the same game file gives the
-// same battles and the same pictures (pixels can differ slightly between Chromium versions).
+// same battles and the same pictures, though not byte for byte: pixels differ slightly between browser builds, and the
+// battle pictures by a frame or two, as the browser times the first real frames after Begin.
 // Run `npm run build` again afterwards (or any test that builds), so dist/ carries the new pictures.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,8 +42,9 @@ async function menu() {
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.addInitScript(SEED);
-  // the battle is held still for its picture (so the picture is the same every run) without the pause's words on it
-  await page.addInitScript(() => { window.hold = () => { paused = true; pauseText = () => ''; document.getElementById('speed').style.visibility = 'hidden'; }; });
+  // the battle is held still for its picture (so the picture is the same every run) without the pause's words, the
+  // opening banner or quick-message toasts on it (the banner ran into the army list of all against all)
+  await page.addInitScript(() => { window.hold = () => { paused = true; pauseText = () => ''; for (const id of ['banner', 'toasts']) document.getElementById(id).style.visibility = 'hidden'; document.getElementById('speed').style.visibility = 'hidden'; }; });
   await page.goto(url);
   await page.waitForFunction(() => window.__stats && document.querySelector('#modeSeg button'));
   await page.mouse.move(1919, 1079);
@@ -113,7 +115,7 @@ try {
 
   // 6. the end report of that battle, fought to its end by the computer
   await page.evaluate(() => {
-    paused = false; document.getElementById('speed').style.visibility = '';
+    paused = false; for (const id of ['speed', 'banner', 'toasts']) document.getElementById(id).style.visibility = '';
     const t0 = performance.now();
     while (!over && time < 1500 && performance.now() - t0 < 20000) update(1 / 30);
   });

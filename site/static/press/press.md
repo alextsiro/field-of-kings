@@ -28,7 +28,7 @@ Field of Kings is a real-time battle game of the ancient world that runs in a we
 
 ## Platforms and browsers
 
-- Any up-to-date desktop browser: Chrome, Edge, Firefox and Safari (tested with Chromium, Firefox and WebKit).
+- Built for current desktop Chrome, Edge, Firefox and Safari.
 - Best with a mouse and keyboard; tablets play by touch. Phones get a notice asking for a larger screen.
 
 ## Price
