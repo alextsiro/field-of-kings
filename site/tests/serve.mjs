@@ -82,7 +82,9 @@ export function startServer(p = port, r = root) {
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     if (rel.endsWith('/')) rel += 'index.html';
-    const file = path.resolve(r, '.' + rel);
+    let file = path.resolve(r, '.' + rel);
+    // a path without an extension is served from its .html file, as Cloudflare's static assets do (/about -> about.html)
+    if (!path.extname(rel) && !fs.existsSync(file) && fs.existsSync(file + '.html')) file += '.html';
     const inside = path.relative(r, file);
     if (inside.startsWith('..') || path.isAbsolute(inside) || BLOCKED.some(b => inside.split(path.sep)[0] === b)) {
       res.writeHead(403).end('Forbidden'); return;

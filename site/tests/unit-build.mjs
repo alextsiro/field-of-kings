@@ -12,7 +12,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { build, TT3 } from '../build.mjs';
+import { build, TT3, aboutPage } from '../build.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.join(here, '..'), ROOT = path.join(SITE, '..');
@@ -210,11 +210,11 @@ try {
     t.L.activate({ waitUntil: x => { w = x; } }); await w;
     ok(String(t.net.deleted) === 'fok-old', "activate removes the older builds' copies only");
     const left = [];
-    for (const [u, m, mode] of [['/room/ABC234', 'GET'], ['/lobbies', 'GET'], ['/v', 'GET'], ['/stats', 'GET'], ['/stats/day', 'GET'], ['/', 'POST', 'navigate'], ['/lobbies', 'POST'], ['/preview.jpg', 'GET'], ['/other.html', 'GET', 'navigate']]) {
+    for (const [u, m, mode] of [['/room/ABC234', 'GET'], ['/lobbies', 'GET'], ['/v', 'GET'], ['/stats', 'GET'], ['/stats/day', 'GET'], ['/', 'POST', 'navigate'], ['/lobbies', 'POST'], ['/preview.jpg', 'GET'], ['/other.html', 'GET', 'navigate'], ['/about', 'GET', 'navigate'], ['/about.html', 'GET', 'navigate'], ['/shots/battle.jpg', 'GET'], ['/press/press.md', 'GET'], ['/press/menu.jpg', 'GET']]) {
       const n = t.net.calls.length; const r = await t.ask(u, m, mode);
       if (r || t.net.calls.length !== n) left.push(m + ' ' + u);
     }
-    ok(!left.length, 'the relay (/room/), /lobbies, /v, /stats, other requests than GET and unlisted files go to the network untouched' + (left.length ? ': answered ' + left.join(', ') : ''));
+    ok(!left.length, 'the relay (/room/), /lobbies, /v, /stats, other requests than GET, unlisted files and the /about page with its pictures and the press kit go to the network untouched' + (left.length ? ': answered ' + left.join(', ') : ''));
     t.store.set('/', 'old page');
     let r = await t.ask('/?x=1', 'GET', 'navigate');
     ok(r && r.body === 'fresh https://site.test/?x=1' && t.store.get('/') === r.body, 'online: the page comes from the network first and the copy is renewed');
@@ -226,6 +226,56 @@ try {
     t.store.clear();
     r = await t.ask('/');
     ok(r && r.error, 'offline with nothing kept: a network error, not an empty page');
+  }
+
+  // ---------- 7. the page for strangers, /about, and the press kit (issue 131) ----------
+  {
+    const about = fs.readFileSync(path.join(distN, 'about.html'), 'utf8');
+    const tpl = fs.readFileSync(path.join(SITE, 'wrapper', 'about.html'), 'utf8');
+    const fontsCss = fs.readFileSync(path.join(SITE, 'static', 'fonts', 'fonts.css'), 'utf8').trim();
+    ok(about.startsWith('<!doctype html>\n<html lang="en">') && /<title>Field of Kings[^<]*<\/title>/.test(about) && about.trimEnd().endsWith('</html>'),
+      'about.html is built: a whole page of its own with its title');
+    ok(!/<script/i.test(about) && !/\son[a-z]+=/i.test(about), 'about.html has no script and no inline event handler, so the one content policy (scripts by hash) covers it');
+    ok(about.includes(fontsCss) && !/<link[^>]*fonts\.|https?:\/\/fonts\./.test(about), "about.html uses the site's own fonts (the same @font-face as the game page)");
+    const addrs = [...about.matchAll(/(?:src|href|content)="([^"]*)"|url\(([^)]*)\)/g)].map(m => m[1] ?? m[2]).filter(a => /[/.]/.test(a) && !/\s/.test(a));
+    const outside = about.match(/(https?:)?\/\/[a-z0-9]/gi) || [];
+    ok(!outside.length && addrs.length > 10 && addrs.every(a => a.startsWith('/')), `about.html names no outside address: ${addrs.length} addresses, all on this site${outside.length ? '; found ' + outside.join(', ') : ''}`);
+    const missing = addrs.filter(a => a !== '/' && !fs.existsSync(path.join(distN, a.slice(1).replace(/["']/g, ''))));
+    ok(!missing.length, `every file about.html names is in the build${missing.length ? ': missing ' + missing.join(', ') : ''}`);
+    ok((about.match(/<a class="play" href="\/">Play<\/a>/g) || []).length === 2, 'about.html has the Play button to / (top and bottom)');
+    const range = (fontsCss.match(/unicode-range:([^;}]*)/) || [])[1].split(',').map(r => r.trim().slice(2).split('-').map(h => parseInt(h, 16)));
+    const odd = [...new Set([...about.replace(/<style>[\s\S]*?<\/style>/g, '')].filter(c => c !== '\n' && !range.some(([a, b = a]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b)))];
+    ok(!odd.length, `about.html's text needs no character the trimmed fonts lack${odd.length ? ': ' + odd.join(' ') : ''}`);
+    // issue 130: what the site counts, said the same on /about, in the press kit and in the game's About dialog
+    const said = 'The site counts page visits, games hosted, friends joining and battles played, as daily totals only.';
+    const pressSrc = fs.readFileSync(path.join(SITE, 'static', 'press', 'press.md'), 'utf8'), dlg = fs.readFileSync(path.join(SITE, 'wrapper', 'body.html'), 'utf8');
+    ok(about.includes(said) && pressSrc.includes(said) && dlg.includes(said) && !/friends joining, as daily/.test(about + pressSrc + dlg),
+      'the counting sentence (battles played too) is the same on /about, in the press kit and in the About dialog');
+    ok(headersN.startsWith('/*\n') && !/\n\/about/.test(headersN), '_headers: /about takes the one rule for every path, the same headers as the game page');
+    let msg = '';
+    try { aboutPage('', '/preview.jpg', tpl.replace('</body>', '<script>x()</script></body>')); } catch (e) { msg = e.message; }
+    ok(/must have no script/.test(msg), 'the build refuses an about page with a script');
+    msg = '';
+    try { aboutPage('', '/preview.jpg', tpl + '{{OTHER}}'); } catch (e) { msg = e.message; }
+    ok(/placeholder/.test(msg), 'the build refuses an about page with a placeholder left');
+    ok(!/<link rel="manifest"|serviceWorker/.test(about) && !fs.readFileSync(path.join(distN, 'index.html'), 'utf8').includes('/shots/'), 'the game page is untouched by the about page and the about page installs nothing');
+    // the pictures: six from the game, 1920 x 1080 for the press kit and 960 x 540 for the page
+    const jpgSize = f => { const b = fs.readFileSync(f); if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+      for (let i = 2; i < b.length - 9;) { const m = b[i + 1]; if (m >= 0xc0 && m <= 0xc3) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; i += 2 + b.readUInt16BE(i + 2); } return null; };
+    const SHOTS = ['menu', 'muster', 'battle', 'all-against-all', 'woods', 'report'];
+    const big = SHOTS.map(n => jpgSize(path.join(distN, 'press', n + '.jpg'))), small = SHOTS.map(n => jpgSize(path.join(distN, 'shots', n + '.jpg')));
+    ok(big.every(d => d && d[0] === 1920 && d[1] === 1080), `press/: six JPEG pictures of 1920 x 1080 (${big.map(d => d && d.join('x')).join(', ')})`);
+    ok(small.every(d => d && d[0] === 960 && d[1] === 540) && SHOTS.every(n => about.includes(`src="/shots/${n}.jpg"`)), 'shots/: the same six at 960 x 540, each shown on the page');
+    const kb = SHOTS.reduce((t, n) => t + fs.statSync(path.join(distN, 'shots', n + '.jpg')).size, 0) / 1024;
+    ok(kb < 400, `the page's six pictures weigh ${Math.round(kb)} KB together (under 400)`);
+    ok(fs.readFileSync(path.join(distN, 'press', 'crown.svg')).equals(fs.readFileSync(path.join(SITE, 'static', 'favicon.svg'))) &&
+      (b => b.toString('hex', 0, 8) === '89504e470d0a1a0a' && b.readUInt32BE(16) === 1024 && b.readUInt32BE(20) === 1024)(fs.readFileSync(path.join(distN, 'press', 'crown-1024.png'))),
+      'press/: the crown emblem as crown.svg (the favicon itself) and crown-1024.png (1024 x 1024)');
+    const press = fs.readFileSync(path.join(distN, 'press', 'press.md'), 'utf8');
+    ok(['## In one line', '## In one paragraph', '## Features', '## Players', '## Platforms and browsers', '## Contact'].every(h => press.includes(h)) &&
+      SHOTS.every(n => press.includes('`' + n + '.jpg`')), 'press.md: one line, one paragraph, features, players, browsers, contact, and every picture listed');
+    const kit = [about, press, tpl, fs.readFileSync(path.join(SITE, 'tests', 'screenshots.mjs'), 'utf8')].join('\n');
+    ok(!/\bAlexander\b|GSC|Ubisoft|2004/i.test(kit), 'neither the page, the fact sheet nor the picture script names another game or its publisher');
   }
 
   // the real game file was read, never written

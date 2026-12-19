@@ -53,7 +53,7 @@ ok((html.match(/fetch\('\/v'/g) || []).length === 1 && html.includes("try { fetc
   'the page sends one bodyless POST /v, with every failure ignored');
 // Battle counts (issue 130): the wrapper's one place that sends them, a bodyless POST /b with its failure ignored and
 // nothing sent offline; the keys it may send are exactly the Worker's list; the content policy above is unchanged
-ok((html.match(/fetch\('\/b\?'/g) || []).length === 1 && html.includes("if (navigator.onLine === false) return;\n    try { fetch('/b?' + what, { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e)"),
+ok((html.match(/fetch\('\/b\?'/g) || []).length === 1 && html.includes("if (navigator.onLine === false) return false;\n    try { fetch('/b?' + what, { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); return true; } catch (e)"),
   'the page sends battle counts from one place, a bodyless POST /b, nothing while offline, every failure ignored');
 {
   const kinds = /var KINDS = (\[[^\]]*\]);/.exec(html), wk = /export const BATTLE_KINDS = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(site, 'worker.js'), 'utf8'));

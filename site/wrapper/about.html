@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field of Kings · about the game</title>
+<meta name="description" content="A free real-time battle game of the ancient world for the browser. Eight nations, up to eight players, no download and no account.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#15120d">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Field of Kings">
+<meta property="og:description" content="A free real-time battle game of the ancient world for the browser. Eight nations, up to eight players, no download and no account.">
+<meta property="og:image" content="{{IMAGE}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+{{FONTS}}<style>
+:root{color-scheme:dark;--bg:#15120d;--card:#221c14;--line:#9c7f48;--gold:#e8c77a;--ink:#f3e9d2;--soft:#cdbf9f}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+a{color:var(--gold)}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:600;color:var(--gold);letter-spacing:.03em;line-height:1.2}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+header{position:relative;border-bottom:1px solid #9c7f4866;background:linear-gradient(#15120dad,#15120d 92%),url(/shots/battle.jpg) center/cover}
+header .wrap{padding-top:56px;padding-bottom:40px;display:flex;flex-direction:column;align-items:flex-start;gap:14px}
+.crown{width:64px;height:64px}
+h1{font-size:clamp(34px,7vw,56px);margin:0}
+.tag{margin:0;font-family:Cinzel,Georgia,serif;text-transform:uppercase;letter-spacing:.18em;font-size:14px;color:var(--soft)}
+.play{display:inline-block;background:#c9a55c;color:#1b1712;text-decoration:none;font-weight:700;font-size:18px;padding:12px 34px;border-radius:4px;min-height:44px}
+.play:hover,.play:focus-visible{background:#e0bd72}
+.play:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+section{padding:34px 0;border-bottom:1px solid #9c7f4833}
+h2{font-size:26px;margin:0 0 14px}
+.lines{margin:0;padding:0;list-style:none;font-size:18px;max-width:760px}
+.lines li{padding:4px 0 4px 22px;position:relative}
+.lines li::before{content:'·';position:absolute;left:4px;color:var(--gold);font-weight:700}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:0;padding:0;list-style:none}
+.shots figure{margin:0;background:var(--card);border:1px solid #9c7f4880;border-radius:6px;overflow:hidden}
+.shots img{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#000}
+.shots figcaption{padding:10px 14px;font-size:14px;color:var(--soft)}
+.shots b{color:var(--ink)}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+.cols h3{font-size:18px;margin:0 0 6px}
+.cols p,.cols ol{margin:0;color:var(--soft)}
+.cols ol{padding-left:20px}
+footer{padding:34px 0 48px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center}
+footer p{margin:0;font-size:14px;color:var(--soft)}
+@media (max-width:820px){.shots{grid-template-columns:1fr}.cols{grid-template-columns:1fr}header .wrap{padding-top:36px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <img class="crown" src="/favicon.svg" width="64" height="64" alt="">
+    <h1>Field of Kings</h1>
+    <p class="tag">Eight nations · one field</p>
+    <a class="play" href="/">Play</a>
+  </div>
+</header>
+<main>
+  <section id="what">
+    <div class="wrap">
+      <h2>What it is</h2>
+      <ul class="lines">
+        <li>A real-time battle game of the ancient world, played in the browser: nothing to install, no account.</li>
+        <li>Lead one of eight nations: Macedonians, Persians, Athenians, Indians, Qin China, Spartans, Romans or Vikings.</li>
+        <li>Muster your army, choose a secret stratagem, draw up your line, then command it as the battle unfolds.</li>
+        <li>Phalanxes, cavalry, archers, chariots and elephants: flanks, charges, morale and terrain decide who breaks first.</li>
+        <li>Fight the computer, or up to eight players: one against one, team battles, friends against the computer, or all against all.</li>
+      </ul>
+    </div>
+  </section>
+  <section id="pictures">
+    <div class="wrap">
+      <h2>From the game</h2>
+      <ul class="shots">
+        <li><figure><img src="/shots/menu.jpg" width="960" height="540" alt="The main menu with the mode, nation, battlefield and rules"><figcaption><b>The menu.</b> Pick a mode, a nation, a battlefield and the rules.</figcaption></figure></li>
+        <li><figure><img src="/shots/muster.jpg" width="960" height="540" loading="lazy" alt="The muster screen: the Macedonian units, their cost and their strengths"><figcaption><b>The muster.</b> Spend your points on the units you want.</figcaption></figure></li>
+        <li><figure><img src="/shots/battle.jpg" width="960" height="540" loading="lazy" alt="Macedonian and Persian lines meeting on the Plain of Gaugamela"><figcaption><b>A battle.</b> The lines meet on the Plain of Gaugamela.</figcaption></figure></li>
+        <li><figure><img src="/shots/all-against-all.jpg" width="960" height="540" loading="lazy" alt="Four armies fighting round the central hill of Crossroads"><figcaption><b>All against all.</b> Every army for itself on Crossroads.</figcaption></figure></li>
+        <li><figure><img src="/shots/woods.jpg" width="960" height="540" loading="lazy" alt="A team battle beside a wood"><figcaption><b>Woods.</b> Slow going, no charges and poor sight among the trees.</figcaption></figure></li>
+        <li><figure><img src="/shots/report.jpg" width="960" height="540" loading="lazy" alt="The end of a battle with its report: men lost, units broken and a chart"><figcaption><b>The report.</b> Who lost what, and when the battle turned.</figcaption></figure></li>
+      </ul>
+    </div>
+  </section>
+  <section id="friends">
+    <div class="wrap cols">
+      <div>
+        <h3>Play with friends</h3>
+        <ol>
+          <li>Type your name and press Host.</li>
+          <li>Send your friends the link the game gives you.</li>
+          <li>They open it, take a place, and the battle begins when everyone is ready.</li>
+        </ol>
+      </div>
+      <div>
+        <h3>What it costs</h3>
+        <p>Nothing. The game is free to play, and there are no adverts on this site.</p>
+      </div>
+      <div>
+        <h3>Your privacy</h3>
+        <p>No cookies, no tracking and no accounts. Your menu choices are saved in your own browser. The site counts page visits, games hosted, friends joining and battles played, as daily totals only. Nothing about you is kept.</p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  <div class="wrap">
+    <a class="play" href="/">Play</a>
+    <p>Best with a mouse and keyboard on a computer; tablets play by touch. For press and stores: the <a href="/press/press.md">fact sheet</a>, with the pictures at full size.</p>
+  </div>
+</footer>
+</body>
+</html>

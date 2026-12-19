@@ -60,9 +60,10 @@
   // set theirs. Offline nothing is sent and nothing is kept for later; any failure is ignored.
   var KINDS = ['solo-classic', 'solo-team', 'solo-bots', 'solo-ffa', 'solo-challenge', 'solo-lesson', 'online-classic', 'online-team', 'online-bots', 'online-ffa'];
   var fought = null;   // the battle this page runs: { k: its kind once known, done: its finish sent }
+  // true when the request went out (so a battle started offline never sends a finish without its start)
   function sendBattle(what) {
-    if (navigator.onLine === false) return;
-    try { fetch('/b?' + what, { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e) { /* not counted */ }
+    if (navigator.onLine === false) return false;
+    try { fetch('/b?' + what, { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); return true; } catch (e) { return false; }
   }
   function battleKind(m) {
     try {
@@ -78,7 +79,7 @@
       window[name] = function (m) {
         var out = start.apply(this, arguments);
         var b = fought = m === 'solo' || m === 'host' ? { k: null, done: false } : null;
-        if (b) setTimeout(function () { if (fought === b && (b.k = battleKind(m))) sendBattle('started-' + b.k); }, 0);
+        if (b) setTimeout(function () { var k = fought === b && battleKind(m); if (k && sendBattle('started-' + k)) b.k = k; }, 0);
         return out;
       };
     });

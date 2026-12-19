@@ -162,7 +162,7 @@ Goal: the decisions, the measurements and the pages that must exist before the g
 |---|---|---|---|
 | 129 | Earning: the owner's decisions (name, ways to earn, accounts, tax) | S | owner, 13 |
 | 130 | Count battles started and finished, as daily totals (done 19 Dec 2026, not deployed) | M | |
-| 131 | A page for strangers and a press kit | M | |
+| 131 | A page for strangers and a press kit: built 19 Dec 2026 (`/about`, `site/static/press/`; not deployed) | M | |
 | 132 | Terms and a privacy page for the site (the agent drafts, the owner approves) | S | owner, 129 |
 
 ### M11 First income
@@ -173,7 +173,7 @@ Goal: tips, an itch.io listing and a games-portal version with adverts between b
 |---|---|---|---|
 | 133 | A "Support the game" link on the site | S | owner, 129, 132 |
 | 134 | List the game on itch.io (free, pay what you want) | M | owner, 129, 131 |
-| 135 | Check the game against a games portal's rules (report, `docs/PORTALS.md`) | S | |
+| 135 | Check the game against a games portal's rules (report, `docs/PORTALS.md`) (done 19 Dec 2026: passes nearly all of CrazyGames' rules; the wrapping needs work; phones are the one rule it cannot meet without changing play; the portals' pages were read through search results only) | S | |
 | 136 | A portal version of the game (the portal's kit, adverts between battles) | L | owner, 129, 135 |
 | 137 | Submit the portal version and record what it earns | S | owner, 136 |
 
