@@ -27,7 +27,7 @@ So "every rule on the requirement pages has a line" holds only as far as the sea
 |---|---|
 | Built page `dist/index.html` | 452,811 bytes; 112,552 compressed with brotli, 137,128 with gzip |
 | Fonts | Cinzel 17,016 + Inter 25,260 bytes (already compressed) |
-| Everything needed to play | about 155 KB (page + both fonts). `site/tests/RESULTS.md`, T3.6: 152 to 155 KB in the latest runs, target 165 KB |
+| Everything needed to play | about 155 KB (page + both fonts, 154,828 bytes as files). The browser test T3.6, which counts every byte sent, last recorded 158,331 bytes with both fonts at `main` 083cb62 (`site/tests/RESULTS.md`, "T3.6 target raised to 165 KB", 16 Dec 2026); target 165 KB (168,960 bytes) |
 | Whole site folder | 13 files, 611,889 bytes (with the preview picture, icons, licences, the offline helper) |
 | Page opened to "Play against the computer" ready | 1.06 s |
 | Three clicks (Play, Next: deploy, Begin the battle) and the 3-second count: troops fighting | 4.3 s after the page was opened (local server, so no network time) |
@@ -64,7 +64,7 @@ Pass = the game meets it now (with how it was checked). Needs work = the portal 
 | How size is measured: with the kit, from start of loading to the first gameplay start; without it, all files | [CG] technical | Pass | All files together are 612 KB |
 | Total size 250 MB or less | [CG] technical | Pass | 611,889 bytes, the whole built site |
 | At most 1,500 files | [CG] technical | Pass | 13 files; the portal build needs fewer (no offline helper, manifest or icons) |
-| Files hosted or loaded from outside: gameplay within 20 seconds | [CG] technical | Pass (only the relay is outside) | Fighting after 4.3 s locally; T3.6: menu usable after 1.4 s on a fast line and 1.8 s at 1.6 Mbit/s (RESULTS.md). The game loads nothing from outside; online play connects to the relay only when a player hosts or joins |
+| Files hosted or loaded from outside: gameplay within 20 seconds | [CG] technical | Pass (only the relay is outside) | Fighting after 4.3 s locally (measured 19 Dec 2026); T3.6: menu usable after about 0.9 s on a fast line and 1.4 s on a 1.6 Mbit/s line (latest recorded run, `main` 083cb62, 16 Dec 2026, RESULTS.md "T3.6 target raised to 165 KB"; targets 2 s and 5 s). The game loads nothing from outside; online play connects to the relay only when a player hosts or joins |
 | Desktop games play in landscape | [CG] technical | Pass | The game is landscape only; it plays at 907 x 510, 1024 x 768, 1280 x 720 (measured) |
 | Supported orientations are declared at submission; no orientation lock code needed | [CG] technical | Pass | Declare landscape |
 | Mobile games work in the CrazyGames app (fullscreen, safe areas) | [CG] technical | Not applicable unless phones are offered | Declare desktop only (see "Phones") |
@@ -99,7 +99,8 @@ Pass = the game meets it now (with how it was checked). Needs work = the portal 
 | Not both a midgame and a rewarded advert at the same break | [CG] ads | Pass | Only midgame adverts proposed |
 | The game works with an advert blocker | [CG] ads | Needs work (small) | The game needs nothing from adverts; the portal build must carry on when the kit or an advert fails or never answers (time-out, try/catch), as the site already does for its page-view count (`/v`, e2e group `about`) |
 | Avoid pop-ups (they clash with fullscreen adverts and the portal's notices) | [CG] ads | Needs work | The site warns before leaving during an online battle (`beforeunload`, site only). In the portal the portal page owns leaving; drop the warning there. The phone notice and the About dialog of the site are not needed in the portal build |
-| Sound muted while an advert plays, and the game paused | [?] (usual kit behaviour; adstarted/adfinished events) | Needs work (small) | Mute through `setSnd(0)`; between battles nothing runs that needs pausing |
+| Sound starts only after the player's first input (browsers block sound before it; portals expect no sound on load) | [?] (browser rule; the portal's own wording not seen) | Pass | All sound is made in the page with Web Audio, no sound files. The audio engine is created only on the first `pointerdown` or `keydown` (`sndInit`, registered with `addEventListener(ev, sndInit, { capture: true })` for both events in `gaugamela-poc/index.html`), and not at all while all sound is off in the menu (`pref.snd` 0). It is suspended when the tab is hidden (`visibilitychange`: `suspend()`, resumed only if sound is on) and silenced by the menu switches, `N` and the Sound button (`setSnd`, `toggleSound`). Checked by reading the code; the e2e and soak runs report no page errors from it. Portal build: the portal's mute setting calls `setSnd(0)` and restores the player's choice when lifted; when an advert starts, suspend the audio engine (or `setSnd(0)`) and resume it when the advert ends or fails |
+| Sound muted while an advert plays, and the game paused | [?] (usual kit behaviour; adstarted/adfinished events) | Needs work (small) | As in the line above: suspend the audio engine for the advert and resume after; between battles nothing runs that needs pausing |
 
 ### Multiplayer
 
