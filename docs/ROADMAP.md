@@ -111,7 +111,7 @@ Goal: the current build on the site and the shared page, checked by real people,
 |---|---|---|---|
 | 13 | Check the name "Field of Kings" (O10): agent's report done 13 Dec 2026, medium risk; the owner decides | S | owner |
 | 11 | Play tests with real people on the live site (T8.2 to T8.4): sheet drafted 13 Dec 2026 | M | owner |
-| 120 | Deploy the newest build to the website (eighth deploy) | S | owner, 13, 11 |
+| 120 | Deploy the newest build to the website (eighth deploy): **done** 19 Dec 2026, 0.1.0+f8fc342, T8.1 passed (relay 31 ms) | S | owner, 13, 11 |
 | 14 | Bring the shared artifact page up to date | S | owner |
 
 ### M7 Watch real play

@@ -159,6 +159,8 @@ https://field-of-kings.fieldofkings.workers.dev, run from this computer right af
 
 **Seventh deploy, 4 Dec 2026, version 0.1.0+7126379 (earlier flood, Party mode, players' names, back to the lobby):** all passed; page 389,162 bytes in 291 ms; solo battle 5.0 s in 5 s; relay round trip 28 ms median; 1,000 messages in 23 s, none lost, there and back 42 ms median, 61 worst.
 
+**Eighth deploy, 19 Dec 2026, version 0.1.0+f8fc342 (issue 120: everything merged since 4 Dec, with the public games list, visitor counts, install as an app, Woods and Challenges; migrations v2 `Directory` and v3 `Counts`):** all passed; page 452,637 bytes in 164 ms (326 ms on the first run); solo battle 5.0 s in 5 s, no script errors; relay round trip 31 ms median (21 best, 33 worst); 1,000 messages in 24 s, none lost, there and back 47 ms median, 61 for 95 in 100, 64 worst; both connections still open. Run on the owner's Windows computer; the first run stopped at the browser step until Playwright's Chromium 1255 was installed (`npx.cmd playwright install chromium`).
+
 T8.2 (two computers on different networks), T8.3 (friends, one far away) and T8.4 (the day after: requests on Cloudflare's dashboard) need people and are still to do.
 
 ## Coverage: `npm run coverage -- --quick` (issue 3)
