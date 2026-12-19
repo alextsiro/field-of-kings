@@ -162,7 +162,7 @@ Goal: the decisions, the measurements and the pages that must exist before the g
 |---|---|---|---|
 | 129 | Earning: the owner's decisions (name, ways to earn, accounts, tax) | S | owner, 13 |
 | 130 | Count battles started and finished, as daily totals | M | |
-| 131 | A page for strangers and a press kit | M | |
+| 131 | A page for strangers and a press kit: built 19 Dec 2026 (`/about`, `site/static/press/`; not deployed) | M | |
 | 132 | Terms and a privacy page for the site (the agent drafts, the owner approves) | S | owner, 129 |
 
 ### M11 First income

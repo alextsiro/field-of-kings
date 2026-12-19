@@ -19,6 +19,8 @@
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
 //            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
+//   aboutpage  issue 131: /about, the page for strangers: no error and nothing too wide at 1366 x 768, 820 x 600 and a
+//            phone, its six pictures, its text, the game page's content policy, only its own site asked; Play leads to the menu
 //   offline  issue 117: the app's manifest and service worker; with the network off the kept page starts and a solo
 //            battle plays; a new build served on the same address is shown at the next online start; window-less Chromium
 //   challenges  issue 119: each challenge from the menu to its end screen, Try again, a concession, Main menu; Chromium only
@@ -1231,6 +1233,60 @@ if (want('offline') && browsersFor(['chromium']).length) {
   if (server) await new Promise(r => { server.closeAllConnections?.(); server.close(r); });
   if (browser) await browser.close();
   fs.rmSync(tmp, { recursive: true, force: true });
+  console.log('');
+}
+
+// ---------- issue 131: the page for strangers, /about ----------
+if (want('aboutpage') && browsersFor(['chromium']).length) {
+  out.aboutpage = {};
+  console.log('/about, the page for strangers: 1366 x 768, 820 x 600 and a phone, Play leads to the menu (Chromium)');
+  const browser = await chromium.launch();
+  const home = await fetch(site.url).then(r => r.headers.get('content-security-policy'));
+  for (const [w, h, phone] of [[1366, 768, false], [820, 600, false], [390, 844, true]]) {
+    const context = await browser.newContext({ viewport: { width: w, height: h }, ...(phone ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
+    const page = await context.newPage();
+    const errors = [], asked = [];
+    page.on('pageerror', e => errors.push('page error: ' + e.message));
+    page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push('console: ' + m.text()); });
+    page.on('requestfailed', r => errors.push('request failed: ' + r.url()));
+    page.on('response', r => { if (r.status() >= 400) errors.push(`HTTP ${r.status()}: ${r.url()}`); });
+    context.on('request', r => asked.push(new URL(r.url())));
+    const res = await page.goto(site.url + 'about');
+    await page.waitForLoadState('load');
+    for (let y = 0; y < 6000; y += h) { await page.evaluate(y => scrollTo(0, y), y); await page.waitForTimeout(60); }   // the lazy pictures
+    await page.waitForFunction(() => [...document.images].every(i => i.complete), null, { timeout: 10000 }).catch(() => {});
+    const d = await page.evaluate(() => ({
+      title: document.title, h1: document.querySelector('h1').textContent,
+      imgs: [...document.querySelectorAll('.shots img')].map(i => [i.naturalWidth, i.naturalHeight, i.getBoundingClientRect().width]),
+      wide: document.documentElement.scrollWidth - innerWidth, scripts: document.scripts.length,
+      play: [...document.querySelectorAll('a.play')].map(a => { const r = a.getBoundingClientRect(); return [a.getAttribute('href'), Math.round(r.width), Math.round(r.height)]; }),
+      fonts: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family).sort().join(','),
+      text: document.body.innerText,
+    }));
+    const csp = res.headers()['content-security-policy'];
+    const own = asked.every(u => u.host === new URL(site.url).host);
+    out.aboutpage[w + 'x' + h] = { status: res.status(), wide: d.wide, imgs: d.imgs.length, requests: asked.length, fonts: d.fonts, errors: errors.slice() };
+    R.check(res.status() === 200 && d.title.startsWith('Field of Kings') && d.h1 === 'Field of Kings' && d.scripts === 0,
+      `${w} x ${h}: /about answers ${res.status()}, "${d.title}", no script on the page`);
+    R.check(csp && csp === home, `${w} x ${h}: the same content policy as the game page`);
+    R.check(d.imgs.length === 6 && d.imgs.every(([a, b, cw]) => a === 960 && b === 540 && cw > 0 && cw <= w),
+      `${w} x ${h}: six pictures from the game shown (960 x 540, ${d.imgs.map(i => Math.round(i[2])).join('/')} px wide)`);
+    R.check(d.wide <= 0, `${w} x ${h}: nothing wider than the window (${d.wide} px over)`);
+    R.check(/free to play/.test(d.text) && /Host/.test(d.text) && /send your friends the link/i.test(d.text) && /No cookies, no tracking/.test(d.text) && /daily totals only/.test(d.text),
+      `${w} x ${h}: it says what the game is, how to play with friends, what it costs and the privacy sentence`);
+    R.check(own && !errors.length && /Cinzel/.test(d.fonts) && /Inter/.test(d.fonts),
+      `${w} x ${h}: ${asked.length} requests, all to its own site; fonts ${d.fonts}; no console or script error${errors.length ? ': ' + errors[0] : ''}`);
+    R.check(d.play.length === 2 && d.play.every(([href, pw, ph]) => href === '/' && ph >= 44 && pw >= 44), `${w} x ${h}: two Play buttons to /, at least 44 px (${d.play.map(p => p[1] + ' x ' + p[2]).join(', ')})`);
+    // Play: the top button leads to the game's menu (a phone gets the game's notice there instead, as on any visit)
+    await page.evaluate(() => scrollTo(0, 0));
+    if (phone) await page.tap('header a.play'); else await page.click('header a.play');
+    await page.waitForURL(site.url, { timeout: 10000 });
+    const where = await page.waitForFunction(phone => phone ? !document.getElementById('siteNotice').hidden : !document.getElementById('intro').classList.contains('hidden') && document.querySelector('#modeSeg button'),
+      phone, { timeout: 15000 }).then(() => true, () => false);
+    R.check(where, `${w} x ${h}: Play opens the game at ${new URL(page.url()).pathname}${phone ? ', which shows a phone its notice' : ', its main menu'}`);
+    await context.close();
+  }
+  await browser.close();
   console.log('');
 }
 
