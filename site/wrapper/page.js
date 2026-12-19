@@ -52,6 +52,44 @@
   // ---- Visitor counts (issue 30): one page view, a bodyless POST to this site's /v, counted by the Worker as a daily
   // total. It sends nothing about the visitor, and any failure is ignored: the page loads and plays the same without it.
   try { fetch('/v', { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e) { /* not counted */ }
+  // ---- Battle counts (issue 130): on the page that runs a battle (solo, or the host's page; never a friend's or a
+  // watcher's), one bodyless POST /b?started-<play>-<mode> when it starts and one POST /b?finished-<play>-<mode> when its
+  // end screen first shows, so at most two requests a battle. The game file is left as it is: once its script has run,
+  // its own startBattle, startBattleN and showEnd (global functions, so the game's calls reach these) are wrapped here,
+  // and the mode is read from its globals (KIND, tut, chal) just after the start, where the lesson and a challenge have
+  // set theirs. Offline nothing is sent and nothing is kept for later; any failure is ignored.
+  var KINDS = ['solo-classic', 'solo-team', 'solo-bots', 'solo-ffa', 'solo-challenge', 'solo-lesson', 'online-classic', 'online-team', 'online-bots', 'online-ffa'];
+  var fought = null;   // the battle this page runs: { k: its kind once known, done: its finish sent }
+  // true when the request went out (so a battle started offline never sends a finish without its start)
+  function sendBattle(what) {
+    if (navigator.onLine === false) return false;
+    try { fetch('/b?' + what, { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); return true; } catch (e) { return false; }
+  }
+  function battleKind(m) {
+    try {
+      /* global KIND, tut, chal */
+      var k = (m === 'host' ? 'online-' : 'solo-') + (tut ? 'lesson' : chal ? 'challenge' : KIND);
+      return KINDS.indexOf(k) >= 0 ? k : null;
+    } catch (e) { return null; }
+  }
+  addEventListener('DOMContentLoaded', function () {
+    ['startBattle', 'startBattleN'].forEach(function (name) {
+      var start = window[name];
+      if (typeof start !== 'function') return;
+      window[name] = function (m) {
+        var out = start.apply(this, arguments);
+        var b = fought = m === 'solo' || m === 'host' ? { k: null, done: false } : null;
+        if (b) setTimeout(function () { var k = fought === b && battleKind(m); if (k && sendBattle('started-' + k)) b.k = k; }, 0);
+        return out;
+      };
+    });
+    var end = window.showEnd;
+    if (typeof end === 'function') window.showEnd = function () {
+      var out = end.apply(this, arguments), b = fought;
+      if (b && b.k && !b.done) { b.done = true; sendBattle('finished-' + b.k); }
+      return out;
+    };
+  });
   // (The Phase 1 fix of the note under the menu buttons is gone: the room stand-in gives the game a room, so the game
   // writes the website's own note.)
 })();

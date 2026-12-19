@@ -37,7 +37,7 @@ Free to play. No adverts on the game's own site. Nothing sold makes an army stro
 
 ## Privacy
 
-No cookies, no tracking, no accounts. The site counts page visits, games hosted and friends joining, as daily totals only.
+No cookies, no tracking, no accounts. The site counts page visits, games hosted, friends joining and battles played, as daily totals only.
 
 ## Pictures
 

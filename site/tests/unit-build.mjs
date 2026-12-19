@@ -246,6 +246,11 @@ try {
     const range = (fontsCss.match(/unicode-range:([^;}]*)/) || [])[1].split(',').map(r => r.trim().slice(2).split('-').map(h => parseInt(h, 16)));
     const odd = [...new Set([...about.replace(/<style>[\s\S]*?<\/style>/g, '')].filter(c => c !== '\n' && !range.some(([a, b = a]) => c.codePointAt(0) >= a && c.codePointAt(0) <= b)))];
     ok(!odd.length, `about.html's text needs no character the trimmed fonts lack${odd.length ? ': ' + odd.join(' ') : ''}`);
+    // issue 130: what the site counts, said the same on /about, in the press kit and in the game's About dialog
+    const said = 'The site counts page visits, games hosted, friends joining and battles played, as daily totals only.';
+    const pressSrc = fs.readFileSync(path.join(SITE, 'static', 'press', 'press.md'), 'utf8'), dlg = fs.readFileSync(path.join(SITE, 'wrapper', 'body.html'), 'utf8');
+    ok(about.includes(said) && pressSrc.includes(said) && dlg.includes(said) && !/friends joining, as daily/.test(about + pressSrc + dlg),
+      'the counting sentence (battles played too) is the same on /about, in the press kit and in the About dialog');
     ok(headersN.startsWith('/*\n') && !/\n\/about/.test(headersN), '_headers: /about takes the one rule for every path, the same headers as the game page');
     let msg = '';
     try { aboutPage('', '/preview.jpg', tpl.replace('</body>', '<script>x()</script></body>')); } catch (e) { msg = e.message; }
