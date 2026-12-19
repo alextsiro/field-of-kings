@@ -16,6 +16,9 @@
 //            filtered name, refresh and stop, a hidden tab asks nothing, resting, an unreadable list, a name first, Close
 //   about    the About dialog says what the site counts (issue 30), fits at 1366 x 768 and 820 x 600, the page sends one POST /v per load and asks
 //            nothing but its own site, and plays the same when /v fails; Chromium
+//   battles  issue 130: one POST /b when a battle starts and one at its end screen (solo Classic to the end, a rematch,
+//            team, Friends vs computer and all against all left early, the lesson and a challenge conceded), none on a
+//            friend's page, none offline and none queued for later, and a battle plays the same when /b fails; Chromium
 //   menu, muster, orders, endscreen, lesson   issue 6: every menu choice and the lineup editor; muster and deploy; every
 //            order, key, group and the minimap in battle; concede, report, Rematch, Change your army, Main menu; the lesson
 //            by mouse and keys; window-less Chromium only (skipped with --browsers= without chromium), about 1 minute
@@ -1251,7 +1254,7 @@ if (want('about') && browsersFor(['chromium']).length) {
       const dlg = document.getElementById('siteAbout'), r = dlg.getBoundingClientRect(), close = dlg.querySelector('[data-act="close"]').getBoundingClientRect();
       return { open: dlg.open, text: dlg.innerText, top: r.top, bottom: r.bottom, left: r.left, right: r.right, closeBottom: close.bottom, scroll: dlg.scrollHeight - dlg.clientHeight };
     });
-    const counts = /The site counts page visits, games hosted and friends joining, as daily totals only\. Nothing about you is kept\./.test(d.text);
+    const counts = /The site counts page visits, games hosted, friends joining and battles played, as daily totals only\. Nothing about you is kept\./.test(d.text);
     const fits = d.top >= 0 && d.left >= 0 && d.right <= w && d.bottom <= h;
     await page.click('#siteAbout [data-act="close"]');
     const closed = await page.evaluate(() => !document.getElementById('siteAbout').open);
@@ -1276,6 +1279,103 @@ if (want('about') && browsersFor(['chromium']).length) {
     const hp = await pageHealth(page);
     R.check(res === 'ok' && !own.length && hp.errors === 0 && !hp.errorBox, `/v ${how}: the menu and a battle work as before, no page error (${res}${own.length ? ', ' + own[0] : ''})`);
     await context.close();
+  }
+  await browser.close();
+}
+
+// ---------- issue 130: battles started and finished ----------
+if (want('battles') && browsersFor(['chromium']).length) {
+  out.battles = {};
+  console.log('Battle counts (issue 130): one POST /b when a battle starts and one when its end screen shows, on the page that runs it (Chromium)');
+  const browser = await chromium.launch();
+  const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const sent = [];   // every request to /b: method, key, body
+  context.on('request', r => { const u = new URL(r.url()); if (u.pathname === '/b') sent.push([r.method(), u.search.slice(1), r.postData()]); });
+  const { page, errors } = await newGamePage(context, site.url);
+  await page.waitForTimeout(300);
+  const b0 = site.battles().length;
+  const since = async (n0, ms = 400) => { await page.waitForTimeout(ms); return sent.slice(n0).map(s => s[1]); };
+  const ended = () => page.waitForFunction(() => over && !document.getElementById('end').classList.contains('hidden'), null, { timeout: 15000 });
+  // a solo Classic battle played to the end: one started, one finished; the rematch is a new battle
+  let n0 = sent.length;
+  await toBattle(page, 'classic');
+  const s1 = await since(n0);
+  const r = await finishBattle(page); await ended();
+  const s2 = await since(n0, 600);
+  R.check(r.over && s1.join() === 'started-solo-classic' && s2.join() === 'started-solo-classic,finished-solo-classic',
+    `a solo Classic battle to the end: ${s1.length} request at the start, ${s2.length} in all (${s2.join(', ')})`);
+  n0 = sent.length;
+  await page.click('#rematchBtn');
+  await page.waitForFunction(() => started && !deploying && !over, null, { timeout: 15000 });
+  await page.evaluate(() => backToMenu());
+  const s3 = await since(n0, 1800);
+  R.check(s3.join() === 'started-solo-classic', `a rematch left early for the menu: started only (${s3.join(', ')})`);
+  // every mode of the new modes, left early: started only, under its mode
+  for (const k of ['team', 'bots', 'ffa']) {
+    n0 = sent.length;
+    await toBattle(page, k);
+    await page.evaluate(() => backToMenu());
+    const s = await since(n0, 1800);
+    R.check(s.join() === 'started-solo-' + k, `a solo ${k} battle left early: started only (${s.join(', ') || 'none'})`);
+  }
+  // the lesson and a challenge, conceded (a concession ends the battle: its end screen counts it as finished)
+  for (const [k, go] of [['lesson', () => toBattle(page, 'lesson')], ['challenge', () => page.evaluate(() => startChallenge('water'))]]) {
+    n0 = sent.length;
+    await go();
+    await page.waitForFunction(() => started && !deploying, null, { timeout: 15000 });
+    await page.evaluate(() => { countdown = 0; concede(); concede(); });
+    await ended();
+    const s = await since(n0, 600);
+    R.check(s.join() === `started-solo-${k},finished-solo-${k}`, `the ${k} conceded: started and finished (${s.join(', ')})`);
+    await page.evaluate(() => backToMenu());
+  }
+  // a friend's page (and so a watcher's, which is one too) never counts, even to its end screen
+  n0 = sent.length;
+  await page.evaluate(() => {
+    startBattle('guest', { mac: defaultSpec('mac'), per: defaultSpec('per') }, 'per');
+    setTimeout(() => { over = true; showEnd(false, 'Connection lost', 'The host left the game'); }, 50);
+  });
+  const sg = await since(n0, 800);
+  await page.evaluate(() => backToMenu());
+  R.check(!sg.length, `a friend's page sends nothing (${sg.length} requests)`);
+  const bodies = sent.filter(s => s[0] !== 'POST' || s[2]);
+  const told = site.battles().slice(b0);
+  R.check(!bodies.length && told.length === sent.length && !errors.length,
+    `every count a bodyless POST, all ${told.length} answered by the site; no errors${errors.length ? ': ' + errors[0] : ''}`);
+  out.battles.sent = sent.map(s => s[1]);
+  await context.close();
+  // offline: nothing is sent and nothing kept for later; /b failing changes nothing
+  {
+    const c2 = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    const got = [];
+    c2.on('request', r => { if (new URL(r.url()).pathname === '/b') got.push(r.url()); });
+    const { page: p2, errors: e2 } = await newGamePage(c2, site.url);
+    await p2.waitForTimeout(300);
+    await c2.setOffline(true);
+    await toBattle(p2, 'classic');
+    const r2 = await finishBattle(p2);
+    await p2.waitForFunction(() => !document.getElementById('end').classList.contains('hidden'), null, { timeout: 15000 });
+    await p2.waitForTimeout(500);
+    const off = got.length;
+    await c2.setOffline(false);
+    await p2.waitForTimeout(1000);
+    // (offline, the page's other fetches, such as a font not yet used, fail as they would without the counts)
+    const bad = e2.filter(e => /\/b\?/.test(e) || /^page error/.test(e));
+    R.check(r2.over && off === 0 && got.length === 0 && !bad.length, `offline: a battle to the end sends nothing, and nothing follows once back online (${off}, then ${got.length}); no page error and no failed /b${bad.length ? ': ' + bad[0] : ''}`);
+    await c2.close();
+  }
+  for (const how of ['abort', 'status 500']) {
+    const c3 = await browser.newContext({ viewport: { width: 1366, height: 768 } });
+    await c3.route(u => new URL(u).pathname === '/b', q => how === 'abort' ? q.abort('failed') : q.fulfill({ status: 500, body: '' }));
+    const { page: p3, errors: e3 } = await newGamePage(c3, site.url);
+    await p3.waitForTimeout(300);
+    const res = await toBattle(p3, 'classic').then(() => finishBattle(p3)).then(x => x.over ? 'ok' : 'not over', e => 'failed: ' + e.message);
+    await p3.waitForFunction(() => !document.getElementById('end').classList.contains('hidden'), null, { timeout: 15000 }).catch(() => {});
+    await p3.waitForTimeout(500);
+    const own = e3.filter(e => !/\/b\?/.test(e) && !/^console: Failed to load resource/.test(e));
+    const hp = await pageHealth(p3);
+    R.check(res === 'ok' && !own.length && hp.errors === 0 && !hp.errorBox, `/b ${how}: a battle plays to its end as before, no page error (${res}${own.length ? ', ' + own[0] : ''})`);
+    await c3.close();
   }
   await browser.close();
 }

@@ -129,6 +129,8 @@ async function open(hash = '', net = hash ? NET : HOST_NET) {
   page.on('close', () => { if (!page.__closing) lose(page, 'closed without the test closing it'); });
   await coverPage(page);   // only with COVERAGE=1 (npm run coverage)
   page.errors = [];
+  page.battles = [];   // issue 130: the battle counts this page sent (POST /b?<key>)
+  page.on('request', r => { const u = new URL(r.url()); if (u.pathname === '/b') page.battles.push(r.method() + ' ' + u.search.slice(1) + (r.postData() ? ' with a body' : '')); });
   page.on('pageerror', e => page.errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') page.errors.push(m.text()); });
   await page.goto(relay.url + '/?net=' + net + (hash ? '#' + hash : ''));
@@ -680,6 +682,11 @@ async function team(S, size, kind = 'team') {
   const third = await Promise.all([host, ...friends, ...watchers].map(p => toBattle(p, 3)));
   const maps = await Promise.all([host, ...friends, ...watchers].map(p => E(p, () => mapId)));
   check(S, third.every(Boolean) && maps.every(m => m === maps[0]), `a new battle from the lobby starts on all ${n + watchers.length} pages (map ${maps[0]})`);
+  // issue 130: only the host's page counts the battles (three started, the first two finished), friends and watchers none
+  await sleep(500);
+  const hb = host.battles.join(', '), k = 'online-' + kind, fb = [...friends, ...watchers].map(p => p.battles.length);
+  check(S, hb === `POST started-${k}, POST finished-${k}, POST started-${k}, POST finished-${k}, POST started-${k}` && fb.every(x => x === 0),
+    `battle counts: the host's page sent ${host.battles.length} (${hb}), friends' and watchers' pages ${fb.join(', ')}`);
   await noErrors(S, [host, ...friends, ...watchers]);
   for (const p of [host, ...friends, ...watchers]) { await p.context().close(); pages.splice(pages.indexOf(p), 1); }
 }

@@ -451,8 +451,9 @@ async function countsTests() {
     for (const [d, w] of bad) if (await C.add(d, w) === false) refused++;
     check(G, refused === bad.length && eq(st.m.get('d:2026-12-16'), { views: 4, rooms: 1, joins: 2 }) && st.m.size === 2,
       `bad days and counts (zero, negative, fractions, text, over 1,000,000, unknown, a wrong date) are refused and change nothing (${refused} of ${bad.length})`);
-    check(G, eq(await C.list(90), [{ day: '2026-12-17', views: 1, rooms: 0, joins: 0 }, { day: '2026-12-16', views: 4, rooms: 1, joins: 2 }])
-      && eq(await C.list(1), [{ day: '2026-12-17', views: 1, rooms: 0, joins: 0 }]), 'list gives the newest days first, at most the number asked');
+    const z = Object.fromEntries(worker.BATTLE_KINDS.map(k => [k, 0])), zz = { started: z, finished: z };
+    check(G, eq(await C.list(90), [{ day: '2026-12-17', views: 1, rooms: 0, joins: 0, ...zz }, { day: '2026-12-16', views: 4, rooms: 1, joins: 2, ...zz }])
+      && eq(await C.list(1), [{ day: '2026-12-17', views: 1, rooms: 0, joins: 0, ...zz }]), 'list gives the newest days first, at most the number asked');
     // kept 400 days: a new day deletes the records older than that
     const st2 = fakeStorage(), C2 = new Counts({ storage: st2 }, {});
     const at = d => dayOf(Date.parse('2026-12-16T00:00:00Z') - d * 86400000);
@@ -552,11 +553,81 @@ async function countsTests() {
     check(G, r4.status === 204 && clock.timers.length === 0, 'no COUNTS binding: 204, nothing kept');
     viewsReset();
   }
+  // ---- battles started and finished (issue 130): POST /b?<key> from the page that runs a battle ----
+  {
+    const { BATTLES, BATTLE_KINDS } = worker;
+    const kinds = ['solo-classic', 'solo-team', 'solo-bots', 'solo-ffa', 'solo-challenge', 'solo-lesson', 'online-classic', 'online-team', 'online-bots', 'online-ffa'];
+    check(G, eq(BATTLE_KINDS, kinds) && eq(BATTLES, [...kinds.map(k => 'started-' + k), ...kinds.map(k => 'finished-' + k)]),
+      'the battle kinds are exactly solo or online by mode (classic, team, bots, ffa; solo also challenge and lesson), each started and finished: 20 keys', BATTLES);
+    const listIn = f => { const m = /(?:var KINDS|export const BATTLE_KINDS) = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(SITE, f), 'utf8')); return m && JSON.parse(m[1].replace(/'/g, '"')); };
+    check(G, eq(listIn('wrapper/page.js'), kinds) && eq(listIn('tests/serve.mjs'), kinds), 'the page and the test server know the same list');
+    // the Counts object: battle totals beside the others, old days read as zero
+    const st = fakeStorage(), C = new Counts({ storage: st }, {});
+    await st.put('d:2026-12-18', { views: 7, rooms: 1, joins: 0 });   // a day kept before issue 130
+    check(G, await C.add('2026-12-19', { views: 2, 'started-solo-classic': 3, 'finished-solo-classic': 2 }) && await C.add('2026-12-19', { 'started-online-team': 1 }),
+      'battles started and finished are added to the day');
+    check(G, eq(st.m.get('d:2026-12-19'), { views: 2, rooms: 0, joins: 0, 'started-solo-classic': 3, 'finished-solo-classic': 2, 'started-online-team': 1 }),
+      'stored as totals in the day\'s one record, only the kinds counted', st.m.get('d:2026-12-19'));
+    const bad = [{ 'started-solo-classic': 0 }, { 'finished-solo-ffa': -2 }, { 'started-solo-team': 0.5 }, { 'started-solo-team': '1' }, { 'started-solo-team': COUNTS.most + 1 },
+      { 'started-online-lesson': 1 }, { 'started-online-challenge': 1 }, { 'ended-solo-classic': 1 }, { 'started-solo-classic': 1, 'finished-solo-classic': -1 }];
+    let refused = 0;
+    for (const w of bad) if (await C.add('2026-12-19', w) === false) refused++;
+    check(G, refused === bad.length && eq(st.m.get('d:2026-12-19'), { views: 2, rooms: 0, joins: 0, 'started-solo-classic': 3, 'finished-solo-classic': 2, 'started-online-team': 1 }),
+      `bad battle counts (zero, negative, fractions, text, too many, an online lesson or challenge, an unknown word) are refused and change nothing (${refused} of ${bad.length})`);
+    const zero = Object.fromEntries(kinds.map(k => [k, 0]));
+    const l = await C.list(2);
+    check(G, eq(l, [
+      { day: '2026-12-19', views: 2, rooms: 0, joins: 0, started: { ...zero, 'solo-classic': 3, 'online-team': 1 }, finished: { ...zero, 'solo-classic': 2 } },
+      { day: '2026-12-18', views: 7, rooms: 1, joins: 0, started: zero, finished: zero }]),
+    'list gives every kind started and finished, 0 where none was counted; a day from before issue 130 reads as zero', l);
+    // the Worker: POST /b with one key and no body, 204, batched with the views
+    clock = makeClock(Date.parse('2026-12-19T10:00:00Z'));
+    viewsReset();
+    const added = [], waited = [];
+    const env = { COUNTS: { getByName: () => ({ add: async (d, w) => { added.push([d, w]); return true; } }) } };
+    const ctx = { waitUntil: p => waited.push(p) };
+    const go = (q, method = 'POST', h = {}, e = env) => worker.default.fetch({ url: 'https://fok.test/b' + q, method, headers: headers(h) }, e, ctx);
+    const r = await go('?started-solo-classic'); await settle();
+    check(G, r.status === 204 && r.body === null && r.headers['Cache-Control'] === 'no-store' && eq(added, [['2026-12-19', { 'started-solo-classic': 1 }]]),
+      'POST /b?started-solo-classic: 204, no body, counted (the first at once)', added);
+    clock.advance(1000);
+    await go('?finished-solo-classic'); await go('?started-online-ffa'); await go('?started-online-ffa');
+    await worker.default.fetch({ url: 'https://fok.test/v', method: 'POST', headers: headers({}) }, env, ctx);
+    await settle();
+    check(G, added.length === 1 && clock.timers.length === 1, 'later ones within 10 s wait with the page views under the one timer');
+    clock.advance(9000); await settle();
+    check(G, eq(added[1], ['2026-12-19', { 'finished-solo-classic': 1, 'started-online-ffa': 2, views: 1 }]) && added.length === 2,
+      'and go to Counts together in one call when the 10 s are up', added[1]);
+    // refused: anything but one key of the list, a body, another method; none counted
+    viewsReset(); added.length = 0; clock.advance(20000);
+    const refusedQ = ['', '?', '?started', '?started-solo-classic&finished-solo-classic', '?started-solo-classic,finished-solo-classic', '?k=started-solo-classic',
+      '?started-online-lesson', '?STARTED-SOLO-CLASSIC', '?started-solo-classic%20', '?started-solo-classic&x=1', '?' + 'a'.repeat(5000)];
+    let r400 = 0;
+    for (const q of refusedQ) if ((await go(q)).status === 400) r400++;
+    const withBody = await go('?started-solo-classic', 'POST', { 'Content-Length': '12' });
+    const others = [];
+    for (const m of ['GET', 'HEAD', 'PUT', 'DELETE']) others.push((await go('?started-solo-classic', m)).status);
+    clock.advance(20000); await settle();
+    check(G, r400 === refusedQ.length && withBody.status === 400 && others.every(s => s === 405) && added.length === 0 && clock.timers.length === 0,
+      `refused and not counted: a missing, unknown, doubled or altered key (${r400} of ${refusedQ.length} got 400), a body (${withBody.status}), GET/HEAD/PUT/DELETE (${others.join(', ')})`, added);
+    // failing quietly
+    viewsReset(); clock.advance(20000);
+    const failing = { COUNTS: { getByName: () => ({ add: async () => { throw new Error('Exceeded'); } }) } };
+    const throwing = { COUNTS: { getByName: () => { throw new Error('binding broken'); } } };
+    const f1 = await go('?started-solo-team', 'POST', {}, failing); await settle();
+    viewsReset(); clock.advance(20000);
+    let f2; try { f2 = await go('?started-solo-team', 'POST', {}, throwing); } catch (e) { f2 = { status: 'threw' }; }
+    viewsReset(); clock.advance(20000);
+    const f3 = await go('?started-solo-team', 'POST', {}, {}); await settle();
+    check(G, f1.status === 204 && f2.status === 204 && f3.status === 204 && clock.timers.length === 0, 'Counts failing, the binding throwing, no binding: still 204, nothing kept', [f1.status, f2.status, f3.status]);
+    viewsReset();
+  }
   // ---- GET /stats ----
   {
     clock = makeClock(Date.parse('2026-12-16T12:00:00Z'));
     viewsReset();
-    const days = Array.from({ length: 400 }, (_, i) => ({ day: dayOf(clock.now - i * 86400000), views: 400 - i, rooms: i % 3, joins: i % 5 }));
+    const zero = Object.fromEntries(worker.BATTLE_KINDS.map(k => [k, 0]));
+    const days = Array.from({ length: 400 }, (_, i) => ({ day: dayOf(clock.now - i * 86400000), views: 400 - i, rooms: i % 3, joins: i % 5, started: { ...zero, 'solo-classic': i % 7 }, finished: { ...zero, 'solo-classic': i % 4 } }));
     let lists = 0, fail = false;
     const env = { COUNTS: { getByName: () => ({ list: async n => { lists++; if (fail) throw new Error('Exceeded'); return days.slice(0, n); } }) } };
     const get = (q = '', method = 'GET', e = env) => worker.default.fetch({ url: 'https://fok.test/stats' + q, method, headers: headers({}) }, e, {});
@@ -565,8 +636,9 @@ async function countsTests() {
     const b = body(r);
     check(G, r.status === 200 && r.headers['Content-Type'].startsWith('application/json') && r.headers['Cache-Control'] === 'no-store',
       '/stats answers JSON, never stored by a cache', r.headers);
-    check(G, b.days.length === 90 && eq(b.days[0], days[0]) && b.days.every(d => eq(Object.keys(d), ['day', 'views', 'rooms', 'joins'])) && eq(Object.keys(b), ['about', 'days']),
-      'the last 90 days by default, newest first, each only day, views, rooms and joins', b.days[0]);
+    check(G, b.days.length === 90 && eq(b.days[0], days[0]) && b.days.every(d => eq(Object.keys(d), ['day', 'views', 'rooms', 'joins', 'started', 'finished'])) && eq(Object.keys(b), ['about', 'days']),
+      'the last 90 days by default, newest first, each only day, views, rooms, joins and battles started and finished by kind', b.days[0]);
+    check(G, /battles started and finished/.test(b.about), '/stats says it counts battles too', b.about);
     check(G, body(await get('?days=1')).days.length === 1 && body(await get('?days=9999')).days.length === 400 && body(await get('?days=x')).days.length === 90 && body(await get('?days=0')).days.length === 90,
       '?days= picks 1 to 400 days; anything else gives 90');
     check(G, lists === 1, 'answers within 60 s come from the Worker\'s copy (one read of Counts for five answers)', lists);

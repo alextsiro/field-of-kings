@@ -13,6 +13,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.argv[2]) || 8787;
 const root = path.resolve(process.argv[3] && !process.argv[3].startsWith('--') ? process.argv[3] : path.join(here, '..', '..'));
 
+// the battle counts a page may send (a copy of worker.js's BATTLES, which cannot be imported here: it needs workerd;
+// unit-relay.mjs checks the two lists are the same)
+export const BATTLE_KINDS = ['solo-classic', 'solo-team', 'solo-bots', 'solo-ffa', 'solo-challenge', 'solo-lesson', 'online-classic', 'online-team', 'online-bots', 'online-ffa'];
+const BATTLES = [...BATTLE_KINDS.map(k => 'started-' + k), ...BATTLE_KINDS.map(k => 'finished-' + k)];
+
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -63,6 +68,14 @@ export function startServer(p = port, r = root) {
     if (pathname === '/v') {
       if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
       server.views = (server.views || 0) + 1; req.resume(); res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return;
+    }
+    // battles started and finished (issue 130): POST /b?<one of the Worker's BATTLES>, answered 204 like the Worker and kept
+    // in `server.battles` (the keys in the order sent); anything else at /b gets 405 or 400 like the Worker
+    if (pathname === '/b') {
+      const key = new URL(req.url, 'http://x').search.slice(1);
+      if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
+      if (!BATTLES.includes(key)) { req.resume(); res.writeHead(400).end(); return; }
+      (server.battles = server.battles || []).push(key); req.resume(); res.writeHead(204, { 'Cache-Control': 'no-store' }).end(); return;
     }
     for (const rule of headerRules(r)) if (matches(rule.pattern, pathname)) for (const [k, v] of Object.entries(rule.headers)) res.setHeader(k, v);
     if (pathname === '/_headers') { res.writeHead(404).end('Not found'); return; }

@@ -51,7 +51,15 @@ ok(csp.replace(/script-src [^;]*/, 'script-src HASHES') === "default-src 'self';
 ok(!/sendBeacon|\/stats|analytics|document\.cookie/i.test(html), 'the page has no other counting code (no beacon, no /stats, no analytics, no cookie)');
 ok((html.match(/fetch\('\/v'/g) || []).length === 1 && html.includes("try { fetch('/v', { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e)"),
   'the page sends one bodyless POST /v, with every failure ignored');
-ok(/The site counts page visits, games hosted and friends joining, as daily totals only\. Nothing about you is kept\./.test(html),
+// Battle counts (issue 130): the wrapper's one place that sends them, a bodyless POST /b with its failure ignored and
+// nothing sent offline; the keys it may send are exactly the Worker's list; the content policy above is unchanged
+ok((html.match(/fetch\('\/b\?'/g) || []).length === 1 && html.includes("if (navigator.onLine === false) return;\n    try { fetch('/b?' + what, { method: 'POST', keepalive: true, credentials: 'omit', cache: 'no-store' }).catch(function () {}); } catch (e)"),
+  'the page sends battle counts from one place, a bodyless POST /b, nothing while offline, every failure ignored');
+{
+  const kinds = /var KINDS = (\[[^\]]*\]);/.exec(html), wk = /export const BATTLE_KINDS = (\[[^\]]*\]);/.exec(fs.readFileSync(path.join(site, 'worker.js'), 'utf8'));
+  ok(!!kinds && !!wk && kinds[1] === wk[1], 'the battle kinds the page may send are exactly the Worker\'s list');
+}
+ok(/The site counts page visits, games hosted, friends joining and battles played, as daily totals only\. Nothing about you is kept\./.test(html),
   'the About dialog says what is counted');
 const wr = JSON.parse(fs.readFileSync(path.join(site, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
 ok(JSON.stringify(Object.keys(wr.assets)) === '["directory"]' && wr.assets.directory === './dist', 'every file, the page too, is served before the Worker (no run_worker_first)');

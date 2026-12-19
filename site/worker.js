@@ -35,6 +35,11 @@
 // drop-out is not counted again). Nothing about a person is read or kept: no address, no browser, no id, no cookie.
 // GET /stats gives the daily totals as JSON. /v and /stats use Worker requests from the free plan's daily allowance;
 // the page and its files do not, so the page loads even when that allowance is used up.
+// Battles (issue 130, 19 Dec 2026): battles started and finished per UTC day, by play (solo, online) and mode (classic,
+// team, bots, ffa, challenge, lesson). The wrapper script sends `POST /b?started-<play>-<mode>` when the page that runs
+// a battle (solo, or the host's page) starts one and `POST /b?finished-<play>-<mode>` when its end screen comes (friends'
+// and watchers' pages never send). Only the fixed list BATTLES is accepted, one count a request, no body; anything else
+// gets 400 (405 for other methods) and is not counted. They wait in the Worker with the page views (10 s, one timer).
 // Public games (issue 29): a host may list its lobby of the new modes on one site-wide list (the Durable Object
 // `Directory`, a single one named "all"). The page never writes the list: the room reads the host's own lobby entry
 // (its presence `g` with pub 1, phase 'lobby' and an open place) and tells the list, so a page cannot list a room that does
@@ -56,7 +61,11 @@ const ROOM_ID = /^\/room\/([A-Za-z0-9]{4,16})$/;
 export const COUNTS = { keep: 400, show: 90, flush: 10000, statsCache: 60000, most: 1000000 };
 export const dayOf = t => new Date(t).toISOString().slice(0, 10);
 const counts = env => env.COUNTS ? env.COUNTS.getByName('all') : null;
-// page views not yet sent on, per day, in this Worker instance: sent at once if nothing was sent in the last 10 s,
+// the battle counts (issue 130): every key a page may send, and the totals a day keeps
+export const BATTLE_KINDS = ['solo-classic', 'solo-team', 'solo-bots', 'solo-ffa', 'solo-challenge', 'solo-lesson', 'online-classic', 'online-team', 'online-bots', 'online-ffa'];
+export const BATTLES = [...BATTLE_KINDS.map(k => 'started-' + k), ...BATTLE_KINDS.map(k => 'finished-' + k)];
+const FIELDS = ['views', 'rooms', 'joins', ...BATTLES];
+// page views (and battles) not yet sent on, per day, in this Worker instance: sent at once if nothing was sent in the last 10 s,
 // otherwise by a timer at the end of those 10 s, kept alive with waitUntil (well within its 30 s), so a quiet minute
 // loses nothing. `timer` is that timer's id while one waits.
 const views = { pending: new Map(), sent: 0, timer: null, cache: null, cacheT: 0 };
@@ -69,19 +78,20 @@ export function viewsReset() {
 function flushViews(env) {
   views.sent = Date.now();
   const stub = counts(env), all = [];
-  for (const [d, n] of views.pending) {
+  for (const [d, what] of views.pending) {
     views.pending.delete(d);
-    if (stub) all.push(Promise.resolve().then(() => stub.add(d, { views: n })).catch(() => { /* lost */ }));
+    if (stub) all.push(Promise.resolve().then(() => stub.add(d, what)).catch(() => { /* lost */ }));
   }
   return Promise.all(all);
 }
 
-// one view; never throws, so counting can never break an answer
-function countView(env, ctx) {
+// one view (or one battle started or finished, `field` one of BATTLES); never throws, so counting can never break an answer
+function countView(env, ctx, field = 'views') {
   try {
     if (!counts(env)) return;
-    const day = dayOf(Date.now());
-    views.pending.set(day, (views.pending.get(day) || 0) + 1);
+    const day = dayOf(Date.now()), what = views.pending.get(day) || {};
+    what[field] = (what[field] || 0) + 1;
+    views.pending.set(day, what);
     const wait = COUNTS.flush - (Date.now() - views.sent);
     const keep = p => { if (ctx && ctx.waitUntil) ctx.waitUntil(p); };
     if (wait <= 0) { keep(flushViews(env)); return; }
@@ -105,7 +115,7 @@ async function statsAnswer(request, env) {
   const asked = Number(new URL(request.url).searchParams.get('days'));
   const n = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, COUNTS.keep) : COUNTS.show;
   return json({
-    about: 'Field of Kings, totals per UTC day: page views (a page loaded in a browser), rooms opened (online games hosted) and friends joined (pages that joined a room someone was in). Nothing about any person is counted or kept.',
+    about: 'Field of Kings, totals per UTC day: page views (a page loaded in a browser), rooms opened (online games hosted), friends joined (pages that joined a room someone was in), and battles started and finished, solo or online, by mode (counted by the page that runs the battle: solo, or the host page). Nothing about any person is counted or kept.',
     days: views.cache.slice(0, n),
   });
 }
@@ -163,6 +173,14 @@ export default {
       // a page view, sent by the site's wrapper script (wrapper/page.js) once per page load; only POST counts
       if (request.method !== 'POST') return new Response('POST only', { status: 405, headers: { Allow: 'POST' } });
       countView(env, ctx);
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (url.pathname === '/b') {
+      // a battle started or finished (issue 130), sent by the wrapper script on the page that runs it: one of BATTLES, no body
+      if (request.method !== 'POST') return new Response('POST only', { status: 405, headers: { Allow: 'POST' } });
+      const field = url.search.slice(1), len = request.headers.get('Content-Length');
+      if (!BATTLES.includes(field) || (len && len !== '0')) return new Response('Not counted', { status: 400 });
+      countView(env, ctx, field);
       return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
     }
     if (url.pathname === '/stats') return statsAnswer(request, env);
@@ -476,8 +494,8 @@ export class Directory extends DurableObject {
 }
 
 // The visitor counts (issue 30): one object for the whole site (`getByName('all')`), with one record per UTC day,
-// `d:<YYYY-MM-DD>` = { views, rooms, joins }, in its own storage (SQLite backend, free plan). Records older than 400 days
-// are deleted when a new day starts. Only the Worker and the rooms reach it (by RPC); nothing from a page is stored.
+// `d:<YYYY-MM-DD>` = { views, rooms, joins } and, once a battle is counted that day (issue 130), its keys from BATTLES,
+// in its own storage (SQLite backend, free plan). Records older than 400 days are deleted when a new day starts. Only the Worker and the rooms reach it (by RPC); nothing from a page is stored.
 export class Counts extends DurableObject {
   async add(day, what) {
     if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !what || typeof what !== 'object') return false;
@@ -485,11 +503,11 @@ export class Counts extends DurableObject {
     const old = await st.get(key);
     const rec = { views: 0, rooms: 0, joins: 0, ...(old || {}) };
     let any = false;
-    for (const k of ['views', 'rooms', 'joins']) {
+    for (const k of FIELDS) {
       const n = what[k];
       if (n === undefined) continue;
       if (!Number.isInteger(n) || n < 1 || n > COUNTS.most) return false;
-      rec[k] = Math.min(rec[k] + n, Number.MAX_SAFE_INTEGER); any = true;
+      rec[k] = Math.min((rec[k] || 0) + n, Number.MAX_SAFE_INTEGER); any = true;
     }
     if (!any) return false;
     await st.put(key, rec);
@@ -501,9 +519,11 @@ export class Counts extends DurableObject {
     return true;
   }
 
-  // newest first, at most n days: [{ day, views, rooms, joins }]
+  // newest first, at most n days: [{ day, views, rooms, joins, started: { <kind>: n }, finished: { <kind>: n } }], every
+  // kind of BATTLE_KINDS given, 0 when not counted (so days before issue 130 read as zero)
   async list(n) {
     const got = await this.ctx.storage.list({ prefix: 'd:', reverse: true, limit: Math.max(1, Math.min(COUNTS.keep, n | 0)) });
-    return [...got].map(([k, v]) => ({ day: k.slice(2), views: v.views || 0, rooms: v.rooms || 0, joins: v.joins || 0 }));
+    const by = (v, e) => Object.fromEntries(BATTLE_KINDS.map(k => [k, v[e + '-' + k] || 0]));
+    return [...got].map(([k, v]) => ({ day: k.slice(2), views: v.views || 0, rooms: v.rooms || 0, joins: v.joins || 0, started: by(v, 'started'), finished: by(v, 'finished') }));
   }
 }
