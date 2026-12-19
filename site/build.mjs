@@ -83,6 +83,17 @@ export function serviceWorker(dist, v) {
   return W('sw.js').replace('{{VERSION}}', v.replace(/[^\w.+-]/g, '')).replace('{{FILES}}', JSON.stringify(keep));
 }
 
+// The page for strangers (issue 131): wrapper/about.html, a page of its own with no script at all, so the site's one
+// content policy (scripts by hash only) covers it as it is; served at /about (Cloudflare serves about.html there, and so
+// does tests/serve.mjs). Its fonts are the site's own (the same @font-face as the game page) and its pictures are
+// static/shots/, made by tests/screenshots.mjs. Nothing of it is added to the game page.
+export function aboutPage(fontStyle, image, tpl = W('about.html')) {
+  const html = tpl.replace('{{FONTS}}', fontStyle).replace('{{IMAGE}}', esc(image));
+  if (/<script/i.test(html)) fail('wrapper/about.html must have no script');
+  if (/\{\{/.test(html)) fail('wrapper/about.html has a placeholder left');
+  return html;
+}
+
 // `src` and `dist` exist for tests/unit-build.mjs (an altered copy of the game file, output in a temporary folder);
 // left out, the build reads the game file and writes dist/ as always.
 export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR } = {}) {
@@ -154,6 +165,7 @@ export function build({ test = false, src: srcFile = SRC, dist: DIST = DIST_DIR 
   fs.writeFileSync(path.join(DIST, 'index.html'), html);
   fs.writeFileSync(path.join(DIST, '_headers'), headers);
   fs.writeFileSync(path.join(DIST, 'sw.js'), serviceWorker(DIST, v));
+  fs.writeFileSync(path.join(DIST, 'about.html'), aboutPage(fontStyle, image));
   for (const need of ['favicon.svg', 'preview.jpg']) if (!fs.existsSync(path.join(DIST, need))) console.warn(`note: static/${need} is missing`);
   return { version: v, bytes: Buffer.byteLength(html), hashes: hashes.length, ownFonts, test };
 }
