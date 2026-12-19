@@ -16,7 +16,7 @@ Nothing here is decided. Every step that costs money, needs an account or change
 
 ## What there is to sell
 
-A real-time battle game in the browser for up to eight players: eight nations, four modes, three challenges, a lesson, sound. A friend joins by a link, with no install and no account, and the page weighs 165 KB. Few games offer eight-player battles that start this fast.
+A real-time battle game in the browser for up to eight players: eight nations, four modes, three challenges, a lesson, sound. A friend joins by a link, with no install and no account, and everything needed to play weighs about 155 KB (measured 19 Dec 2026, [PORTALS.md](PORTALS.md)). Few games offer eight-player battles that start this fast.
 
 Everything in it was made for it: the art is drawn by the game's code, the sound is synthesised, the fonts are under the Open Font License. So nothing in it belongs to anyone else, which is what makes selling it possible at all.
 
@@ -51,9 +51,10 @@ What works against it:
 
 ### Notes on the portal route (C)
 
-- **CrazyGames** takes submissions from anyone. A game starts in a "Basic Launch" without adverts and without pay; after a full review adverts go on and revenue is shared. The share is not published; a third-party guide reports about 60% of advert revenue to the developer. Paid monthly from 100 euros. Adverts must go through their kit; it has its own flow for inviting friends.
-- **Poki** is by invitation (closed beta) and its exclusive deals bind the web version for 7 years by default. Do not sign an exclusive deal without a clear offer; Steam and app stores would stay free either way.
-- The portal version is a second build beside the site's (`site/build.mjs`), not a change to the game file: the portal's kit, an advert only between battles (never during one), no links out, and the relay accepting the portal's address. The game's small size and instant start suit portals well.
+- **The full check is [PORTALS.md](PORTALS.md)** (#135, 19 Dec 2026): the game passes almost every CrazyGames rule today; what fails is the wrapping (framing, the relay's address check, the invite link, typed names, the About box's "no tracking"), and phones are the one rule it cannot meet without changing how it plays.
+- **CrazyGames** takes submissions from anyone. A game starts in a "Basic Launch" without adverts and without pay; after a full review adverts go on and revenue is shared. The share is not published; third-party guides report about 60% of advert revenue to the developer, but tie that figure to the terms of one game jam, not a general rate. Paid monthly from 100 euros (third party, not confirmed by CrazyGames). Adverts must go through their kit; it has its own flow for inviting friends, a "play with friends" button that must drop the first player straight into a private room, and asks for CrazyGames user names in multiplayer games.
+- **Poki** is by invitation (closed beta) and its exclusive deals bind the web version for 7 years by default, paying 50% of earnings from players Poki brings (Poki's deals page as quoted in search results); the alternative is a one-time flat licence fee. Poki blocks outside network requests by default, so the game's online play would need Poki's agreement. Do not sign an exclusive deal without a clear offer; Steam and app stores would stay free either way.
+- The portal version is a second build beside the site's (`site/build.mjs`), not a change to the game file: the portal's kit, an advert only between battles (never during one), no link to the game's own site (CrazyGames allows community links in the menu, but not to a playable web version), the relay accepting the portal's address, and about 4 to 6 agent sessions of work (PORTALS.md). The game's small size and instant start suit portals well (fighting 4.3 s after the page opens, measured).
 - No portal publishes what it pays per thousand plays. The figures below use 1.5 to 2 euros per thousand plays to the developer, a guess to be replaced by the first month's real figure.
 
 ### Notes on the Supporter pack (D)
@@ -108,7 +109,7 @@ The low case is the likeliest unless something is done to bring players. The mid
 |---|---|
 | The name: "Field of Kings" was rated medium risk (#13: *King's Field*, *Field of Glory*) | Decide before any store or portal listing. Changing later costs listings, links and players' memory |
 | Too few players | The portal and itch.io bring their own visitors; the press kit makes sharing easy |
-| A portal refuses the game (long battles, mouse only) | The report (#135) says in advance what fails; challenges and the lesson are short solo content to lead with |
+| A portal refuses the game (long battles, mouse only) | The report ([PORTALS.md](PORTALS.md), #135) found no CrazyGames rule the game fails outright; phones are left out (not required). Challenges and the lesson are short solo content to lead with |
 | Strangers in public games behave badly | Already limited: no free chat, names filtered, the host can remove a player |
 | Hosting bills if the game grows fast | The free plan stops at its limit; the paid plan is chosen by the owner, and further use costs cents |
 | Tax or legal mistakes with small income | One talk with an accountant before the first payout; a merchant of record for sales |
@@ -127,7 +128,8 @@ The low case is the likeliest unless something is done to bring players. The mid
 Looked up 19 Dec 2026 by web search; terms change, so check again before signing anything.
 
 - CrazyGames requirements, launch stages, adverts, multiplayer: https://docs.crazygames.com/requirements/intro/ , https://docs.crazygames.com/requirements/multiplayer/ , https://docs.crazygames.com/requirements/ads/ , https://docs.crazygames.com/faq/
-- CrazyGames shares and payout (third party, not confirmed by CrazyGames): https://app.cinevva.com/guides/publish-game-crazygames
+- CrazyGames shares and payout (third party, not confirmed by CrazyGames): https://app.cinevva.com/guides/publish-game-crazygames , https://playfox.org/news/indie-dev-revenue/
+- The rule-by-rule check with every source: [PORTALS.md](PORTALS.md)
 - Poki deals and exclusivity: https://sdk.poki.com/deals , https://sdk.poki.com/requirements
 - itch.io fees: https://itch.io/docs/creators/payments
 - Cloudflare Durable Objects pricing (twenty incoming messages count as one request): https://developers.cloudflare.com/durable-objects/platform/pricing
