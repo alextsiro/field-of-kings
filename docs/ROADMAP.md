@@ -173,7 +173,7 @@ Goal: tips, an itch.io listing and a games-portal version with adverts between b
 |---|---|---|---|
 | 133 | A "Support the game" link on the site | S | owner, 129, 132 |
 | 134 | List the game on itch.io (free, pay what you want) | M | owner, 129, 131 |
-| 135 | Check the game against a games portal's rules (report, `docs/PORTALS.md`) | S | |
+| 135 | Check the game against a games portal's rules (report, `docs/PORTALS.md`) (done 19 Dec 2026: passes nearly all of CrazyGames' rules; the wrapping needs work; phones are the one rule it cannot meet without changing play; the portals' pages were read through search results only) | S | |
 | 136 | A portal version of the game (the portal's kit, adverts between battles) | L | owner, 129, 135 |
 | 137 | Submit the portal version and record what it earns | S | owner, 136 |
 
